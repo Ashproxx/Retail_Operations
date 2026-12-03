@@ -58,7 +58,7 @@ def scoped(context, action, store_id=None):
 class Catalog:
     def __init__(self, runtime, context):
         self.runtime, self.context = runtime, context
-        Base.metadata.create_all(runtime.repository.database.engine)
+        runtime.repository.database.prepare_schema()
 
     def observations(self, store_id=None, action='analytics.read'):
         scoped(self.context, action, store_id)

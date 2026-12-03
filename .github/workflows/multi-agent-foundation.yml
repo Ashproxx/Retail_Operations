@@ -1,0 +1,65 @@
+name: Multi-agent foundation
+on:
+  push:
+    branches: [codex/black-silver-ui]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  schema:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      matrix:
+        python: ['3.11', '3.12']
+    services:
+      postgres:
+        image: postgres:16-bookworm
+        env:
+          POSTGRES_USER: retailops
+          POSTGRES_PASSWORD: ci-fixture-only
+          POSTGRES_DB: retailops_foundation_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U retailops -d retailops_foundation_test"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      HF_HUB_OFFLINE: '1'
+      TRANSFORMERS_OFFLINE: '1'
+      RETAILOPS_TEST_POSTGRES_URL: postgresql+psycopg://retailops:ci-fixture-only@localhost:5432/retailops_foundation_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m ruff check
+      - run: python -m ruff format --check
+      - run: python -m pytest tests/platform tests/foundation -q
+      - name: Check isolated Compose configuration
+        env:
+          RETAILOPS_DEV_DB_PASSWORD: ci-fixture-only
+        run: docker compose -f compose.multi-agent.yml config --quiet
+
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    env:
+      RETAILOPS_DEV_DB_PASSWORD: ci-fixture-only
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose -f compose.multi-agent.yml up --build --wait --wait-timeout 180
+      - run: curl --fail http://127.0.0.1:8005/health
+      - name: Protected API denies requests without a grant
+        run: |
+          code=$(curl --silent --output /tmp/unauthorized.json --write-out '%{http_code}' http://127.0.0.1:8005/api/retail/options)
+          test "$code" = 401
+      - run: docker compose -f compose.multi-agent.yml exec -T api python -m app.db check
+      - run: docker compose -f compose.multi-agent.yml restart api
+      - run: docker compose -f compose.multi-agent.yml up --wait --wait-timeout 120 api
+      - run: curl --fail http://127.0.0.1:8005/health
+      - if: always()
+        run: docker compose -f compose.multi-agent.yml down

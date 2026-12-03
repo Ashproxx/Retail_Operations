@@ -17,6 +17,7 @@ class Element {
   const exportButton=root.children.find(n=>n.textContent==='Export displayed records');
   const summary={worker:'running',freshness:'fresh',totals:{},today:{},yesterday_elapsed:{},
     warnings:[],daily:[],monthly:[],seasonal_overlay:[],events:[],stock:[],low_stock:[],stock_summary:{},stores:[],categories:[]};
+  assert.match(pending[0].url,/source=generated/,'daily operations defaults to the new simulation');
   pending[0].resolve(summary);await new Promise(setImmediate);
   assert.match(pending[1].url,/demo\/events/);
   form.onsubmit({preventDefault(){}});

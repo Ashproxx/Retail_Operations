@@ -20,3 +20,4 @@ models/
 validation-output/
 
 experiments/log.jsonl
+node_modules/

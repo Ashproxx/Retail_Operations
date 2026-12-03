@@ -56,6 +56,10 @@ def test_email_sign_in_gate(tmp_path,monkeypatch):
         assert client.get('/models').status_code==200
         assert client.get('/api/auth/session').json()['role']=='HR_ADMIN'
         assert client.get('/api/retail/options').status_code==403
+        briefing=client.get('/api/briefing')
+        assert briefing.status_code==200 and briefing.json()['retail'] is None
+        assert delivered==[(email,delivered[0][1])]
+        assert client.post('/api/auth/verify',json={'email':email,'token':delivered[0][1]}).status_code==401
         client.post('/api/auth/logout')
         assert client.get('/api/auth/session').status_code==401
 
@@ -68,12 +72,13 @@ def test_missing_sender():
 def test_smtp_recipient_and_delivery_failure(monkeypatch):
     import smtplib
     from unittest.mock import MagicMock
-    cfg=RuntimeSettings(_env_file=None,smtp_host='smtp.example.com',smtp_username='sender@example.com',smtp_sender='sender@example.com',smtp_password=SecretStr('test-password'))
+    cfg=RuntimeSettings(_env_file=None,smtp_host='smtp.example.com',smtp_username='sender@example.com',smtp_sender='projectmini2005@gmail.com',smtp_password=SecretStr('test-password'))
     auth=EmailAuth(cfg)
     smtp=MagicMock()
     monkeypatch.setattr(smtplib,'SMTP',smtp)
     auth.request_token('omerovias@gmail.com')
     message=smtp.return_value.__enter__.return_value.send_message.call_args.args[0]
+    assert message['From']=='projectmini2005@gmail.com' and 'projectmini2005@gmail.com' not in ALLOWED
     assert message['To']=='omerovias@gmail.com' and message['Cc'] is None and message['Bcc'] is None
     smtp.return_value.__enter__.return_value.starttls.assert_called_once()
     monkeypatch.setattr(smtplib,'SMTP',MagicMock(side_effect=smtplib.SMTPException('private details')))

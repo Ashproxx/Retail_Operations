@@ -1,0 +1,85 @@
+"""Bounded supervisor input and citations into existing specialist results."""
+
+from typing import Literal
+from uuid import UUID
+
+from pydantic import Field, model_validator
+
+from app.specialists.contracts import Source, SpecialistResult, Strict
+
+Agent = Literal["inventory", "employees", "projects", "clients"]
+
+
+class Question(Strict):
+    message: str = Field(min_length=1, max_length=2000)
+    session_id: str = Field(default="supervisor", min_length=1, max_length=128)
+    follow_up: bool = False
+    client_id: str | None = Field(default=None, pattern=r"^client-[1-3]$")
+    project_id: str | None = Field(default=None, pattern=r"^project-\d+$")
+    sku_id: str | None = Field(default=None, pattern=r"^sku-\d{3}$")
+    location_id: str | None = Field(default=None, pattern=r"^location-[1-3]$")
+    ticket_id: str | None = Field(default=None, pattern=r"^ticket-\d{3}$")
+
+
+class Intent(Strict):
+    agents: list[Agent] = Field(max_length=4)
+    client_mode: Literal["overview", "ticket", "faq", "weekly_report"] = "overview"
+
+    @model_validator(mode="after")
+    def unique(self):
+        if len(self.agents) != len(set(self.agents)):
+            raise ValueError("Each specialist may be selected once.")
+        return self
+
+
+class Claim(Strict):
+    id: str
+    kind: Literal["summary", "metric", "alert", "recommendation", "quotation", "cross_agent"]
+    text: str
+    sources: list[str] = Field(min_length=1)
+    value: int | float | str | None = None
+    unit: str | None = None
+
+
+class Step(Strict):
+    agent: Agent
+    status: Literal["success", "insufficient_data", "denied", "unavailable", "timeout", "busy", "invalid"]
+    elapsed_ms: float = Field(ge=0)
+    cached: bool = False
+
+
+class Answer(Strict):
+    request_id: UUID
+    status: Literal["success", "partial", "clarification", "denied", "unavailable", "insufficient_data"]
+    answer: str
+    routing: Literal["local_rules", "local_model", "local_rules_fallback"]
+    plan: list[Agent]
+    selection: dict[str, str]
+    follow_up_used: bool = False
+    report_scope: Literal["selected_records", "client_portfolio"] = "selected_records"
+    results: dict[Agent, SpecialistResult]
+    claims: list[Claim]
+    sources: dict[str, Source]
+    steps: list[Step]
+    routing_ms: float = Field(ge=0)
+    elapsed_ms: float = Field(ge=0)
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+    cost: float | None = None
+    operational_write_performed: Literal[False] = False
+    warnings: list[str]
+
+    @model_validator(mode="after")
+    def cited(self):
+        for claim in self.claims:
+            if set(claim.sources) - self.sources.keys():
+                raise ValueError("Unresolved supervisor claim.")
+        for name, result in self.results.items():
+            if result.agent != name:
+                raise ValueError("Unexpected specialist identity.")
+            for key, source in result.sources.items():
+                if self.sources.get(f"{name}/{key}") != source:
+                    raise ValueError("Supervisor evidence must match the specialist source.")
+        if set(self.sources) != {f"{n}/{k}" for n, r in self.results.items() for k in r.sources}:
+            raise ValueError("Unverified supervisor evidence.")
+        return self

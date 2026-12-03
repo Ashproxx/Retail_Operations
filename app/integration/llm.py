@@ -18,6 +18,32 @@ class OllamaProvider:
             raise ValueError('Invalid server-owned Ollama URL')
         self.url,self.model,self.timeout,self.transport=url.rstrip('/'),model,timeout,transport
 
+    async def structured(self, system: str, message: str, schema: dict) -> dict:
+        """Bounded schema response for the local supervisor wrapper; never execute it."""
+        import json
+        if not self.model:
+            raise ComponentUnavailableError('Ollama model is not configured')
+        try:
+            async with httpx.AsyncClient(timeout=self.timeout, transport=self.transport,
+                                         trust_env=False, follow_redirects=False) as client:
+                async with client.stream('POST', self.url+'/api/chat', json={
+                    'model':self.model, 'stream':False, 'format':schema,
+                    'messages':[{'role':'system','content':system},{'role':'user','content':message}],
+                    'options':{'temperature':0,'num_predict':512}}) as response:
+                    response.raise_for_status()
+                    content=bytearray()
+                    async for chunk in response.aiter_bytes():
+                        content.extend(chunk)
+                        if len(content)>65536:
+                            raise ValueError('Oversized model response')
+                result=json.loads(content)
+                value=result['message']['content']
+                if not isinstance(value,str) or not value.strip() or len(value)>16000:
+                    raise ValueError('Invalid model response')
+                return result
+        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+            raise ComponentUnavailableError('Local structured provider unavailable') from None
+
     async def draft(self, facts:str)->str:
         if not self.model: raise ComponentUnavailableError('Ollama model is not configured')
         try:

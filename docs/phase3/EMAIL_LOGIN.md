@@ -1,5 +1,33 @@
 # HR email sign-in (local testing)
 
+## Current live dataset: dedicated sender
+
+Run `powershell -NoProfile -File .\scripts\start-retail-email.ps1` from the repository.
+This uses the shared active dataset and planning database, sends from
+`projectmini2005@gmail.com`, and opens an optional separate server at
+http://127.0.0.1:8004/login. It does not stop the normal website or daily worker.
+Use `-Port` to choose another free port. No email is sent until an approved user
+requests a token in the login page.
+
+First change any exposed account password, enable Google 2-Step Verification,
+then create a dedicated Gmail App Password. Enter that app password only at the
+masked local prompt; do not paste it into chat. It is passed to the server through
+process environment variables, not written to a file or logged. The launcher
+restores previous environment values on exit. A local administrator can still
+inspect process memory; this is local development, not hosted secret storage.
+
+The sender mailbox is not automatically an authorized login. Existing approved
+addresses and HR_ADMIN permissions below remain unchanged. Broader user/role
+administration is separate work. Actual Gmail delivery requires a valid app
+credential and network access. Sessions remain single-process/in-memory.
+
+Direct launch with preconfigured SMTP settings is also supported:
+`.venv\Scripts\python.exe -m app.live_demo launch --database <active-database> --port 8004 --email-login`.
+This mode fails before server startup if SMTP settings are incomplete and creates
+no fallback terminal admin token. Terminal-token launch remains the default.
+
+## Original imported-dataset launcher
+
 Start `.venv\Scripts\python.exe -m app.enterprise.launch --port 8000 --email-login`, then open http://127.0.0.1:8000/login.
 
 Approved addresses:

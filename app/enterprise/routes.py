@@ -24,6 +24,8 @@ def page():
 
 def mount(api):
     api.include_router(router)
+    from app.enterprise.shopper_routes import router as shopper_router
+    api.include_router(shopper_router)
     api.mount('/workspace-assets',StaticFiles(directory=ASSETS),name='workspace-assets')
     for path in ['/models','/retail','/employees','/employee-work','/management','/datasets']:
         api.add_api_route(path,page,methods=['GET'],include_in_schema=False)
@@ -83,6 +85,34 @@ def retail_chat(body:WorkspaceTurn,request:Request):
     try:
         with request.app.state.workspace_lock:return request.app.state.retail.run(body,ctx)
     except ValueError:raise HTTPException(422,'Choose a valid option, date or bounded forecast horizon.') from None
+
+
+@router.post('/retail/shopper-segments')
+async def shopper_segments(request:Request):
+    from app.ml.customer_segments import SegmentInput, segment
+    from app.ml.registry import fingerprint
+    ctx=context(request,'shopper-segment-preview');status='denied'
+    try:
+        if ctx.role not in [Role.ADMIN,Role.MANAGEMENT,Role.STORE_MANAGER]:
+            raise HTTPException(403,'Shopper previews require management access')
+        raw=bytearray()
+        async for chunk in request.stream():
+            if len(raw)+len(chunk)>10_000_000:
+                raise HTTPException(413,'Shopper input must be at most 10 MB')
+            raw.extend(chunk)
+        try:body=SegmentInput.model_validate_json(bytes(raw))
+        except ValueError:raise HTTPException(422,'Invalid shopper JSON: check identities, dates, currency and integer amounts') from None
+        if ctx.role!=Role.ADMIN and body.store_id not in ctx.store_ids:
+            raise HTTPException(403,'Store is outside your access scope')
+        if any(value>2**53-1 for value in [body.high_value_minor,body.repeat_orders,*(e.amount_minor for e in body.events)]):
+            raise HTTPException(422,'Website numbers must be exact safe integers. Use the local CLI for larger values.')
+        try:result=segment(body)
+        except ValueError:raise HTTPException(422,'Invalid purchase history: check unique orders and linked refunds') from None
+        if any(row['net_monetary_minor']>2**53-1 for row in result['assignments']):
+            raise HTTPException(422,'Shopper totals exceed exact website integer limits. Use the local CLI.')
+        status='success'
+        return JSONResponse({'payload':result,'sha256':fingerprint(result)},headers={'Cache-Control':'no-store'})
+    finally:audit_operation(request.app.state.runtime,ctx,'retail.shopper.preview',status)
 
 
 @router.get('/employees/options')

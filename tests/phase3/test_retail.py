@@ -8,6 +8,7 @@ from app.enterprise import imports
 from app.enterprise.retail import RetailService
 from app.enterprise.contracts import WorkspaceTurn
 from tests.phase3.test_imports import small_sales
+from datetime import date, timedelta
 
 
 def test_sql_conversation_latest_chart_and_inventory_boundary(tmp_path,monkeypatch):
@@ -31,6 +32,27 @@ def test_sql_conversation_latest_chart_and_inventory_boundary(tmp_path,monkeypat
     assert ask('What is an employee salary?')['workspace']=='/employees'
     result=ask('competitor estimates');assert result['table'][0]['estimated_units']==5
     assert result['metrics']['Our units in benchmark weeks']==1
+    db.close()
+
+
+def test_forecast_scope_cutoff_and_horizon_evidence(tmp_path, monkeypatch):
+    data=small_sales();template=data['Sales_Transactions'][0]
+    start=date(2025,1,1)
+    data['Sales_Transactions']=[dict(template,txn_id=f'T{i}',order_id=f'O{i}',sale_date=str(start+timedelta(days=i))) for i in range(170)]
+    data['Sales_Transactions'].append(dict(template,txn_id='future',order_id='future',sale_date='2030-01-01',quantity=9999,net_amount_inr=9999*1599*.75))
+    data['Store_Master'].append(dict(store_id='S2',city='Other',store_area_sqft=1000))
+    data['Sales_Transactions'] += [dict(template,txn_id=f'other{i}',order_id=f'other{i}',store_id='S2',city='Other',store_location='Other',sale_date=str(start+timedelta(days=i)),quantity=9999,net_amount_inr=9999*1599*.75) for i in range(170)]
+    path=tmp_path/'forecast.xlsx';path.write_bytes(b'labelled test fixture')
+    monkeypatch.setattr(imports,'sheets',lambda *a:data)
+    db=Database('sqlite:///'+str(tmp_path/'db'));imports.import_sales(db,path)
+    svc=RetailService(SimpleNamespace(repository=Repository(db),audit=AuditChain(tmp_path/'audit')))
+    ctx=RequestContext(principal_id='manager',session_id='forecast',role='STORE_MANAGER',store_ids=['S1'])
+    for horizon in [7,14,30]:
+        result=svc.forecast(ctx,{'period':{'end':str(start+timedelta(days=169))}},f'forecast {horizon} days')
+        assert len(result['table'])==horizon
+        assert all(row['forecast_units']==1 for row in result['table'])
+        assert result['forecast_metadata']['cutoff']==str(start+timedelta(days=169))
+        assert result['validation']['holdout']['metrics']['mae']==0
     db.close()
 
 

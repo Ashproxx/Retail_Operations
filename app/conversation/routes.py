@@ -59,6 +59,5 @@ def mount_assistant(api):
     api.mount('/assistant-assets', StaticFiles(directory=assets), name='assistant-assets')
     @api.get('/assistant', include_in_schema=False)
     def assistant():
-        return FileResponse(assets / 'index.html', headers={'Cache-Control':'no-store',
-            'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
-            'X-Content-Type-Options':'nosniff'})
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse('/models', status_code=307)

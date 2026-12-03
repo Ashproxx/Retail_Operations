@@ -37,6 +37,10 @@ class TokenAuthenticator:
         if len({g.token_sha256 for g in grants})!=len(grants):raise ValueError('Duplicate token grant')
         self._grants=tuple(g.model_copy(deep=True) for g in grants)
 
+    def grants(self):
+        """Internal server-owned grants; never serialize credentials to a client."""
+        return tuple(g.model_copy(deep=True) for g in self._grants)
+
     def authenticate(self,token:str,session_id:str)->RequestContext:
         if not 32<=len(token)<=4096:raise AuthenticationFailed('Invalid authentication')
         digest=hashlib.sha256(token.encode()).hexdigest()

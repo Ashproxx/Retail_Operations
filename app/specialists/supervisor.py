@@ -1,0 +1,431 @@
+"""Scoped LangGraph coordination over existing read tools, with bounded local workers."""
+
+import asyncio
+import json
+import re
+from collections import OrderedDict
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from threading import BoundedSemaphore, Lock
+from time import monotonic, perf_counter
+from typing import TYPE_CHECKING, TypedDict
+
+from langgraph.graph import END, START, StateGraph
+from langsmith import tracing_context
+from pydantic import ValidationError
+
+from app.api.schemas import AuditEvent, RequestContext
+from app.core.exceptions import ComponentUnavailableError
+from app.llm.client import Client
+from app.security.policy import AccessDenied
+from app.specialists.contracts import SpecialistResult
+from app.specialists.merge import merge
+from app.specialists.registry import Registry, audited
+from app.specialists.routing import (
+    ROUTING_PROMPT,
+    arguments,
+    boundary,
+    continuation_only,
+    local_intent,
+    scoped_continuation,
+    selection,
+)
+from app.specialists.supervisor_contracts import Agent, Answer, Intent, Question, Step
+
+if TYPE_CHECKING:
+    from app.specialists.conversation import SessionMemory
+
+
+class State(TypedDict, total=False):
+    question: Question
+    context: RequestContext
+    started: float
+    selected: dict
+    intent: Intent
+    arguments: dict
+    clarification: str
+    refusal: bool
+    routing: str
+    routing_ms: float
+    input_tokens: int | None
+    output_tokens: int | None
+    warnings: list[str]
+    executions: list
+    response: Answer
+    follow_up_used: bool
+    remember_selection: bool
+
+
+class Supervisor:
+    def __init__(
+        self,
+        registry: Registry,
+        audit: Callable[[AuditEvent], object],
+        *,
+        model: Client | None = None,
+        tool_timeout: float = 15,
+        model_timeout: float = 20,
+        workers: int = 4,
+        cache_seconds: float = 30,
+        cache_size: int = 32,
+        repository: "SessionMemory | None" = None,
+    ) -> None:
+        if not (
+            0 < tool_timeout <= 120
+            and 0 < model_timeout <= 120
+            and 1 <= workers <= 4
+            and 0 <= cache_seconds <= 300
+            and 0 <= cache_size <= 128
+        ):
+            raise ValueError("Invalid supervisor bounds.")
+        self.registry, self.audit, self.model = registry, audit, model
+        self.tool_timeout, self.model_timeout = tool_timeout, model_timeout
+        self.pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="retail-specialist")
+        self.slots = BoundedSemaphore(workers)
+        self.cache: OrderedDict[tuple, tuple[float, SpecialistResult]] = OrderedDict()
+        self.cache_lock = Lock()
+        self.cache_seconds, self.cache_size = cache_seconds, cache_size
+        self.turns = BoundedSemaphore(8)
+        self.active_sessions: set[tuple[str, str]] = set()
+        self.conversation = None
+        if repository is not None:
+            from app.specialists.conversation import Conversation
+
+            self.conversation = Conversation(repository, registry)
+        graph = StateGraph(State)
+        graph.add_node("route", self.route)
+        graph.add_node("execute", self.execute)
+        graph.add_node("merge", self.finish)
+        graph.add_edge(START, "route")
+        graph.add_conditional_edges("route", lambda s: "merge" if s.get("clarification") else "execute")
+        graph.add_edge("execute", "merge")
+        graph.add_edge("merge", END)
+        self.graph = graph.compile()
+
+    def close(self) -> None:
+        self.pool.shutdown(wait=True, cancel_futures=True)
+        with self.cache_lock:
+            self.cache.clear()
+
+    async def route(self, state: State) -> dict:
+        started = perf_counter()
+        question = state["question"]
+        chosen, problem = selection(question)
+        refusal = boundary(question.message)
+        follow_up = question.follow_up or bool(
+            re.match(r"\s*(what about|how about|and\b|same\b|why\b|more\b)", question.message, re.I)
+        )
+        prior = None
+        if not problem and not refusal and self.conversation:
+            prior = self.conversation.read(state["context"])
+        intent_text = question.message
+        named = set()
+        if not problem and not refusal:
+            from app.specialists.entities import resolve
+
+            resolution = resolve(
+                self.registry,
+                state["context"],
+                question.message,
+                chosen,
+                default_client=prior["selection"].get("client_id") if follow_up and prior else None,
+            )
+            chosen, problem = resolution.selected, resolution.problem
+            intent_text, named = resolution.text, resolution.named
+        warnings = []
+        intent = local_intent(intent_text)
+        if not intent.agents and "project_id" in named:
+            intent = Intent(agents=["projects"])
+        # A selector-only reply can answer a prior clarification without a special UI flag.
+        follow_up = follow_up or bool(chosen and not intent.agents and continuation_only(intent_text))
+        follow_up_used = False
+        if follow_up and not problem and not refusal:
+            if prior is None:
+                if question.follow_up or not chosen.get("client_id") or not intent.agents:
+                    problem = "No current authorized conversation selection is available. Restate the client and question."
+            else:
+                previous = prior["selection"].copy()
+                if "client_id" not in chosen and not scoped_continuation(intent_text):
+                    problem = "The follow-up target or question is not recognized. Restate it with an explicit authorized client ID."
+                if chosen.get("client_id", previous.get("client_id")) != previous.get("client_id"):
+                    previous = {}
+                elif chosen.get("project_id", previous.get("project_id")) != previous.get("project_id"):
+                    previous = {k: v for k, v in previous.items() if k != "ticket_id"}
+                chosen = {**previous, **chosen}
+                follow_up_used = True
+                if not intent.agents:
+                    if not continuation_only(intent_text):
+                        problem = "The follow-up target or question is not recognized. Restate it with an explicit authorized ID."
+                    elif prior["intent"].client_mode == "faq":
+                        problem = (
+                            "Restate the policy question; raw question text is not retained for follow-ups."
+                        )
+                    else:
+                        intent = prior["intent"]
+        routing = "local_rules"
+        tokens = {}
+        if not problem and not refusal and not follow_up_used and self.model is not None:
+            try:
+                reply = await asyncio.wait_for(
+                    self.model.structured(
+                        Intent,
+                        system=ROUTING_PROMPT,
+                        message=json.dumps({"question": question.message}, ensure_ascii=False),
+                    ),
+                    self.model_timeout,
+                )
+                intent = Intent.model_validate(reply.value.model_dump())
+                routing = "local_model"
+                tokens = {"input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens}
+            except Exception:
+                routing = "local_rules_fallback"
+                warnings.append(
+                    "Local model unavailable or invalid; used the labelled rules fallback. No external fallback."
+                )
+        queries = {}
+        remember_selection = False
+        if not problem and not refusal:
+            if not intent.agents:
+                problem = "Ask about inventory, workforce, projects or client support and select the relevant records."
+            else:
+                remember_selection = True
+                queries, problem = arguments(intent, chosen, question.message)
+        return {
+            "selected": chosen,
+            "intent": intent,
+            "arguments": queries,
+            "clarification": refusal or problem or "",
+            "refusal": bool(refusal),
+            "routing": routing,
+            "routing_ms": (perf_counter() - started) * 1000,
+            "warnings": warnings,
+            "follow_up_used": follow_up_used,
+            "remember_selection": remember_selection,
+            **tokens,
+        }
+
+    def _invoke(
+        self, name: Agent, context: RequestContext, args: dict
+    ) -> tuple[SpecialistResult, bool, tuple]:
+        query, identity = self.registry.prepare(name, context, args)
+        key = (
+            context.principal_id,
+            context.role.value,
+            context.session_id,
+            tuple(sorted(context.store_ids)),
+            name,
+            identity,
+            json.dumps(query.model_dump(mode="json"), sort_keys=True),
+        )
+        with self.cache_lock:
+            entry = self.cache.get(key)
+            if entry and monotonic() - entry[0] <= self.cache_seconds:
+                result = entry[1].model_copy(deep=True)
+                self.cache.move_to_end(key)
+            else:
+                self.cache.pop(key, None)
+                result = None
+        if result is not None:
+            result, cached = audited(context, name, lambda: result, self.audit), True
+        else:
+            result, cached = self.registry.invoke(name, context, args), False
+        result = SpecialistResult.model_validate(result.model_dump())
+        if result.agent != name or (result.snapshot_fingerprint, result.as_of.isoformat()) != identity[1:]:
+            raise ValueError("Unexpected result identity or snapshot.")
+        if any(row.kind == "private_employee" for row in result.rows):
+            raise ValueError("Private results are outside the supervisor contract.")
+        return result, cached, key
+
+    def _remember(self, key: tuple, result: SpecialistResult) -> None:
+        # Only completed, validated results enter the cache; late timeout results cannot publish.
+        if not self.cache_seconds or not self.cache_size:
+            return
+        with self.cache_lock:
+            self.cache[key] = (monotonic(), result.model_copy(deep=True))
+            self.cache.move_to_end(key)
+            while len(self.cache) > self.cache_size:
+                self.cache.popitem(last=False)
+
+    async def _one(
+        self, name: Agent, context: RequestContext, args: dict
+    ) -> tuple[Step, SpecialistResult | None]:
+        started = perf_counter()
+        result, cached = None, False
+        status = "busy"
+        if self.slots.acquire(blocking=False):
+            try:
+                future = self.pool.submit(self._invoke, name, context, args)
+            except Exception:
+                self.slots.release()
+                raise
+            future.add_done_callback(lambda _: self.slots.release())
+            wrapped = asyncio.wrap_future(future)
+            # Late exceptions must be consumed without logging their potentially private payload.
+            wrapped.add_done_callback(lambda done: None if done.cancelled() else done.exception())
+            try:
+                result, cached, key = await asyncio.wait_for(asyncio.shield(wrapped), self.tool_timeout)
+                status = result.status
+                if not cached:
+                    self._remember(key, result)
+            except TimeoutError:
+                result, status = None, "timeout"
+            except AccessDenied:
+                result, status = None, "denied"
+            except ValidationError:
+                result, status = None, "invalid"
+            except Exception:
+                result, status = None, "unavailable"
+        return Step(
+            agent=name,
+            status=status,
+            elapsed_ms=(perf_counter() - started) * 1000,
+            cached=cached if result is not None else False,
+        ), result
+
+    async def execute(self, state: State) -> dict:
+        return {
+            "executions": await asyncio.gather(
+                *[self._one(name, state["context"], args) for name, args in state["arguments"].items()]
+            )
+        }
+
+    async def finish(self, state: State) -> dict[str, Answer]:
+        context = state["context"]
+        executions = state.get("executions", [])
+        results = {step.agent: result for step, result in executions if result is not None}
+        warnings = list(state["warnings"])
+        identities = {(r.as_of, r.snapshot_fingerprint) for r in results.values()}
+        if len(identities) > 1:
+            results = {}
+            executions = [
+                (step.model_copy(update={"status": "unavailable", "cached": False}), None)
+                for step, _ in executions
+            ]
+            warnings.append("Specialists returned different snapshots; all combined evidence was withheld.")
+        claims, sources = merge(results, state["selected"])
+        if state.get("clarification"):
+            status = "denied" if state.get("refusal") else "clarification"
+            answer = state["clarification"]
+        else:
+            steps = [step for step, _ in executions]
+            status = "success" if steps and all(s.status == "success" for s in steps) else "partial"
+            if steps and all(s.status == "insufficient_data" for s in steps):
+                status = "insufficient_data"
+            elif not results:
+                status = "denied" if steps and all(s.status == "denied" for s in steps) else "unavailable"
+            portfolio = not any(k in state["selected"] for k in ("project_id", "sku_id", "ticket_id"))
+            lines = [
+                "SYNTHETIC snapshot evidence for the "
+                + ("authorized client portfolio" if portfolio else "selected records")
+                + "; not today's live data. Denied or missing scopes are not included in totals."
+            ]
+            for name, result in results.items():
+                lines.append(f"{name}: as of {result.as_of.isoformat()}.")
+            headline_metrics = {
+                "inventory.on_hand",
+                "inventory.reorder_point",
+                "inventory.forecast_14_days",
+                "inventory.lead_time_used",
+                "employees.roster_count",
+                "employees.next_7_day_assigned_capacity",
+                "employees.approved_leave_workdays_next_7",
+                "projects.rag",
+                "projects.velocity",
+                "inventory.catalog_skus",
+                "inventory.included_locations",
+                "inventory.missing_stock_cells",
+                "projects.project_count",
+                "projects.portfolio_rag",
+                "projects.projects_unknown",
+                "projects.required_weekly_hours",
+                "clients.open_tickets",
+                "clients.overdue_tickets",
+                "clients.project_rag",
+            }
+            for claim in claims:
+                if claim.kind != "metric" or claim.id in headline_metrics:
+                    lines.append(claim.text + " [" + ", ".join(claim.sources) + "]")
+            for step in steps:
+                if step.status not in {"success", "insufficient_data"}:
+                    lines.append(f"{step.agent}: {step.status}; no answer was inferred.")
+            answer = "\n".join(lines)
+        warnings.extend(
+            [
+                "Model output selects intents only. Answers are composed from validated tool evidence; no free-form model claim is treated as fact.",
+                "An unconfigured local model uses deterministic rules, not learned routing. Cost is unknown; token counts are reported only when supplied by the local provider.",
+                "Timeouts withhold late results; running read-only calls retain their worker slot until completion.",
+            ]
+        )
+        response = Answer(
+            request_id=context.request_id,
+            status=status,
+            answer=answer,
+            routing=state["routing"],
+            plan=state["intent"].agents,
+            selection=state["selected"],
+            follow_up_used=state.get("follow_up_used", False),
+            report_scope="selected_records"
+            if any(k in state["selected"] for k in ("project_id", "sku_id", "ticket_id"))
+            else "client_portfolio",
+            results=results,
+            claims=claims,
+            sources=sources,
+            steps=[step for step, _ in executions],
+            routing_ms=state["routing_ms"],
+            elapsed_ms=(perf_counter() - state["started"]) * 1000,
+            input_tokens=state.get("input_tokens"),
+            output_tokens=state.get("output_tokens"),
+            warnings=warnings,
+        )
+        subjects = sorted({record for source in sources.values() for record in source.record_ids})
+        self.audit(
+            AuditEvent(
+                request_id=context.request_id,
+                session_id=context.session_id,
+                user_role=context.role,
+                actor_id=context.principal_id,
+                router_decision=response.plan,
+                agents_called=[s.agent for s in response.steps],
+                tools_called=["supervisor.read"],
+                subject_ids=subjects,
+                documents_retrieved=subjects,
+                confidence=0,
+                latency_ms=response.elapsed_ms,
+                final_status=response.status,
+            )
+        )
+        if (
+            self.conversation
+            and state.get("remember_selection")
+            and state["intent"].agents
+            and (results or status == "clarification")
+        ):
+            self.conversation.remember(context, state["intent"], state["selected"])
+        return {"response": response}
+
+    async def run(self, question: Question, context: RequestContext) -> Answer:
+        if not self.turns.acquire(blocking=False):
+            raise ComponentUnavailableError("Supervisor is busy; retry later.")
+        session_key = (context.principal_id, context.session_id)
+        with self.cache_lock:
+            if session_key in self.active_sessions:
+                self.turns.release()
+                raise ComponentUnavailableError(
+                    "A question in this conversation is still running; retry afterward."
+                )
+            self.active_sessions.add(session_key)
+        try:
+            with tracing_context(enabled=False):
+                result = await self.graph.ainvoke(
+                    {"question": question, "context": context, "started": perf_counter()},
+                    config={"callbacks": [], "recursion_limit": 6},
+                )
+            return result["response"]
+        except Exception:
+            raise ComponentUnavailableError(
+                "Supervisor unavailable; no unaudited answer was returned."
+            ) from None
+        finally:
+            with self.cache_lock:
+                self.active_sessions.discard(session_key)
+            self.turns.release()

@@ -82,7 +82,8 @@ def append(db,*,run_id,source,identity,store,sku,kind,quantity,unit=0,discount=0
         if available+stock<0: raise ValueError('Insufficient available stock')
         # Late corrections must not create a negative balance at any later movement boundary.
         running=available+stock
-        for row in db.execute('SELECT stock_delta FROM demo_events WHERE store_id=? AND sku_id=? AND occurred_at>? ORDER BY occurred_at,id',
+        # Same-instant deliveries and sales have no temporal order in their hash IDs.
+        for row in db.execute('SELECT SUM(stock_delta) FROM demo_events WHERE store_id=? AND sku_id=? AND occurred_at>? GROUP BY occurred_at ORDER BY occurred_at',
                               (store,sku,body['occurred_at'])):
             running+=row[0] or 0
             if running<0: raise ValueError('Correction would oversell later stock')

@@ -70,3 +70,49 @@ On a host with persistent `/srv/retailops-data`, run the same worker under the h
 ```
 
 Initialize the persistent database once before enabling the service. Keep the web process on the same host/disk for SQLite, configure authenticated HTTPS separately, restrict file permissions, and retain consistent backups. This is a deployment example, not a claim that a service is installed or running.
+
+## Dataset quality and coverage report
+
+Run a local, read-only check of the last 30 completed Asia/Kolkata days:
+
+```powershell
+.venv/Scripts/python.exe -m app.live_demo quality --database .retailops/live-seasonal/retailops.db
+```
+
+The JSON report separates checkpoint completeness from dataset usefulness. It shows expected/committed generation slots, per-day gaps, source/kind event counts, generated store/SKU coverage, observed pairs without opening inventory, and categories using neutral monthly factors. Missing, copied-unverified and out-of-window daily sales remain null; a complete generated day with no sale records is zero. Today is excluded because it is partial. Sale quantities are gross recorded sales, not net returns or unconstrained demand. Counts are computed in one database read snapshot with received/committed time cutoffs.
+
+A complete simulation window is not a claim of realistic customers, verified imported data or independent ML accuracy. In the existing database the generated subset is much smaller than the imported catalog; copied sales alone cannot establish inventory. Expand coverage through a separately initialized, explicitly labelled candidate scenario and review its quality before switching the website; do not rewrite existing opening balances or historical factor explanations merely to improve a completeness percentage.
+
+The laptop's `RetailOps-Simulated-Daily-Data` task also has a five-minute repeating restart trigger, in addition to sign-in and daily triggers. Its IgnoreNew policy and launcher mutex retain one worker. This recovers on a later trigger if the worker was terminated and immediate retries were exhausted; it cannot operate while the computer is off or the interactive user is signed out. To stop generation intentionally, disable the task before stopping its worker.
+
+
+## Expanded assessment candidate (23 November 2026)
+
+`app/live_demo/assessment-expanded.json` defines an isolated, explicitly simulated scenario: seed 2026, start 1 October 2026, four stores and 24 products per store. Category-round-robin selection yields four products per category per store (six categories). Existing seasonal assumptions are retained; Jeans/Shirts still use neutral monthly factors and festival dates remain absent.
+
+The local candidate is `.retailops/assessment-expanded-v1/retailops.db`. It was initialized from the preserved phase3 database and backfilled through 22 November. It was activated for the website and scheduled worker on 23 November 2026 at the user's request. Do not silently change one process without the other, overwrite the existing ledger, or point two workers at the same scenario.
+
+Read-only inspection:
+
+```powershell
+.venv/Scripts/python.exe -m app.live_demo quality --database .retailops/assessment-expanded-v1/retailops.db
+```
+
+Local acceptance evidence is in `.retailops/assessment-expanded-v1/acceptance-20261123.json`; the original source hash is in `source.sha256` beside it. All 530 slots over 53 completed days are present; 96 pairs have opening inventory, while 1,604 of the 1,700 observed pairs still do not. The 75,000 copied-unverified records retain their ID/digest hash. SQLite integrity, foreign keys, timestamp-grouped nonnegative balances and signed sales-projection totals passed. A repeated completed backfill returned zero slots/events.
+
+This candidate broadens category coverage, not independent validation. It contains 6,736 generated sale lines, 547 returns, 164 damaged returns, 140 deliveries and 96 openings. Historical generation was performed retrospectively on 23 November, not observed live on each historical day. Replenishment succeeds with 53 completed days; horizon evaluation can still fall back when history is too short. Activation and authenticated HTTP checks are complete as recorded below; full browser interaction and recovery acceptance remain pending.
+
+
+## Active dataset and local launch — 23 November 2026
+
+The expanded scenario is now active. `scripts/retail-data-config.ps1` is the shared database path for `start-retail-data.ps1` and `start-retail-website.ps1`. The Windows task keeps its existing triggers and now uses the expanded path. Daily operations defaults to Generated simulation; the 75,000 copied-unverified historical records remain explicitly selectable, and catalog-only pairs still show unknown stock. The old seasonal ledger is retired from active serving/generation and retained for recovery, not deleted.
+
+Start the website locally (inspect port 8003 first; the script refuses an existing listener):
+
+```powershell
+powershell.exe -NoProfile -File scripts/start-retail-website.ps1
+```
+
+The launcher prints a temporary eight-hour access token locally. Reconnect through the site's Connect dialog after a restart; never put the token in a URL or commit it. The active launch's private local log is `.retailops/assessment-expanded-v1/website-20261123-205346.log`. Planning still uses the separate `.retailops/four-module/planning.db`.
+
+For rollback: disable and stop `RetailOps-Simulated-Daily-Data`, stop only its identified worker tree and the owned port-8003 server, change the shared config path back to `.retailops/live-seasonal/retailops.db`, then enable/start the task and start the website. Keep both databases; do not overwrite either or copy a live SQLite file. Check the authenticated summary reports running/caught_up and the intended inventory coverage. Recovery instructions are documented; a rollback drill was not performed during activation.

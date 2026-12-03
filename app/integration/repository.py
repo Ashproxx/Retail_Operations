@@ -46,7 +46,7 @@ def owner(context):
 class Repository:
     def __init__(self, database):
         self.database = database
-        Base.metadata.create_all(database.engine)
+        database.prepare_schema()
 
     def stores(self, context):
         with self.database.session() as session:

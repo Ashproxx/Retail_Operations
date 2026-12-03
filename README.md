@@ -1,12 +1,16 @@
 # RetailOps AI
 
-Four-model enterprise workspace with **Retail Operations** and **Employee 360** active. Work & Efficiency and Management are Coming Soon. Current candidate: `integration/dual-model-retailops`; main and prior feature checkpoints remain unchanged.
+The current local working tree provides one black/silver workspace for **Retail Operations, HR, Teams & Projects, and Business & Clients**, with a role-scoped previous-day briefing and reviewable decisions. Development remains on `codex/black-silver-ui`; the changes are uncommitted. This is an assessment/development system, not a completed production platform.
 
-The two supplied synthetic Navi Mumbai workbooks now power persistent SQL-backed sales and HR queries: 75,000 sales lines, 150 employees, and 20 stores. The new website provides progressive sales questions, charts, delivery and competitor estimates, name-based HR profiles and role-controlled staffing statistics. No on-hand stock or individual employee sales contribution is invented.
+The active daily dataset is the expanded **simulated** apparel scenario. It retains copied-unverified source provenance and immutable history; it does not establish real business outcomes or independent model accuracy. Forecast/shopper model review, saved predictions and replenishment outcomes are documented in the [current implementation ledger](docs/four-module/STATUS.md). Earlier source workbooks remain preserved.
 
-**Phase 3 review status: READY FOR HUMAN REVIEW.** All eight hard milestones passed: 209 tests, full-workbook reconciliation, responsive browser acceptance and complete [Linux CI](https://github.com/Ashproxx/Retail_Operations/actions/runs/37178457687) at a45b809. Main has not been merged.
+**Start the current website:** use `scripts/start-retail-website.ps1` after checking for an existing server/worker. It reads the shared assessment configuration. Follow the [current runbook](docs/four-module/RUNBOOK.md) and [email login guide](docs/phase3/EMAIL_LOGIN.md). Local generation requires the computer to be awake; missed activity catches up after restart.
 
-**Start the current website:** [Phase 3 runbook](docs/phase3/RUNBOOK.md). Run `.venv/Scripts/python.exe -m app.enterprise.launch` after importing the workbooks, then open `http://127.0.0.1:8000/models`. Use the temporary local token printed by the launcher. See [current validation report](docs/phase3/VALIDATION.md), [hard milestones](docs/phase3/MILESTONES.md) and [source audit](docs/phase3/DATA_AUDIT.json). Source files and runtime data stay outside Git.
+The new Multi-Agent PDF is tracked in the [nine-phase coverage plan](docs/multi-agent/STATUS.md). Its [Phase 1 foundation](docs/multi-agent/FOUNDATION.md) adds explicit Alembic migrations and an isolated PostgreSQL development configuration. The opt-in [password/TOTP session controls](docs/multi-agent/SESSIONS.md) and [isolated synthetic apparel candidate](docs/multi-agent/SYNTHETIC_WORLD.md) are implemented locally. Recovery hardening, the four-specialist supervisor and other new requirements remain unfinished. Existing data is not automatically migrated or replaced.
+
+## Historical Phase 3 checkpoint
+
+The earlier two-workspace release at `a45b809` passed 209 tests, workbook reconciliation and its own [Linux CI](https://github.com/Ashproxx/Retail_Operations/actions/runs/37178457687). Those results describe that historical release, not all later work. See its [runbook](docs/phase3/RUNBOOK.md), [validation](docs/phase3/VALIDATION.md) and [source audit](docs/phase3/DATA_AUDIT.json). The remaining setup sections below document retained compatibility interfaces.
 
 ## Historical Phase 2 compatibility
 

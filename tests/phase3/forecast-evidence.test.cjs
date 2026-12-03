@@ -1,0 +1,13 @@
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const source=fs.readFileSync('app/enterprise/static/app.js','utf8');
+const tables=[],parent={append(){}};
+const ctx=vm.createContext({table:(_p,rows,title)=>{if(rows?.length)tables.push({rows,title});},el:()=>({}),label:v=>v});
+vm.runInContext(source.slice(source.indexOf('  function forecastEvidence('),source.indexOf('  function table(')),ctx);
+ctx.forecastEvidence(parent,{forecast_metadata:{cutoff:'2026-01-01',version:'v1'},validation:{status:'horizon_evaluated',selection:[{model:'naive',metrics:{mae:1,wape:null}}],calibration:[{training_end:'2025-12-01',targets:['2025-12-02','2025-12-08']}],holdout:{training_end:'2025-12-24',targets:['2025-12-25','2026-01-01'],metrics:{mae:2,wape:null}},intervals:{coverage:.8,n:7},nominal_coverage:.9}});
+assert(tables.some(t=>t.title==='Forecast origin and version'));
+assert.equal(tables.find(t=>t.title==='Later horizon evaluation').rows[0].wape,null);
+assert.equal(tables.find(t=>t.title==='Interval evaluation').rows[0].coverage,.8);
+tables.length=0;
+ctx.forecastEvidence(parent,{validation:{status:'insufficient_horizon_history',one_step_selection:{model:'naive',mae:1,wape:null},holdout:null,intervals:null}});
+assert.deepEqual(tables.map(t=>t.title),['One-step selection only']);
+console.log('PASS: forecast provenance, split metrics, missing WAPE and short-history evidence');

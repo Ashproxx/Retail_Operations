@@ -40,7 +40,7 @@ def import_records(path,file):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command',choices=['init','backfill','run-once','worker','status','launch','backup','correct','import'])
+    parser.add_argument('command',choices=['init','backfill','run-once','worker','status','quality','init-actions','init-models','init-shoppers','init-shopper-models','launch','backup','correct','import'])
     parser.add_argument('--database',type=Path,default=Path('.retailops/live-demo/retailops.db'))
     parser.add_argument('--source',type=Path)
     parser.add_argument('--config',type=Path)
@@ -51,6 +51,7 @@ def main():
     parser.add_argument('--interval',type=int,default=30)
     parser.add_argument('--max-slots',type=int,default=100)
     parser.add_argument('--port',type=int,default=8003)
+    parser.add_argument('--email-login',action='store_true',help='Use approved email sign-in with a configured SMTP sender')
     parser.add_argument('--role',choices=['ADMIN','ANALYST','STORE_MANAGER','HR_ADMIN','HR_USER'],default='ADMIN')
     parser.add_argument('--stores',nargs='*',default=[])
     parser.add_argument('--output',type=Path)
@@ -66,6 +67,25 @@ def main():
         if start: config=config.model_copy(update={'start_date':start})
         print(json.dumps(initialize(path,args.source,config),default=str));return
     with connect(path) as db: state(db,'config')
+    if args.command=='init-actions':
+        from app.live_demo.actions import migrate
+        migrate(path)
+        print('Decision storage initialized; ledger unchanged');return
+    if args.command=='init-models':
+        from app.ml.lifecycle import migrate
+        migrate(path)
+        print('Model release storage initialized; no model activated');return
+    if args.command=='init-shoppers':
+        from app.ml.shopper_history import migrate
+        migrate(path)
+        print('Shopper storage initialized; no identities or activity invented');return
+    if args.command=='init-shopper-models':
+        from app.ml.shopper_models import migrate
+        migrate(path)
+        print('Shopper model storage initialized; no model trained, approved or activated');return
+    if args.command=='quality':
+        from app.live_demo.quality import quality_report
+        print(json.dumps(quality_report(path,now_utc()),indent=2));return
     if args.command=='launch':
         import uvicorn
         from app.main import create_app
@@ -75,12 +95,19 @@ def main():
         from app.live_demo.routes import install
         from app.ml_dashboard.routes import install as review
         if args.role not in ['ADMIN','HR_ADMIN'] and not args.stores: parser.error('Scoped roles require --stores')
-        token=secrets.token_urlsafe(32)
-        grant=Grant(token_sha256=hashlib.sha256(token.encode()).hexdigest(),principal_id='demo-operator',role=args.role,
-                    store_ids=args.stores,expires_at=now_utc()+timedelta(hours=8))
-        settings=RuntimeSettings(email_login=False,database_url='sqlite:///'+path.as_posix(),state_dir=path.parent/'runtime')
-        api=create_app(settings,runtime_factory=lambda db,cfg:Runtime(db,cfg,grants=[grant]));install(api,path);review(api)
-        print(f'SIMULATED DEMO DATA: http://127.0.0.1:{args.port}/models\nTemporary token (8 hours): {token}',flush=True)
+        grants=[]
+        if not args.email_login:
+            token=secrets.token_urlsafe(32)
+            grants.append(Grant(token_sha256=hashlib.sha256(token.encode()).hexdigest(),principal_id='demo-operator',role=args.role,
+                        store_ids=args.stores,expires_at=now_utc()+timedelta(hours=8)))
+        settings=RuntimeSettings(email_login=args.email_login,database_url='sqlite:///'+path.as_posix(),state_dir=path.parent/'runtime')
+        if args.email_login and not all([settings.smtp_host,settings.smtp_username,settings.smtp_password,settings.smtp_sender]):
+            parser.error('Email delivery is not configured. Use scripts/start-retail-email.ps1 or configure the SMTP settings.')
+        api=create_app(settings,runtime_factory=lambda db,cfg:Runtime(db,cfg,grants=grants));install(api,path);review(api)
+        if args.email_login:
+            print(f'SIMULATED DEMO DATA: http://127.0.0.1:{args.port}/login\nApproved email accounts only; existing account roles apply.',flush=True)
+        else:
+            print(f'SIMULATED DEMO DATA: http://127.0.0.1:{args.port}/models\nTemporary token (8 hours): {token}',flush=True)
         uvicorn.run(api,host='127.0.0.1',port=args.port);return
     if args.command=='backup':
         if not args.output or args.output.exists() or args.output.resolve()==path: parser.error('Choose a new backup path')

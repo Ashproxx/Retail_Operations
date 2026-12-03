@@ -1,0 +1,6 @@
+{
+  "dependencies": {
+    "dialkit": "2.2.0",
+    "motion": "14.10.1"
+  }
+}

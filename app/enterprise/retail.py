@@ -9,7 +9,6 @@ from app.integration.repository import StoreRow
 from app.enterprise.data import Sale,CompetitorSale,Product,ImportBatch
 from app.conversation import dates
 from app.conversation.taxonomy import key,mentioned_categories
-from app.conversation.forecast import backtest,predict
 
 DIMENSIONS={'product':Sale.sku_id,'category':Sale.category,'date':Sale.day,'location':StoreRow.name,'channel':Sale.channel,
     **{k:Sale.payload[k].as_string() for k in ['style_name','gender','color','size','zone','payment_mode','customer_type','fulfillment_type','time_slot']}}
@@ -258,9 +257,22 @@ class RetailService:
         days=[date.fromisoformat(d) for d,_ in observed];values=[n for _,n in observed]
         if len(days)<14 or days[-1].isoformat()!=state['period']['end'] or any((b-a).days!=1 for a,b in zip(days,days[1:])):
             return {'status':'insufficient_data','summary':'Forecast needs at least 14 contiguous observed days ending on the selected date. Missing transaction days are not silently filled with zero.'}
-        evaluated=backtest(days,values);winner=evaluated[0]
-        rows=[{'date':(days[-1]+timedelta(days=i)).isoformat(),'forecast_units':round(max(0,predict(winner['model'],days,values,days[-1]+timedelta(days=i))),2)} for i in range(1,horizon+1)]
-        return {'status':'success','summary':f"{horizon}-day observed-sales forecast using {winner['model']}; chronological one-step MAE {winner['mae']:.2f} units.",'table':rows,
-            'metrics':{'History days':len(days),'MAE':round(winner['mae'],2),'RMSE':round(winner['rmse'],2)},'validation':evaluated,
-            'findings':['Forecasts reflect recorded sales, not unconstrained demand. No inventory or causal employee attribution is inferred. Model-selection metrics are not independent holdout accuracy.'],
-            'chart_data':{'time':True,'title':'Forecast units','labels':[r['date'] for r in rows],'datasets':[{'label':'Forecast units','values':[r['forecast_units'] for r in rows]}],'interpretation':'Chronologically selected baseline forecast of recorded units. Future values are predictions, not observations.'}}
+        from app.ml.operational_forecast import forecast
+        result=forecast(days,values,horizon)
+        rows=[{'date':r['date'],'forecast_units':round(r['prediction'],2),
+               'lower':None if r['lower'] is None else round(r['lower'],2),
+               'upper':None if r['upper'] is None else round(r['upper'],2)} for r in result['points']]
+        validation=result['validation'];heldout=validation['holdout']
+        scores=heldout['metrics'] if heldout else None
+        return {'status':'success','summary':f"{horizon}-day observed-sales forecast using {result['model']}. " + ('Later horizon-matched evaluation is available.' if heldout else 'Insufficient history for horizon-matched evaluation; using a short-history baseline.'),
+            'table':rows,'metrics':{'History days':len(days),'Horizon days':horizon,
+                'Evaluation MAE':None if scores is None else round(scores['mae'],2),
+                'Evaluation WAPE':None if scores is None else scores['wape'],
+                'Interval coverage':None if validation['intervals'] is None else validation['intervals']['coverage']},
+            'validation':validation,'forecast_metadata':{k:result[k] for k in ['version','model','cutoff','horizon','generated_at','series_sha256']},
+            'findings':result['limitations'],
+            'chart_data':{'time':True,'title':'Forecast units','labels':[r['date'] for r in rows],
+                'datasets':[{'label':'Forecast units','values':[r['forecast_units'] for r in rows]},
+                            {'label':'Lower interval','values':[r['lower'] for r in rows]},
+                            {'label':'Upper interval','values':[r['upper'] for r in rows]}]},
+            'interpretation':'Predicted recorded units. Missing intervals remain unavailable; validation windows precede the forecast cutoff.'}

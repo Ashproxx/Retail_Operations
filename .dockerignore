@@ -9,3 +9,11 @@ data
 __pycache__
 .pytest_cache
 .venv
+node_modules
+output
+tmp
+paper_iccidc2026
+paper_retailops_implementation_2026
+experiments
+validation-output
+*.zip

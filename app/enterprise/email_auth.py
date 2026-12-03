@@ -97,11 +97,18 @@ def state(request):
     return auth
 
 @router.get('/login')
-def login():
+def login(request: Request):
+    if getattr(request.app.state,'password_auth',None):
+        from app.auth.http import login_page
+        return login_page()
     return FileResponse(Path(__file__).parent/'static'/'login.html', headers={'Cache-Control':'no-store', 'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"})
 
 @router.get('/api/auth/session')
 def session(request: Request):
+    password_auth=getattr(request.app.state,'password_auth',None)
+    if password_auth:
+        ctx=password_auth.authenticate_request(request,'password-session')
+        return {'enabled':True,'mode':'password','email':ctx.principal_id,'role':ctx.role}
     auth = request.app.state.email_auth
     if auth is None:
         return {'enabled':False}
@@ -122,6 +129,12 @@ def verify(body: VerifyInput, request: Request, response: Response):
 
 @router.post('/api/auth/logout')
 def logout(request: Request, response: Response):
+    password_auth=getattr(request.app.state,'password_auth',None)
+    if password_auth:
+        from app.auth.http import ACCESS
+        password_auth.sessions.revoke(request.cookies.get(ACCESS,''),request.headers.get('x-csrf-token',''))
+        password_auth.clear(response)
+        return {'ok':True}
     state(request).logout(request.cookies.get(COOKIE,''))
     response.delete_cookie(COOKIE)
     return {'ok':True}

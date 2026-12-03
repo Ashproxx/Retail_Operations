@@ -11,6 +11,7 @@ from app.security.policy import AccessDenied
 from app.live_demo.config import Config, TZ, instant, factors
 from app.live_demo.store import connect, state, now_utc
 from app.live_demo.worker import correct
+from app.live_demo.replenishment import Replenishment, plan
 
 
 class Correction(BaseModel):
@@ -55,6 +56,105 @@ def install(api,path):
     @api.get('/api/demo/enabled')
     def enabled(): return {'enabled':True,'banner':'SIMULATED DEMO DATA'}
 
+    from app.live_demo.briefing import report as daily_report, answer as report_answer
+    class ReportQuestion(BaseModel):
+        question: str = Field(min_length=1, max_length=2000)
+        report_id: str = Field(pattern=r'^[a-f0-9]{64}$')
+
+    @api.get('/api/demo/briefing')
+    def briefing(request:Request):
+        ctx=context(request,'daily-briefing')
+        result=daily_report(path,ctx,now_utc())
+        audit_operation(request.app.state.runtime,ctx,'demo.briefing')
+        return JSONResponse(result,headers={'Cache-Control':'no-store'})
+
+    @api.post('/api/demo/briefing/ask')
+    def briefing_question(request:Request,body:ReportQuestion):
+        ctx=context(request,'daily-briefing-question')
+        result=daily_report(path,ctx,now_utc())
+        if result['report_id']!=body.report_id:
+            raise HTTPException(409,'The report changed. Refresh it before asking again.')
+        audit_operation(request.app.state.runtime,ctx,'demo.briefing.ask')
+        return JSONResponse(report_answer(result,body.question),headers={'Cache-Control':'no-store'})
+
+    from app.live_demo import actions
+    from app.api.schemas import Contract
+    class Decision(Contract):
+        command: Literal['propose','approve','reject','assign','complete','link_delivery','evaluate']
+        operation_id: str = Field(min_length=1,max_length=128)
+        id: str | None = Field(default=None,max_length=128)
+        expected_revision: int = Field(default=0,ge=0,strict=True)
+        reason: str = Field(min_length=1,max_length=1000)
+        policy: Replenishment | None = None
+        approved_units: int | None = Field(default=None,ge=0,le=100000,strict=True)
+        owner: str | None = Field(default=None,max_length=128)
+        delivery_id: str | None = Field(default=None,max_length=128)
+
+    @api.get('/api/demo/actions')
+    def action_list(request:Request,offset:int=Query(0,ge=0,le=2147483647),limit:int=Query(25,ge=1,le=100),snapshot:int|None=Query(None,ge=0,le=9007199254740991)):
+        ctx=context(request,'decision-list')
+        result=actions.listing(path,ctx,offset,limit,snapshot)
+        audit_operation(request.app.state.runtime,ctx,'demo.decision.list')
+        return JSONResponse(result,headers={'Cache-Control':'no-store'})
+
+    @api.get('/api/demo/actions/{identity}/history')
+    def action_history(request:Request,identity:str,offset:int=Query(0,ge=0,le=2147483647),limit:int=Query(25,ge=1,le=100)):
+        return JSONResponse(actions.history_page(path,context(request,'decision-history'),identity,offset,limit),headers={'Cache-Control':'no-store'})
+
+    @api.get('/api/demo/actions/{identity}')
+    def action_detail(request:Request,identity:str):
+        ctx=context(request,'decision-detail')
+        result=actions.detail(path,ctx,identity)
+        audit_operation(request.app.state.runtime,ctx,'demo.decision.read')
+        return JSONResponse(result,headers={'Cache-Control':'no-store'})
+
+    @api.get('/api/demo/owners')
+    def action_owners(request:Request,store:str):
+        ctx=context(request,'decision-owners');actions.permitted(ctx,store,True)
+        return {'owners':actions.owner_ids(request.app.state.runtime.auth.grants(),store,now_utc())}
+
+    @api.post('/api/demo/actions')
+    def action_save(request:Request,body:Decision):
+        ctx=context(request,'decision-write')
+        if not body.reason.strip() or (body.command=='propose' and (body.policy is None or body.expected_revision!=0)) or (body.command!='propose' and not body.id):
+            raise HTTPException(422,'Supply a reason and the required recommendation/decision reference')
+        result=actions.mutate(path,ctx,body.model_dump(mode='json'),now_utc(),request.app.state.runtime.auth.grants())
+        audit_operation(request.app.state.runtime,ctx,'demo.decision.'+body.command)
+        return JSONResponse(result,headers={'Cache-Control':'no-store'})
+
+    @api.post('/api/demo/replenishment')
+    def replenishment(request:Request,body:Replenishment):
+        ctx=context(request,'demo-replenishment')
+        clauses(ctx,body.store_id)
+        result=plan(path,body,now_utc())
+        audit_operation(request.app.state.runtime,ctx,'demo.replenishment')
+        return JSONResponse(result,headers={'Cache-Control':'no-store'})
+
+    from app.ml import lifecycle
+    @api.get('/api/demo/models')
+    def model_list(request:Request,offset:int=Query(0,ge=0),limit:int=Query(25,ge=1,le=100)):
+        ctx=context(request,'model-release-list')
+        result=lifecycle.listing(path,ctx,offset,limit)
+        audit_operation(request.app.state.runtime,ctx,'demo.model.list')
+        return JSONResponse(result,headers={'Cache-Control':'no-store'})
+
+    @api.get('/api/demo/models/{identity}/history')
+    def model_history(request:Request,identity:str):
+        ctx=context(request,'model-release-history')
+        result=lifecycle.history(path,ctx,identity)
+        audit_operation(request.app.state.runtime,ctx,'demo.model.history')
+        return JSONResponse({'rows':result},headers={'Cache-Control':'no-store'})
+
+    @api.post('/api/demo/models')
+    def model_change(request:Request,body:lifecycle.Mutation):
+        ctx=context(request,'model-release-write')
+        status='denied'
+        try:
+            result=lifecycle.mutate(path,ctx,body,now_utc());status='success'
+            return JSONResponse(result,headers={'Cache-Control':'no-store'})
+        finally:
+            audit_operation(request.app.state.runtime,ctx,'demo.model.'+body.command,status)
+
     @api.get('/api/demo/summary')
     def summary(request:Request,start:date|None=None,end:date|None=None,store:str='',category:str='',sku:str='',
                 source:Literal['all','generated','imported']='all'):
@@ -85,6 +185,8 @@ def install(api,path):
             last=db.execute('SELECT MAX(received_at) FROM demo_events e WHERE '+where,args).fetchone()[0]
             heartbeat=state(db,'worker_heartbeat')
             status='running' if heartbeat and (now-datetime.fromisoformat(heartbeat)).total_seconds()<120 else 'worker-stopped'
+            next_due=state(db,'next_slot')
+            generation_state='caught_up' if next_due and datetime.fromisoformat(next_due)>now else 'pending_slots'
             warnings=['No verified named festival calendar: missing years omit festival effects.',
                       'Baseline uses observed source days only; missing days were not treated as zero.',
                       'Copied source provenance is unverified. Generated stock and staff are simulation assumptions.']
@@ -97,7 +199,9 @@ def install(api,path):
                 low_stock=[r for r in stock if r['available'] is not None and r['available']<=cfg.reorder_at],
                 stores=sorted({i['store'] for i in catalog}),categories=categories,seasonal_overlay=overlay,
                 events=[e.model_dump(mode='json') for e in cfg.events],warnings=warnings,
-                last_received=last,last_success=state(db,'last_success'),next_due=state(db,'next_slot'),
+                last_received=last,last_success=state(db,'last_success'),next_due=next_due,
+                generation_state=generation_state,
+                generation_note=('All due simulation slots are committed. No new slot is due until '+next_due+'. The laptop must be awake and worker running then.' if generation_state=='caught_up' else 'Simulation slots are pending. Start or inspect the local worker to catch up.'),
                 worker=status,scenario=cfg.scenario,now=now.isoformat(),
                 freshness='unavailable' if not last else 'fresh' if (now-datetime.fromisoformat(last)).total_seconds()<7200 else 'stale',
                 can_review_runs=ctx.role==Role.ADMIN,can_correct=ctx.role==Role.ADMIN)

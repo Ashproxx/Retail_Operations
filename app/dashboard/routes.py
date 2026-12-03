@@ -9,8 +9,5 @@ def mount_dashboard(api):
 
     @api.get('/dashboard', include_in_schema=False)
     def dashboard():
-        return FileResponse(ASSETS / 'index.html', headers={
-            'Cache-Control': 'no-store',
-            'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
-            'X-Content-Type-Options': 'nosniff',
-        })
+        from fastapi.responses import RedirectResponse
+        return RedirectResponse('/models', status_code=307)

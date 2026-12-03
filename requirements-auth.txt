@@ -1,0 +1,4 @@
+argon2-cffi==25.1.0
+pyotp==2.12.2
+cryptography==46.0.7
+PyJWT==2.15.1

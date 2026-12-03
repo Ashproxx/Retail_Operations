@@ -1,0 +1,18 @@
+{
+  "store_id": "DEMO-STORE",
+  "currency": "INR",
+  "source": "simulated",
+  "cutoff": "2026-11-01",
+  "history_start": "2026-10-01",
+  "recent_days": 30,
+  "repeat_orders": 3,
+  "high_value_minor": 10000,
+  "customers": [
+    {"customer_id": "SIMULATED-SHOPPER-1", "known_on": "2026-10-01"},
+    {"customer_id": "SIMULATED-SHOPPER-2", "known_on": "2026-10-01"}
+  ],
+  "events": [
+    {"event_id": "SIMULATED-SALE-1", "customer_id": "SIMULATED-SHOPPER-1", "order_id": "SIMULATED-ORDER-1", "occurred_on": "2026-10-02", "known_on": "2026-10-02", "kind": "sale", "amount_minor": 12000},
+    {"event_id": "SIMULATED-REFUND-1", "customer_id": "SIMULATED-SHOPPER-1", "order_id": "SIMULATED-ORDER-1", "occurred_on": "2026-10-20", "known_on": "2026-10-21", "kind": "refund", "amount_minor": 3000}
+  ]
+}
