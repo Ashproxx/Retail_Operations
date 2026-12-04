@@ -1,0 +1,52 @@
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  let challenge = '', enrolling = false, busy = false;
+  const status = text => { $('status').textContent = text; $('status').focus(); };
+  async function api(path, body) {
+    const response = await fetch('/api/password/' + path, {method: body ? 'POST' : 'GET', cache:'no-store', headers:{'Content-Type':'application/json','X-RetailOps-Request':'1'}, ...(body ? {body:JSON.stringify(body)} : {})});
+    if (!response.ok) throw new Error(response.status === 429 ? 'Too many attempts. Wait a minute and try again.' : 'Access could not be verified. Check your details or start again.');
+    return response.json();
+  }
+  async function run(action) {
+    if (busy) return;
+    busy = true; document.querySelectorAll('button').forEach(b => b.disabled = true);
+    try { await action(); } catch (error) { status(error.message); }
+    finally { busy = false; document.querySelectorAll('button').forEach(b => b.disabled = false); }
+  }
+  $('password-form').addEventListener('submit', event => { event.preventDefault(); run(async () => {
+    let proof;
+    try { proof = await api('begin', {email:$('email').value,password:$('password').value}); }
+    finally { $('password').value = ''; }
+    challenge = proof.challenge; enrolling = proof.purpose === 'enroll';
+    if (enrolling) $('setup-key').textContent = (await api('setup',{challenge})).setup_key;
+    $('setup').hidden = !enrolling; $('recovery-label').hidden = enrolling;
+    $('password-form').hidden = true; $('factor-form').hidden = false;
+    $('status').textContent = 'Enter your code within five minutes.'; $('code').focus();
+  }); });
+  $('factor-form').addEventListener('submit', event => { event.preventDefault(); run(async () => {
+    const result = await api(enrolling ? 'enroll' : 'complete', {challenge,code:$('code').value,recovery:!enrolling && $('recovery').checked});
+    challenge = ''; $('code').value = ''; $('setup-key').textContent = ''; $('factor-form').hidden = true;
+    if (enrolling) { $('codes').textContent = result.recovery_codes.join('\n'); $('backup').hidden = false; $('saved').focus(); }
+    else location.assign('/models');
+  }); });
+  $('restart').addEventListener('click', () => location.replace('/login'));
+  $('saved').addEventListener('click', () => { $('codes').textContent = ''; location.assign('/models'); });
+  async function sessions() {
+    const result = await api('sessions');
+    $('password-form').hidden = true; $('sessions').hidden = false; $('session-list').replaceChildren();
+    for (const row of result.sessions) {
+      const item = document.createElement('p'), button = document.createElement('button');
+      item.textContent = (row.current ? 'This session' : 'Another session') + ' · started ' + new Date(row.created_at * 1000).toLocaleString() + ' ';
+      button.textContent = row.current ? 'Sign out here' : 'Revoke session';
+      button.addEventListener('click', () => run(async () => { await api('revoke',{session_id:row.id}); if(row.current) location.replace('/login'); else await sessions(); }));
+      item.append(button); $('session-list').append(item);
+    }
+  }
+  if (new URLSearchParams(location.search).has('sessions')) run(sessions);
+  else if (document.cookie.includes('retailops_csrf=')) run(async () => {
+    // Resume after a page navigation when the short-lived access cookie has expired.
+    try { await api('refresh', {}); location.replace('/models'); }
+    catch { $('status').textContent = 'Your session ended. Sign in again.'; }
+  });
+})();

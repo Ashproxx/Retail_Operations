@@ -1,0 +1,56 @@
+# Employee and Project specialist tools
+
+These opt-in APIs share the existing application's authentication and local audit path. They read the isolated, explicitly labelled synthetic candidate; they do not replace the operational ledger, run an external model, change staffing or send messages. They are backend components for the forthcoming supervisor and unified workspace. The running website does not yet expose these candidate results.
+
+## Setup and recovery
+
+Validate the candidate with `python -m app.data_gen validate` as described in [SYNTHETIC_WORLD.md](SYNTHETIC_WORLD.md). Configure `RETAILOPS_CANDIDATE_DATABASE`, its verified **file** SHA-256 in `RETAILOPS_CANDIDATE_SHA256`, and `RETAILOPS_CANDIDATE_CLIENT_GRANTS` in trusted local server configuration. Client grants map authenticated principal IDs to candidate IDs such as `client-1`; legacy store IDs do not implicitly grant client access. Do not put tokens, keys, or private data in Git.
+
+The reader opens SQLite with `mode=ro` and `query_only`, checks migrated schema/provenance at startup and rechecks the file hash before each request. A missing file is never created. A changed file returns an unavailable response until an operator validates a replacement and explicitly changes the pin. Every result includes `source: SYNTHETIC`, `as_of` and the logical `snapshot_fingerprint`. This is a snapshot reader: the report's calendar starts at the candidate's `as_of`, not today's wall clock. The current candidate is dated **2026-12-01**. The active daily simulation continues separately; joining the worker and this candidate still requires implementation and acceptance.
+
+For the optional private HR endpoint only, set `RETAILOPS_CANDIDATE_PRIVATE_KEY` to the same private 32-byte hex key used to seed this candidate. This key is independent of password/JWT keys. With no key, aggregate/project calls work and private reads return 503. Wrong keys or malformed encrypted payloads also fail closed. Do not create a replacement key to recover existing ciphertext. Restore the matching key and validated candidate from a verified local backup. A bad key length fails startup. Disabling candidate configuration disables these endpoints; it does not delete or migrate any data.
+
+## Role and scope boundaries
+
+| Operation | Permitted roles | Additional checks |
+|---|---|---|
+| Workforce aggregates | ADMIN, HR_ADMIN, HR_USER, MANAGEMENT | Explicit principal-to-client grant except ADMIN; selected project must belong to client |
+| Project evidence | ADMIN, MANAGEMENT, HR_ADMIN, HR_USER, ANALYST | Same client/project checks |
+| Individual encrypted contact/salary fields | HR_ADMIN only | Explicit client grant; employee must be linked by an assignment in selected scope |
+| Model tool catalog | Same aggregate/project rules | Private mode and employee selection are excluded from its schema and rejected at runtime |
+
+ADMIN's broad client access does **not** grant individual HR-field access. TEAM_LEAD/EMPLOYEE lack a trusted identity-to-project bridge for this new dataset, so these tools deny them instead of inferring permissions. Inventory retains its separate action/client/location checks. Every reader enforces authorization internally; hiding UI controls is not the authorization boundary.
+
+`POST /api/specialists/employees` accepts:
+
+```json
+{"client_id":"client-1","project_id":"project-1","mode":"aggregate"}
+```
+
+Omit `project_id` for all linked consultants within the permitted client. This remains a client roster, not the entire firm's employees. Explicit private access adds `"mode":"private","employee_id":"employee-005"`; it is a direct HR route, never an LLM tool. `POST /api/specialists/projects` accepts `client_id` and `project_id`. Extra SQL, role, or scope fields are rejected. Successful responses use `Cache-Control: no-store`.
+
+## Calculations and missing evidence
+
+Employee outputs include roster counts, skill counts, recorded onboarding completion, recorded attendance hours, current scoped allocation, scoped unallocated hours, a seven-day capacity calendar and project skill coverage. Each field/row references source IDs. Monday–Friday capacity is weekly hours divided by five; approved leave removes those days. Assigned capacity is capped at declared capacity before subtracting leave. Over-allocation is reported only as current allocation pressure, never as burnout or employee performance. Missing calendar observations for any linked employee make aggregate leave-adjusted capacity unknown.
+
+Other-client commitments and holidays are not supplied. Scoped unallocated hours therefore do not establish company bench capacity. Attendance is presence, not productivity. Actual utilisation, company bench cost, full-year leave balance, sustained burnout and attrition risk remain null because the candidate lacks complete inputs or labels. No employment decisions are automated. Salary/contact values are decrypted only for the separate scoped HR read and are never included in aggregate results or audit payloads.
+
+Project outputs include project identity, sprint history, milestones, blockers, mean completed points per recorded sprint, task lead time, scope-added fraction, risk register, latest-sprint burndown and leave-adjusted assigned capacity. Task lead time uses opening-to-closing dates; cycle time requires separate work-start dates and remains null in this candidate. Burndown reconstructs recorded task openings/closings and does not invent reopen events. Remaining sprint equivalents divide recorded unfinished story points by mean velocity; they are an assumption-based planning ratio, not a promised completion date. Missing tasks/sprints never produce a fabricated zero burndown.
+
+The fixed RAG rule is red for highest recorded open-risk probability × impact of at least 3; amber for at least 1.5 or a capacity shortfall; otherwise green. It requires tasks, sprints, risk records, assignments, staff, calendar observations and planned required hours. Missing required evidence yields `insufficient_data` and null RAG. A recorded closed risk can establish no current open risk; absence of risk records cannot.
+
+Method suggestions require recorded signals: scope additions of at least 20% suggest reviewing shorter Scrum iterations; explicit mixed delivery suggests Hybrid; explicit fixed scope/date suggests Waterfall or V-model when verification requirements are also recorded; support/steady-flow work or at least 25% blocked tasks suggests Kanban. Otherwise an existing recorded Scrum method is retained, or the suggestion is unknown. The current seed does not contain all these optional planning signals; tests use separate adverse/extended fixtures. Kanban WIP proposals are bounded by roster size and three tasks, and require review. Retrospective and blocker/scope-review suggestions quote the recorded work without assigning causal credit or cutting scope automatically.
+
+PV, EV, AC, SPI, CPI, COCOMO II and defect density remain null: budgets and task counts cannot substitute for actual costs, earned-value baselines, estimation inputs or verified defects. These are engineering calculations over planted scenarios, not learned model accuracy. Result confidence stays null. `success` means the minimum evidence for this tool is available, not that every optional metric is known.
+
+## Audit and model boundary
+
+The shared `Registry` exposes only `inventory`, `employees` (aggregate) and `projects`, with Pydantic argument schemas and separate specialist system prompts. It accepts an already authenticated context, never a role/principal supplied in model arguments. Prompts treat retrieved text as untrusted data; a future LLM/supervisor must still be evaluated for injection and grounding. No new provider call exists in this checkpoint.
+
+Every registry execution records authenticated actor, request/session, tool, source record IDs, elapsed time and success/insufficient/invalid/denied/unavailable status in the local audit chain. API calls use the registry except private reads, which use the same audit wrapper. HTTP bodies rejected before dispatch receive normal request-status logging; registry validation errors receive tool audit events. Private reads record accessed **field names**, not values. Audit failure withholds the response. The old audit schema requires numeric confidence and stores zero for these events; that is not a calibrated accuracy score. The source result retains null confidence. Direct calculation methods are internal and do not append audit independently; the supervisor must use the audited registry. Local hash chaining is tamper-evident, not proof against an administrator controlling both log and stored anchor, and is not distributed audit storage.
+
+## Verification and remaining scope
+
+Tests use real migrated SQLite candidates and actual authenticated encryption. They cover arithmetic, per-role/client/project denials, no PII in aggregates/model tools, malformed/wrong-key private data, private access audit, missing evidence, snapshot changes, strict request schemas, API authentication, citation resolution and audit-failure withholding. A fresh-process test guards against optional model registration breaking legacy website startup. See [STATUS.md](STATUS.md) for exact results and logs.
+
+Phase 4's three specialist calculation/tool baselines are implemented. The [Client Relations/RAG/draft approval baseline](CLIENT_RELATIONS.md) is now implemented alongside them. Remaining work includes richer verified input coverage (holidays, annual leave history, allocation history, costs, work-start timestamps and estimation parameters), company-wide staffing/bench views with appropriate access, supervisor integration and visible execution in the same UI. PostgreSQL reader acceptance and production browser/HTTPS acceptance are not established by these SQLite tests. Existing original datasets, private records and active generation were preserved.

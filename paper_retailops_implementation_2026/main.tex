@@ -1,0 +1,181 @@
+% Standalone implementation paper. Compile with XeLaTeX twice or Tectonic.
+% Replace author information before submission. Conference class is not verified.
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=22mm]{geometry}
+\usepackage{fontspec}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{TeX Gyre Termes}}
+\usepackage{amsmath,booktabs,tabularx,array,graphicx,float}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks]{hyperref}
+\usepackage{microtype}
+\setlength{\emergencystretch}{2em}
+\title{RetailOps: An Evidence-Aware Retail Decision-Support System with Scoped Workflows and Temporal Forecast Evaluation}
+\author{Author Name(s)\\Department and Institution\\City, Country\\\texttt{author@example.com}}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+Retail decision support requires more than presenting model outputs: data scope, missing observations, temporal evaluation and the distinction between simulated and operational records affect whether an output can be used responsibly. This paper presents RetailOps, a locally implemented system combining scoped retail analytics, bounded domain-agent orchestration, verified document retrieval, sales forecasting and business-planning workflows. The implementation preserves source labels, checks authorization before protected retrieval, and records provenance for forecasts and planning revisions. We evaluate the forecasting component by reanalysing frozen project artifacts from a synthetic workbook containing 75,000 sales lines, 20 stores and 85 products. The validation-selected chain-level weekday-mean baseline achieves 13.56\% weighted absolute percentage error on the archived 28-day block protocol, compared with 19.24\% for weekly seasonal naive. Conversely, the one-day validation-selected SARIMA candidate underperforms its baseline on the reserved test observations. These results support baseline comparison and explicit evaluation boundaries rather than universal superiority of complex models. The current application additionally separates forecast selection, calibration and later evaluation into chronological blocks. Planning, client-management, supplied-file shopper analysis and simulated replenishment are described as implementation capabilities; their business effectiveness has not been established. The contribution is an auditable system design and a bounded empirical evaluation, not a new forecasting algorithm or evidence of production retail gains.
+\end{abstract}
+\noindent\textbf{Keywords:} retail operations; decision support; data provenance; sales forecasting; access control; retrieval-augmented systems.
+
+\section{Introduction}
+Retail teams must interpret sales, coordinate stock and staff, consult policies, and document operational decisions. These activities involve different data owners and different levels of evidence. A sales forecast estimates future recorded units; it does not directly measure unconstrained demand. A simulated inventory balance is useful for demonstrating a workflow but cannot establish a retailer's actual stock. Likewise, finding a relevant policy passage does not by itself establish that the requesting user may access it.
+
+RetailOps addresses these distinctions through a shared application containing retail analytics, employee services, business planning and evidence-oriented analysis. Its architecture combines structured services with specialized agents and optional document retrieval. The practical design problem is to make each result interpretable with respect to its authorized scope, source, cutoff and supporting evidence. This paper focuses on the implemented project rather than surveying the agentic-AI literature.
+
+We investigate three questions. First, how can heterogeneous retail functions expose consistent scope and provenance boundaries? Second, what does the project's recorded forecast evaluation show about simple baselines and more complex candidates? Third, which capabilities are supported by executable workflows, and which still require independent data or operational acceptance?
+
+The contributions are: (i) an implementation account of scoped analytics, bounded orchestration and source-aware planning; (ii) a reproducible analysis of frozen forecasting outputs with explicit missingness and temporal constraints; and (iii) a separation of archived research evaluation, current application diagnostics and unevaluated business extensions. The integration is the engineering contribution. We do not claim a novel learning algorithm, general agent autonomy, or measured financial benefit.
+
+\section{Background and Positioning}
+Forecast evaluation requires separating training observations from later observations used to measure error. Seasonal-naive methods and time-series cross-validation provide useful reference points for assessing more elaborate models \cite{fpp}. RetailOps uses these established ideas but adds application-level boundaries around missing dates, authorized stores and provenance. The research question is whether the resulting system reports defensible evidence, rather than whether a complex model can be made to lead a selected leaderboard.
+
+Retrieval-augmented generation combines retrieval with language generation to incorporate external information \cite{rag}. RetailOps includes a retrieval integration, but its domain-agent structure should not be equated with an unconstrained language-model agent. Structured contracts, deterministic calculations and bounded routing remain substantial parts of the implementation. Retrieval authorization and document-integrity checks are application responsibilities, distinct from a model's ability to generate fluent text. The signed manifest uses a keyed integrity mechanism; an ordinary SHA-256 fingerprint used elsewhere for reproducibility is not equivalent to authentication \cite{hmac}.
+
+\section{System Design and Implementation}
+\subsection{Architecture and representative request}
+The application exposes authenticated services through a Python web backend and browser workspaces. SQL-backed repositories supply structured observations, while the retrieval service manages indexed documents and signed manifests. Figure~\ref{fig:architecture} distinguishes analytical outputs from explicitly persisted planning records.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[node distance=7mm,box/.style={draw,rounded corners,align=center,text width=11.8cm,minimum height=8mm,font=\small},arr/.style={-{Latex},thick}]
+\node[box] (ui) {Browser workspaces and structured API requests};
+\node[box,below=of ui] (scope) {Authentication, server-owned role grants, store scope and input contracts};
+\node[box,below=of scope] (service) {Scoped retail/employee services \quad Bounded router and domain agents};
+\node[box,below=of service] (data) {Structured repositories \quad Verified document retrieval \quad Source-labelled simulation};
+\node[box,below=of data] (out) {Evidence and forecast diagnostics \quad Advisory scenarios \quad Audited planning revisions};
+\draw[arr] (ui)--(scope);\draw[arr] (scope)--(service);\draw[arr] (service)--(data);\draw[arr] (data)--(out);
+\end{tikzpicture}
+\caption{Implemented responsibility boundaries. The application contains multiple service paths; not every request passes through a language model or document retrieval.}
+\label{fig:architecture}
+\end{figure}
+
+For a structured agent request, the orchestrator resolves its registered target and validates supplied parameters against that target's contract. Natural-language requests pass through the router; ambiguous operations can request clarification. Session follow-ups reuse context scoped to the authenticated session. The graph follows route, execute and aggregate stages. Registered domains include inventory, demand forecasting, orders, returns, pricing, supply, support and analytics. These are specialized software components, not eight independently trained reasoning models.
+
+The aggregation stage can identify a discount recommendation conflicting with stock risk and return a human-review requirement. A combined inventory/forecast result may recommend reviewing replenishment quantities, but that recommendation is advisory. Actual business-record writes follow separate endpoints. This distinction prevents the inaccurate description of the entire application as read-only while also avoiding a claim that analytical suggestions execute purchases or price changes.
+
+For the retail forecast service, authenticated store filters and a requested cutoff constrain the SQL observations. The service validates the aggregate daily series, selects an appropriate forecasting path, and returns point forecasts with available diagnostic information. Protected document questions follow a separate path: domain and store authorization precede a query through the verified store. Missing integrity configuration prevents lazy retrieval initialization rather than silently disabling verification.
+
+\subsection{Sources, integrity and missingness}
+The system distinguishes operational, simulated and copied-unverified sources in relevant workflows. The supplied workbook used for the reported forecast benchmark is explicitly synthetic. Source labels are substantive: simulated event streams can test state transitions and recovery behavior but cannot validate real customer demand or inventory policy performance.
+
+The retrieval integration checks immutable signed document revisions against a database manifest. Forecast outputs include a cutoff, horizon, method version, generation time and a fingerprint of aggregate dates and values. Shopper snapshots and other local artifacts use checksums to detect corruption; those checksums do not establish author identity or model approval.
+
+An absent date in imported observations remains unknown. The forecasting pipeline does not reinterpret every missing product-day as zero sales. This policy reduces the number of eligible series but avoids introducing fabricated demand observations. A generated simulation may identify completed processing slots separately, providing an explicit completeness condition unavailable in the original workbook.
+
+\subsection{Business and shopper extensions}
+The planning module uses a separately initialized SQLite store, scoped references, revision history, optimistic concurrency and idempotent receipts. Its records cover projects, tasks, teams, allocations, clients, opportunities, proposals, agreements and source-linked communications. Capacity scenarios compare declared requirements with membership and allocation records. Missing cost assumptions remain unavailable, so the interface does not manufacture margins.
+
+Employee-related access is not inferred from a generic management title. Business roles and private HR services have separate restrictions. Employee planning access concerns assigned context; the described system does not establish a validated employee-productivity ranking.
+
+Shopper analysis accepts explicitly supplied histories with customer IDs, event IDs, order references, amounts and known dates. Recency, frequency and monetary summaries use observations available at the cutoff. Refund handling preserves the difference between a purchase occasion and net monetary value. The authenticated website preview is stateless and does not constitute a persistent customer-data ingestion service. A local logistic-regression workflow evaluates an inactivity proxy on chronological cohorts, but no independent customer dataset supports a retention-accuracy claim in this paper.
+
+Simulated replenishment requires completed generated history and known opening stock. Its fixed safety buffer is a declared scenario parameter, not a calibrated service-level guarantee. The implementation returns an advisory quantity without placing a purchase order. These extensions demonstrate the scope of the project while remaining outside the forecasting experiment's effectiveness claims.
+
+\section{Forecasting Methods}
+\subsection{Current operational forecast}
+The current service requires at least 14 contiguous observed daily counts ending at the requested cutoff and supports horizons from 1 to 90 days. For horizon $h$, full local diagnostics require
+\begin{equation}
+N\geq 14+5h.
+\end{equation}
+The last five $h$-day blocks have distinct roles: two for selection, two for calibration and one for later evaluation. Models are fitted using only observations preceding each block. Selection compares naive, weekly seasonal-naive, seven-day moving-average and SBA intermittent-demand candidates by MAE, with deterministic tie-breaking. The selected model family is then fixed for calibration and evaluation; it is refitted on available preceding observations.
+
+Calibration residuals from the third and fourth blocks provide empirical error bands at nominal 90\% coverage. The fifth block reports observed coverage separately. Residuals pooled across leads and temporally dependent errors prevent an unconditional coverage guarantee. The final selected family is refitted through the requested cutoff for future predictions. If history is too short for the five-block procedure, the service provides a one-step-selection fallback and explicitly omits later horizon accuracy and intervals. Consequently, a short-history selection score must not be presented as a measured 30-day forecast result.
+
+\subsection{Metrics}
+Let $y_i$ be observed units and $\hat y_i$ predicted units on $n$ scored dates. We report
+\begin{align}
+\operatorname{MAE}&=\frac{1}{n}\sum_{i=1}^{n}|y_i-\hat y_i|,\\
+\operatorname{RMSE}&=\sqrt{\frac{1}{n}\sum_{i=1}^{n}(y_i-\hat y_i)^2},\\
+\operatorname{WAPE}&=\frac{\sum_{i=1}^{n}|y_i-\hat y_i|}{\sum_{i=1}^{n}y_i}.
+\end{align}
+WAPE is unavailable when the denominator is zero. Tables express it as a percentage. Mean signed error uses prediction minus observation. These metrics measure recorded sales; stock constraints and missing observations prevent interpreting them directly as error on latent demand.
+
+\section{Experimental Design}
+\subsection{Dataset and eligible scope}
+Table~\ref{tab:data} summarizes the committed data audit. The 366 observed calendar dates span 29 September 2025 to 29 September 2026 inclusively. Broad date coverage at chain level does not imply complete histories at each store or product level.
+\begin{table}[H]
+\centering\caption{Audited synthetic workbook and observation coverage.}\label{tab:data}
+\begin{tabular}{lr}\toprule
+Property & Recorded value\\\midrule
+Sales lines / distinct orders & 75,000 / 59,088\\
+Stores / products & 20 / 85\\
+Recorded units & 87,784\\
+Observed chain dates & 366\\
+Store series: observed dates per series & 348--366\\
+Store--category series: count; observed dates & 120; 73--354\\
+Store--product series: count; observed dates & 1,700; 1--152\\\bottomrule
+\end{tabular}
+\end{table}
+The original workbooks do not provide verified on-hand stock or a complete external demand benchmark. Detailed series therefore cannot be assumed usable merely because transactions exist. The archived validation exclusions contain nine store series, all 120 store--category series and all 1,700 store--product series. These are protocol eligibility exclusions, not claims that the excluded products have no demand.
+
+\subsection{Frozen research protocol}
+The quantitative results below come from existing frozen research outputs, not from rerunning or retuning the final holdout. That benchmark differs from the newer application procedure. It compares 15 candidate families/configurations, including five simple baselines, intermittent-demand methods, ETS, SARIMA, calendar-augmented SARIMAX, ridge, lasso and histogram gradient boosting. Failed fits are not silently represented as successful predictions.
+
+Validation origins are 31 March, 21 April, 12 May and 9 June 2026. A series must provide a contiguous training suffix of at least 56 days and the required future labels. For each nominal block length $h\in\{1,7,14,28\}$, selection scores the first three origins on leads $h+1$ through $2h$. Candidates within 2\% of the best validation score are resolved using a fixed parsimony ordering. The fourth origin provides calibration residuals, restricted to dates available by the final training cutoff.
+
+The reserved test interval is 5 August--29 September 2026. Two scored blocks start on 5 August and 2 September, each containing $h$ dates. A fixed training origin is set to 5 August minus $(h+1)$ days. Thus the scored lead ranges are $h+1,\ldots,2h$ and $h+29,\ldots,2h+28$. These are \emph{block lengths with an embargo and a fixed pre-test fit}, not ordinary next-$h$-day rolling forecasts. At $h=1$, only two dates are scored; at $h=28$, 56 dates are scored. Different values of $h$ also have different training cutoffs.
+
+The archived results identify their implementation and training hashes and freeze candidate choices before test evaluation. In preparing this manuscript, stored actual/predicted pairs are checked against the reported metrics. This arithmetic verification supports faithful reporting of the artifact; it does not independently reproduce data ingestion or original model fitting. The source workbook remains synthetic, and the later application implementation must not inherit these results as its own measured accuracy.
+
+\section{Results and Discussion}
+\subsection{Validation-selected candidates}
+Table~\ref{tab:selected} reports the chain-level choices recorded before final scoring. At block length 28, weekday mean is itself the selected baseline. At length 14, ETS has lower test WAPE than the selected baseline, but that observation alone does not establish a reliable advantage. The archived gate retains the baseline in all four chain decisions.
+\begin{table}[H]
+\centering\caption{Frozen chain-level selections and test WAPE (\%). $n$ is scored dates, not independent replications.}\label{tab:selected}
+\begin{tabular}{rrllrr}\toprule
+$h$ & $n$ & Selected candidate & Selected baseline & Candidate & Baseline\\\midrule
+1 & 2 & SARIMA & Seasonal naive & 26.04 & 5.54\\
+7 & 14 & Weekday mean & Weekday mean & 13.47 & 13.47\\
+14 & 28 & ETS & Weekday mean & 12.12 & 13.34\\
+28 & 56 & Weekday mean & Weekday mean & 13.56 & 13.56\\\bottomrule
+\end{tabular}
+\end{table}
+The one-day result is particularly instructive: validation preference for SARIMA does not transfer to the two reserved observations. It is too small a sample for a general ranking of model families, but it demonstrates why validation selection and final error must be reported separately. Likewise, results across horizons should not be interpreted as a controlled study of horizon difficulty, because both target sets and final training cutoffs differ.
+
+\subsection{Comparison on the 28-day block protocol}
+Table~\ref{tab:models} provides a descriptive comparison of selected representative methods on the same chain-level 56 scored dates. The weekday-mean result corresponds to a 5.67 percentage-point WAPE reduction relative to weekly seasonal naive, or approximately 29.5\% relative reduction. This is a comparison within this synthetic artifact, not a causal estimate or an external retail benchmark.
+\begin{table}[H]
+\centering\caption{Representative archived chain forecasts, $h=28$, $n=56$. Lower is better.}\label{tab:models}
+\begin{tabular}{lrrr}\toprule
+Method & MAE (units) & RMSE (units) & WAPE (\%)\\\midrule
+Weekday mean, 28-day window & 30.88 & 37.96 & 13.56\\
+ETS & 31.13 & 37.95 & 13.67\\
+Histogram gradient boosting & 33.82 & 41.51 & 14.85\\
+Ridge & 35.60 & 46.71 & 15.63\\
+Lasso & 37.11 & 47.53 & 16.30\\
+Weekly seasonal naive & 43.80 & 50.95 & 19.24\\
+SARIMA & 59.86 & 70.13 & 26.29\\
+Seven-day moving average & 66.63 & 76.97 & 29.26\\\bottomrule
+\end{tabular}
+\end{table}
+The comparison does not establish that complex methods are generally inferior. It shows that this dataset and protocol do not justify replacing an effective simple baseline solely because a more elaborate model is available. The selected weekday-mean model's archived nominal 80\% and 95\% intervals cover 67.86\% and 85.71\% of the scored dates, respectively. This undercoverage supports reporting empirical coverage alongside nominal levels. These archived bands are separate from the current application's nominal 90\% calibration procedure.
+
+\subsection{Implementation evidence and interpretation}
+The repository provides automated checks for temporal ordering, scope enforcement, zero denominators, short-history behavior and planning-record consistency. The current Python regression run passed 367 tests with 69 dependency warnings in 105.93 seconds. Arithmetic verification reproduced MAE, RMSE, bias and WAPE for 656 successful archived forecast records; 60 records containing errors were excluded from that verification. The chain-level leaderboard also matched the saved predictions. Logs and the verification script accompany this manuscript. Passing checks establish the tested behavior on their fixtures, not predictive accuracy, comprehensive security or deployment readiness.
+
+Source inspection also supports a narrower but useful systems result: analytical outputs and persistent planning changes follow distinguishable paths. Store filters constrain observations; forecasts carry provenance; planning updates retain history; unsupported costs and insufficient forecast histories remain unavailable. These are inspectable implementation properties rather than measured reductions in business error. A controlled user study or field deployment is required to determine whether they improve staff decisions.
+
+\section{Limitations and Future Work}
+The principal limitation is external validity. The forecast data are synthetic, the eligible series favor more complete histories, and chain aggregation can hide store-level errors. The archived benchmark contains only two test blocks and uses an unusual embargoed protocol. Its errors should not be marketed as general retail accuracy. No independent replication of original fitting, external dataset evaluation or measured commercial outcome is claimed.
+
+The current five-block application procedure is a separate diagnostic implementation. Its nominal intervals have no unconditional guarantee under drift or temporal dependence. Recorded sales may be constrained by stock availability, and future weather observations must not be used as historical forecast-time inputs. An external evaluation needs genuinely available-at-cutoff covariates and later unopened labels.
+
+The broader project is partly implemented rather than production-complete. Persistent shopper ingestion and shared assignment history, approved model activation and rollback, richer case-study acceptance, and comprehensive browser/role/recovery testing remain development work. Rule-based behavioral segments and inactivity proxies must not be described as validated churn outcomes. Simulated replenishment needs real observed stock, lead-time data and decision-cost evaluation before operational effectiveness claims.
+
+Future work should prioritize a consented or appropriately licensed retail dataset with documented completeness, prospective forecast evaluation at operational horizons, empirical interval calibration, and comparisons incorporating inventory and staffing costs. Further experiments should isolate the effect of provenance displays and authorization boundaries on user decisions. A later study may evaluate document-answer quality and scoped retrieval independently; its metrics must identify the exact retriever, corpus and question provenance.
+
+\section{Conclusion}
+RetailOps implements a source-aware retail decision-support environment that brings together scoped services, bounded agents, verified retrieval, forecasting and auditable planning records. Reanalysis of its frozen synthetic-data benchmark shows that a simple weekday-mean baseline is competitive and that validation preference does not guarantee later improvement. The project therefore supports an implementation contribution centered on explicit evidence boundaries: distinguish unknown from zero, simulated from operational, selection from evaluation, and advice from executed change. Independent real-data and user evaluations remain necessary to establish practical effectiveness.
+
+\section*{Data and Artifact Availability}
+This manuscript accompanies a metric-verification script, source-hash manifest and current regression log. The archived forecast implementation is identified by commit \texttt{c1e872fd5f331f42010b56a7c3019dd1d597c278}. The current application includes additional working-tree changes; that historical commit must not be presented as the complete current system version. Original workbooks, employee records, shopper identifiers and runtime databases are not distributed with the paper. Public dataset redistribution rights have not been established. Authors should supply an approved artifact URL and finalized authorship information before submission.
+
+\begin{thebibliography}{9}
+\bibitem{fpp} R. J. Hyndman and G. Athanasopoulos, \emph{Forecasting: Principles and Practice}, 3rd ed. OTexts, 2021. Online edition: \url{https://otexts.com/fpp3/toolbox.html}.
+\bibitem{rag} P. Lewis et al., ``Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks,'' in \emph{Advances in Neural Information Processing Systems}, 2020. \url{https://arxiv.org/abs/2005.11401}.
+\bibitem{hmac} H. Krawczyk, M. Bellare and R. Canetti, ``HMAC: Keyed-Hashing for Message Authentication,'' RFC 2104, 1997. \url{https://www.rfc-editor.org/rfc/rfc2104}.
+\end{thebibliography}
+\end{document}

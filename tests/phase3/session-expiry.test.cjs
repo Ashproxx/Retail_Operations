@@ -1,0 +1,24 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+const source=fs.readFileSync('app/enterprise/static/app.js','utf8');
+const api=source.split('\n').find(line=>line.includes('async function api('));
+(async()=>{
+ const pending=[];let cleared=0,redirects=0;
+ const ctx=vm.createContext({token:'old-session',emailLogin:false,fetch:()=>new Promise(resolve=>pending.push(resolve)),view:()=>cleared++,location:{replace:path=>{assert.equal(path,'/login');redirects++;}}});
+ vm.runInContext(api,ctx);
+ const expired=ctx.api('demo/actions');pending.shift()({ok:false,status:401,json:async()=>({})});
+ await assert.rejects(expired,e=>e.status===401);assert.equal(ctx.token,'');assert.equal(cleared,1);
+ ctx.token='first-session';const late=ctx.api('demo/actions');ctx.token='replacement-session';
+ pending.shift()({ok:false,status:401,json:async()=>({})});await assert.rejects(late);
+ assert.equal(ctx.token,'replacement-session');assert.equal(cleared,1,'old 401 must not clear replacement login');
+ ctx.emailLogin=true;const email=ctx.api('briefing');pending.shift()({ok:false,status:401,json:async()=>({})});
+ await assert.rejects(email,e=>e.status===401);assert.equal(redirects,1);assert.equal(ctx.token,'');
+ const fields={},requests=[];
+ const discovery=vm.createContext({window:{},model:'retail',generation:1,token:'session',api:()=>new Promise(resolve=>requests.push(resolve)),$:id=>fields[id]??=( {textContent:''} )});
+ vm.runInContext(source.split('\n').find(line=>line.includes('async function discover(')),discovery);
+ const current=discovery.discover();requests.shift()({source:'SIMULATED DEMO DATA / copied source provenance unverified',date_range:['2026-10-01','2026-11-28']});await current;
+ assert.match(fields['source-label'].textContent,/SIMULATED DEMO DATA/);
+ const old=discovery.discover();discovery.generation++;fields['source-label'].textContent='New workspace';requests.shift()({source:'stale-source'});await old;
+ assert.equal(fields['source-label'].textContent,'New workspace','late discovery must not replace the current source label');
+ console.log('PASS current-session expiry clears content, stale expiry preserves new login, email expiry redirects');
+ console.log('PASS authorized source provenance and stale discovery suppression');
+})().catch(e=>{console.error(e);process.exitCode=1;});

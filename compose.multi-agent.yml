@@ -1,0 +1,58 @@
+name: retailops-multiagent-dev
+
+x-api: &api
+  image: retailops-multiagent-dev:local
+  build:
+    context: .
+    args:
+      PYTHON_VERSION: '3.11'
+  environment: &environment
+    RETAILOPS_DATABASE_URL: postgresql+psycopg://retailops:${RETAILOPS_DEV_DB_PASSWORD:?Set a random hex development password}@postgres/retailops_multiagent
+    RETAILOPS_SCHEMA_MODE: migrated
+    RETAILOPS_STATE_DIR: /app/state
+    RETAILOPS_LLM_PROVIDER: deterministic
+    HF_HUB_OFFLINE: '1'
+    TRANSFORMERS_OFFLINE: '1'
+
+services:
+  postgres:
+    image: postgres:16-bookworm
+    environment:
+      POSTGRES_USER: retailops
+      POSTGRES_DB: retailops_multiagent
+      POSTGRES_PASSWORD: ${RETAILOPS_DEV_DB_PASSWORD:?Set a random hex development password}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U retailops -d retailops_multiagent']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *api
+    command: ['python', '-m', 'app.db', 'upgrade']
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+    healthcheck:
+      disable: true
+
+  api:
+    <<: *api
+    ports:
+      - '127.0.0.1:8005:8000'
+    volumes:
+      - api-state:/app/state
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  api-state:

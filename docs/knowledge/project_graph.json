@@ -1,0 +1,244 @@
+{
+  "baseline": "b74a06df9753e7e20f66c4c6bb8874114fe50a9f",
+  "repository": "Ashproxx/Retail_Operations",
+  "nodes": [
+    {
+      "id": "legacy-runtime",
+      "path": "app/integration/runtime.py",
+      "status": "existing"
+    },
+    {
+      "id": "legacy-rag",
+      "path": "app/integration/rag.py",
+      "status": "existing"
+    },
+    {
+      "id": "conversation",
+      "path": "app/conversation/service.py",
+      "status": "implemented"
+    },
+    {
+      "id": "discovery",
+      "path": "app/conversation/catalog.py",
+      "status": "implemented"
+    },
+    {
+      "id": "taxonomy",
+      "path": "app/conversation/taxonomy.py",
+      "status": "implemented"
+    },
+    {
+      "id": "analytics",
+      "path": "app/conversation/analytics.py",
+      "status": "implemented"
+    },
+    {
+      "id": "forecast",
+      "path": "app/conversation/forecast.py",
+      "status": "implemented"
+    },
+    {
+      "id": "competition",
+      "path": "app/conversation/competition.py",
+      "status": "implemented"
+    },
+    {
+      "id": "charts",
+      "path": "app/conversation/charts.py",
+      "status": "implemented"
+    },
+    {
+      "id": "ui",
+      "path": "app/conversation/static",
+      "status": "implemented"
+    },
+    {
+      "id": "api",
+      "path": "app/conversation/routes.py",
+      "status": "implemented"
+    },
+    {
+      "id": "demo",
+      "path": "app/conversation/showcase.py",
+      "status": "implemented"
+    },
+    {
+      "id": "acceptance",
+      "path": "scripts/check_conversation.cjs",
+      "status": "verified"
+    },
+    {
+      "id": "RetailOperations",
+      "path": "app/enterprise/retail.py",
+      "type": "model",
+      "status": "active"
+    },
+    {
+      "id": "Employee360",
+      "path": "app/employees/service.py",
+      "type": "model",
+      "status": "active"
+    },
+    {
+      "id": "EmployeeWorkEfficiency",
+      "path": "/employee-work",
+      "type": "model",
+      "status": "coming-soon"
+    },
+    {
+      "id": "ManagementIntelligence",
+      "path": "/management",
+      "type": "model",
+      "status": "coming-soon"
+    },
+    {
+      "id": "phase3-selector",
+      "path": "app/enterprise/static",
+      "status": "implemented"
+    }
+  ],
+  "edges": [
+    [
+      "ui",
+      "conversation"
+    ],
+    [
+      "conversation",
+      "discovery"
+    ],
+    [
+      "discovery",
+      "taxonomy"
+    ],
+    [
+      "conversation",
+      "analytics"
+    ],
+    [
+      "conversation",
+      "forecast"
+    ],
+    [
+      "conversation",
+      "competition"
+    ],
+    [
+      "conversation",
+      "legacy-rag"
+    ],
+    [
+      "analytics",
+      "charts"
+    ],
+    [
+      "ui",
+      "api"
+    ],
+    [
+      "api",
+      "conversation"
+    ],
+    [
+      "demo",
+      "discovery"
+    ],
+    [
+      "acceptance",
+      "ui"
+    ],
+    [
+      "phase3-selector",
+      "RetailOperations"
+    ],
+    [
+      "phase3-selector",
+      "Employee360"
+    ],
+    [
+      "phase3-selector",
+      "EmployeeWorkEfficiency"
+    ],
+    [
+      "phase3-selector",
+      "ManagementIntelligence"
+    ]
+  ],
+  "verification": {
+    "date": "2026-09-30",
+    "local_tests_passed": 201,
+    "browser_gates": "both passed",
+    "remote_ci": "passed",
+    "report": "docs/conversation/VALIDATION.md",
+    "code_sha": "c613603e503f675d9da2651d05e3af07438f54f1",
+    "ci_url": "https://github.com/Ashproxx/Retail_Operations/actions/runs/36731448837"
+  },
+  "phase3": {
+    "baseline": "f81bce0424fce00620b236d6f5423758fa305272",
+    "models": {
+      "RetailOperations": "active",
+      "Employee360": "active",
+      "EmployeeWorkEfficiency": "coming-soon",
+      "ManagementIntelligence": "coming-soon"
+    },
+    "relationships": [
+      [
+        "Store",
+        "SalesTransaction"
+      ],
+      [
+        "Store",
+        "Employee"
+      ],
+      [
+        "Store",
+        "CompetitorSales"
+      ],
+      [
+        "Employee",
+        "Manager"
+      ],
+      [
+        "Employee",
+        "Department"
+      ],
+      [
+        "Store",
+        "StoreStaffing"
+      ],
+      [
+        "Product",
+        "SalesTransaction"
+      ],
+      [
+        "Product",
+        "CompetitorComparison"
+      ],
+      [
+        "Employee",
+        "StoreStaffing"
+      ]
+    ],
+    "integration_branch": "integration/dual-model-retailops",
+    "verification": {
+      "local_tests_passed": 209,
+      "full_source_reconciliation": "passed",
+      "full_source_browser": "passed",
+      "ci": "passed",
+      "milestones": "docs/phase3/MILESTONES.md",
+      "ci_url": "https://github.com/Ashproxx/Retail_Operations/actions/runs/37178457687",
+      "code_sha": "a45b809ce4071b3f135aa90784b225886e9ddb88",
+      "verified_completion": 100,
+      "date": "2026-10-04"
+    },
+    "modules": {
+      "sales_import": "app/enterprise/imports.py",
+      "employee_import": "app/employees/data.py",
+      "retail": "app/enterprise/retail.py",
+      "employee_360": "app/employees/service.py",
+      "hr_access": "app/employees/security.py",
+      "api": "app/enterprise/routes.py",
+      "website": "app/enterprise/static",
+      "launcher": "app/enterprise/launch.py"
+    }
+  }
+}

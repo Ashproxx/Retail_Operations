@@ -1,0 +1,49 @@
+/* Black and silver: one visual language across the existing workspaces. */
+:root{color-scheme:dark;--bg:#101113;--surface:#181a1d;--raised:#22252a;--silver:#e3e6eb;--ink:#f2f4f7;--muted:#b0b6c0;--line:#41464f;--accent:#e3e6eb;--paper:#101113;--white:#181a1d;--green:#e3e6eb;--lime:#e3e6eb;--coffee:#e3e6eb;--bronze:#b0b6c0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;font-size:16px}
+body{background:var(--bg);color:var(--ink);font-family:inherit;font-size:15px;line-height:1.6}h1,h2,h3,.brand{font-family:inherit;font-style:normal;color:var(--ink)}h1{font-weight:650}h2,h3{font-weight:600}h1 em,.intro em{font-family:inherit;font-style:normal;color:var(--muted)}p{line-height:1.7}a{color:inherit}button,input,select,textarea{font:inherit;min-height:48px;line-height:1.4}button{padding:11px 18px;border:1px solid var(--line);border-radius:8px;background:var(--raised);color:var(--ink);cursor:pointer}button:hover{background:#30343b;border-color:#9098a5;box-shadow:none}button:disabled{opacity:.55;cursor:not-allowed}input,select,textarea{padding:12px 14px;background:var(--bg);color:var(--ink);border:1px solid #707783;border-radius:8px;max-width:100%}input::placeholder,textarea::placeholder{color:#a3abb7;opacity:1}select option{background:var(--surface);color:var(--ink)}label{font-size:14px;color:var(--silver)}
+:where(a,button,input,select,textarea,summary):focus-visible{outline:3px solid #e3e6eb;outline-offset:4px}button,a,summary{touch-action:manipulation}.primary,.primary-link,.send,.composer button,.login-main .primary{background:var(--silver);color:#101113;border:1px solid var(--silver);font-weight:650}.primary:hover,.primary-link:hover,.send:hover,.composer button:hover{background:#fff;color:#101113}.primary-link{display:inline-flex;align-items:center;min-height:48px;padding:12px 20px;border-radius:8px}
+.eyebrow,.workspace-label,.workspace{font-size:11px;font-weight:650;letter-spacing:1.5px;color:var(--muted)}.lead,.fine,.finding,.profile-section dt,.metric small,.card>span,.source-strip,.side-note p,.sidebar-bottom,.breadcrumb,.answer-label,.composer-foot,.composer-footer,footer{color:var(--muted)}.lead{font-size:16px;line-height:1.75}.fine,footer,.composer-foot,.composer-footer,.answer-label,.source-strip{font-size:12px}.badge,.pill,.nav-tag{background:var(--raised);color:var(--silver);border:1px solid var(--line);font-size:11px;letter-spacing:.4px;border-radius:6px;padding:6px 10px}.pill.muted{background:var(--surface);color:var(--muted)}
+aside,.sidebar,header{background:var(--surface);border-color:var(--line)}.sidebar-card{background:var(--raised);border-color:var(--line)}.brand-mark,.logo{background:var(--silver);color:var(--bg);font-family:inherit;font-style:normal}.brand-dot,.tile-icon,.arrow{color:var(--muted)}nav a,.nav{min-height:48px;color:var(--muted)}nav a:hover,.nav:hover{background:var(--raised);color:var(--ink)}nav a.current,.nav.active,nav [aria-current=page]{background:var(--raised);color:var(--ink);font-weight:650;border-radius:8px;box-shadow:inset 3px 0 var(--silver)}
+.answer,.metric,.profile-section,.card,.panel,.model-card,.starters button,.content section{background:var(--surface);color:var(--ink);border-color:var(--line)}.metric small,.starters small,.choices small{font-size:13px;color:var(--muted)}.metric strong,.card strong{font-variant-numeric:tabular-nums;color:var(--ink)}.starters strong{font-size:15px}.starters button{transform:none}.user-message,.context span{background:var(--raised);color:var(--ink)}.context span{border-color:var(--line);font-size:12px}.summary{font-size:15px;color:var(--ink)}.answer-label{letter-spacing:.8px}.composer-area{background:var(--bg)}#ask-form{background:var(--surface);border-color:var(--line);box-shadow:0 8px 28px #0003}.composer textarea{background:var(--surface)}.send{width:48px;height:48px}.composer-footer button{font-size:12px}.connect{color:var(--ink);border-color:var(--line);font-size:13px}.intro>p{font-size:15px;color:var(--muted)}.intro h1{font-weight:650}.sidebar-bottom small{font-size:12px;color:var(--muted)}
+table{border-collapse:collapse;width:100%;font-size:14px;color:var(--ink);text-align:left}th,td{padding:14px 16px;border-bottom:1px solid var(--line);line-height:1.6}th{font-size:12px;font-weight:650;color:var(--silver);background:var(--raised)}td{color:var(--ink)}tbody tr:hover{background:var(--raised)}.table-wrap{overflow:auto;max-width:100%;border:1px solid var(--line);border-radius:8px}summary{min-height:48px;padding:12px 4px;cursor:pointer;color:var(--silver);font-size:14px}details{border-top:1px solid var(--line);padding-top:4px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);color:var(--silver);padding:16px;border-radius:8px;font-size:12px}dialog{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;width:min(520px,calc(100vw - 32px));padding:28px;box-shadow:0 24px 80px #0009}dialog::backdrop{background:#000b}dialog p,dialog .eyebrow{color:var(--muted)}dialog form{display:block}.error{color:#ffb4b4}.skip{position:absolute;left:16px;top:-100px;z-index:100;background:var(--silver);color:#101113;padding:12px 20px;border-radius:8px}.skip:focus{top:12px}.login-main input{color:var(--ink)}
+/* Model review uses the same components, with its simpler top navigation. */
+body:has(#review-answers) section{background:var(--surface);border-color:var(--line);border-radius:12px}body:has(#review-answers) .notice{background:var(--raised);color:var(--ink)}body:has(#review-answers) h1{font-size:clamp(34px,4vw,52px);letter-spacing:-1.5px}body:has(#review-answers) h2{font-size:23px}body:has(#review-answers) .card{background:var(--raised);border-left-color:var(--silver)}body:has(#review-answers) nav a{display:inline-flex;align-items:center;padding:8px 12px}body:has(#review-answers) main{padding-top:32px}
+@media(max-width:640px){body{font-size:15px}.badge,.pill{font-size:11px}header{height:auto;min-height:76px}.header-right,.header-actions{gap:8px;flex-wrap:wrap}.composer-footer>span,footer span{font-size:12px}.starters button{min-height:80px}.starters small{font-size:12px}.metric small{font-size:13px}.intro h1{font-size:34px}.table-wrap{margin-inline:0}body:has(#review-answers) .cards{grid-template-columns:1fr}body:has(#review-answers) nav{gap:8px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* One daily entry, with detail only when requested. */
+#daily-briefing { max-width: 70ch; padding-block: 1.5rem; }
+#daily-briefing dl { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem 1.5rem; }
+#daily-briefing dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+#daily-briefing h2 { margin-top: 2rem; }
+#daily-briefing form { display: grid; gap: .75rem; margin-block: 1rem; }
+#daily-briefing textarea { width: 100%; box-sizing: border-box; }
+#daily-briefing details p, #daily-briefing small { overflow-wrap: anywhere; }
+#daily-briefing button { justify-self: start; min-height: 44px; }
+
+#replenishment-decisions form { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap: 16px; margin-block: 18px; }
+#replenishment-decisions label { display: grid; gap: 8px; }
+#replenishment-decisions article { border-top: 1px solid var(--line); padding-block: 24px; }
+#replenishment-decisions [hidden] { display: none; }
+#replenishment-decisions p, #replenishment-decisions h3, #daily-briefing li { overflow-wrap: anywhere; }
+
+#model-releases form { display: grid; gap: 12px; margin-block: 18px; max-width: 42rem; }
+#model-releases label { display: grid; gap: 8px; }
+#model-releases article { border-top: 1px solid var(--line); padding-block: 24px; }
+#model-releases p, #model-releases h3 { overflow-wrap: anywhere; }
+
+#shopper-history form { display: grid; gap: 12px; margin-block: 18px; max-width: 42rem; }
+#shopper-history label { display: grid; gap: 8px; }
+#shopper-history input[type=checkbox] { width: 24px; min-height: 24px; }
+#shopper-history article { border-top: 1px solid var(--line); padding-block: 24px; }
+#shopper-history :is(p,h3,h4,span) { overflow-wrap: anywhere; }
+#shopper-history .shopper-pager { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-block: 16px; }
+
+#shopper-models form { display: grid; gap: 12px; margin-block: 18px; max-width: 42rem; }
+#shopper-models label { display: grid; gap: 8px; }
+#shopper-models article { border-top: 1px solid var(--line); padding-block: 24px; }
+#shopper-models :is(p,h3,h4,span) { overflow-wrap: anywhere; }
+#shopper-models .shopper-pager { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; margin-block: 16px; }
+
+#replenishment-decisions .decision-pager { display: flex; flex-wrap: wrap; gap: 16px; margin-block: 16px; }
+#replenishment-decisions .decision-pager[hidden] { display: none; }

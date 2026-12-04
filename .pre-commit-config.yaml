@@ -1,0 +1,15 @@
+repos:
+  - repo: local
+    hooks:
+      - id: platform-ruff
+        name: Multi-agent foundation lint
+        entry: python -m ruff check --force-exclude
+        language: system
+        types: [python]
+        files: ^(app/db/|app/auth/|app/data_gen/|app/specialists/|app/llm/|migrations/|tests/platform/)
+      - id: platform-format
+        name: Multi-agent foundation format
+        entry: python -m ruff format --check --force-exclude
+        language: system
+        types: [python]
+        files: ^(app/db/|app/auth/|app/data_gen/|app/specialists/|app/llm/|migrations/|tests/platform/)

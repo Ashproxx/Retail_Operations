@@ -1,0 +1,210 @@
+[
+  [
+    "Build the RetailOps Assistant",
+    "Project brief",
+    [
+      [
+        "Assignment",
+        "Act as the senior ML engineer, data engineer and DBA for Retail_Operations. Extend the assistant that users already reach through the website. Deliver a self-hosted, domain-fine-tuned generative language model, a daily training pipeline, and a styled sign-in and assistant experience. Write and run the implementation file by file in the existing repository."
+      ],
+      [
+        "First response: ten lines maximum",
+        "Before writing code, inspect the supplied data read-only. Report the active paths, size and grain, key column types, nulls, date/arrival coverage, usable text, source and label limitations, installed compute, existing integrations and first implementation step. Use counts and schema examples, never private record values. Then proceed. State reversible assumptions and ask only about a genuine blocker."
+      ],
+      [
+        "Starting evidence • 29 November 2026",
+        "At inspection the active retail SQLite file was 125,132,800 bytes. Its 83,712 ledger events comprised 75,000 copied-unverified and 8,712 simulated events. All copied events lacked stock_delta. Planning had seven current records, including one communication, and ten history revisions. shopper_imports was empty. Recalculate these figures at execution time. Sales tables and the ledger overlap. Establish grain and lineage before joining or counting them."
+      ],
+      [
+        "Work on the current branch",
+        "Stay on codex/black-silver-ui and create no branches or worktrees. Inspect the newest entries in docs/four-module/STATUS.md, the working diff and runbooks. Preserve existing edits. Trace the active DB through scripts/retail-data-config.ps1. Reuse the existing grants, signed retrieval, decisions, shopper model releases, briefing routes and daily worker. Keep their responsibilities distinct from the new LLM release."
+      ],
+      [
+        "Meaning of independent",
+        "Ship pinned base weights, tokenizer, chat template, RetailOps adapter or merged weights, generation settings, licenses, checksums and a local loading command. With model artifacts provisioned, demonstrate an answer on the normal website with external network access disabled and no hosted model key. Document the upstream foundation model and the exact weights RetailOps trained. A configured chat backend alone does not complete this milestone."
+      ]
+    ]
+  ],
+  [
+    "Manage the live data",
+    "Database engineering and analytics",
+    [
+      [
+        "Select storage using the observed workload",
+        "Retain SQLite for the active single-machine workload unless measurements justify migration. Take a consistent read snapshot while the live worker continues. Build writable training metadata in an isolated SQLite database and export validated Parquet shards partitioned by business month and source. Document when PostgreSQL range partitioning or another engine would pay for its migration. Verify key query plans before and after indexes."
+      ],
+      [
+        "Deliver the data model",
+        "Supply versioned DDL and migrations for raw source revisions, clean events/text, features, examples, import runs, watermarks, quarantine, snapshot manifests and model runs. Include unique keys for source + record ID + revision, an arrival-time/ID index, scope/date indexes and manifest/example lookups. Keep event time, received time, timezone, units, source type, access classification and deletion/correction lineage."
+      ],
+      [
+        "Handle changes atomically",
+        "Read by ingestion sequence or ordered (arrival time, stable ID), keeping one cursor per source. For mutable tables use a revision feed, change log or overlap scan with digest reconciliation. Detect updates sharing a timestamp and backdated arrivals. Record reversals as linked revisions. In one transaction upsert the batch, register quarantined rows and commit its cursor. Publish completed partition files through a manifest. Restarting after a crash or replaying the same batch must reproduce the same counts."
+      ],
+      [
+        "Run scalable analysis",
+        "Use Polars lazy scans over partitioned Parquet for EDA. Measure rows, text length, nulls, unique keys, duplicates and invalid categories. Report sales, returns, stock coverage and seasonal change by store and product using comparable completed local windows. Flag anomalies with a declared historical baseline. Compare row counts and at least one scoped aggregate with the source DB. Record runtime and peak memory before choosing distributed execution."
+      ],
+      [
+        "Deliver operations examples",
+        "Ship queries for yesterday's scoped net sales, late-arriving revisions, examples eligible for training and the data cutoff of the active model. Define unknown versus zero for incomplete trading slots. Provide consistent backup and restore commands, then restore to a temporary path and verify integrity and a manifest checksum."
+      ]
+    ]
+  ],
+  [
+    "Turn records into training examples",
+    "NLP and evidence preparation",
+    [
+      [
+        "Separate learned skills from current facts",
+        "Train the model to interpret a request, ask for missing scope, choose a permitted operation, summarize supplied evidence, cite records and abstain. Fetch changing quantities, current project status and permissions at request time. A new sale must appear in the next authorized query before the next weight update."
+      ],
+      [
+        "Build a curated instruction corpus",
+        "Create versioned JSONL or Parquet examples with task, dialogue, allowed evidence, reference response, source IDs/revisions, source class, cutoff, review status, scope policy and split group. Use project-owned instructions, approved redacted text and synthetic examples verified by deterministic SQL or reviewers. Keep a small human-reviewed gold set. Use varied paraphrases, unknowns, corrections and conflicting records. Exclude unreviewed model responses from automatic training."
+      ],
+      [
+        "Example for replenishment",
+        "With a declared fixture containing 12 units proposed, 10 approved and 8 received through a linked delivery, train the answer '2 units remain against the approved quantity' with the relevant decision and delivery references. With no linked delivery, train an answer that requests evidence and marks receipt unknown. Vary fixtures across splits and derive labels independently of model output."
+      ],
+      [
+        "Process continuously arriving text",
+        "Normalize Unicode and markup, detect language, preserve amounts, dates and negation, and fingerprint near-duplicates. Extract business entities such as SKU and milestone. Evaluate intent classification, source-grounded summarization and semantic search first. Use sentiment only on suitable labelled feedback. Reuse the scoped retrieval index where possible. Pin a local transformer embedding model, hash chunks, update changed embeddings, remove superseded chunks and record indexing lag."
+      ],
+      [
+        "Keep shared weights safe across roles",
+        "Build the shared corpus from material eligible for every intended model user or from permission-neutral synthetic substitutes. A role flag in a training example cannot restrict recall from weights. Keep private HR data, raw client communications, identifiable shopper records, credentials and access codes out of shared adapters, embeddings exposed across scopes and model logs. For restricted answers, authorize retrieval per request and redact before generation. Propagate deletion or consent changes through indexes, training eligibility and affected release review."
+      ]
+    ]
+  ],
+  [
+    "Train an actual language model",
+    "Transformer fine-tuning and compute",
+    [
+      [
+        "Use a small open-weight decoder",
+        "Start with a pinned instruction-tuned causal transformer that fits the machine and permits the intended use. Qwen2.5-0.5B-Instruct is a candidate for the first local experiment. Inspect its card, license, artifact size, revision and chat template. Benchmark it on RetailOps tasks before naming it the production choice. Credit the original pretraining. Keep a from-scratch pretraining experiment optional and separate from the deployed assistant."
+      ],
+      [
+        "Choose a practical execution profile",
+        "Default to Python 3.12 on Windows, low cost and evidence accuracy. Detect CPU, RAM, free disk, accelerator, available backend and supported precision. Do not assume the reported Radeon RX 6600 supports CUDA or that either project machine can run quantized training. Measure a short CPU run and select batch size and context from peak memory. Use LoRA first and QLoRA only on a verified compatible backend. Enable remote/Colab training only with operator authorization for the specific corpus and costs."
+      ],
+      [
+        "Prepare the objective",
+        "Use the base tokenizer and its exact chat template for both training and inference. Verify special tokens, truncation, padding and assistant-only loss masking on a decoded sample. Train response tokens by next-token cross-entropy. Freeze base weights for LoRA, inspect target module names, and report total and trainable parameters. Document the inherited attention, positional encoding and feed-forward architecture in the model card."
+      ],
+      [
+        "Make a reproducible run",
+        "Implement dry-run, train, resume, evaluate, export and offline-infer commands. Pin optional ML dependencies separately from the working web stack. Record seed, optimizer, learning rate, gradient accumulation, clipping, precision, max steps and early-stop rule. Use validation curves plus example outputs. Save checkpoint, adapter and tokenizer hashes, dataset manifest, code revision and environment lock. Support interruption without publishing incomplete weights."
+      ],
+      [
+        "Prove the optimizer updated weights",
+        "Run one real local optimization when artifacts and hardware permit. Record finite loss, nonzero gradients, changed adapter parameters and successful reload in a fresh process. Compare the base and tuned model on the same prompts and facts. A tiny smoke run proves plumbing only. If artifacts are unavailable, finish the pipeline and interface and identify the missing model files or compute budget explicitly."
+      ]
+    ]
+  ],
+  [
+    "Operate training every day",
+    "Scheduling, evaluations and release decisions",
+    [
+      [
+        "Daily by design",
+        "Implement an idempotent daily job after the final completed Asia/Kolkata trading window. Include install, status, run-now, retry, disable and uninstall commands using the existing Windows scheduler pattern. Put training on its own bounded process and lock so it cannot block sales ingestion or serving. Once the computer is available, catch up missing dates in order. Store the run date, source watermarks, snapshot ID and terminal status."
+      ],
+      [
+        "When weights should change",
+        "On each day with eligible new or corrected examples and adequate coverage, train and evaluate one candidate against a frozen base and versioned cumulative or replay-balanced corpus. Reusing a previous adapter requires an explicit lineage and forgetting check. If no eligible change exists, the nightly run records its counts and reason and refreshes the retrieval index for eligible changed facts. Set configurable minimum examples, runtime budget and drift thresholds from the audit. Define drift-triggered early retraining and a cooldown. A registry uniqueness constraint prevents duplicate candidates on retry."
+      ],
+      [
+        "Design evaluation before tuning",
+        "Use available-at timestamps for train → validation → future test. Group paraphrases, record families, source conversations, correction chains and generated templates to prevent overlap. Freeze a rolling validation protocol and reserve a separate, unopened final holdout for release decisions. Train preprocessing only on the training partition. Retain older task slices to quantify forgetting. Keep simulated, copied-unverified and independently reviewed evidence distinct in reporting."
+      ],
+      [
+        "Use metrics users can inspect",
+        "Compare the current deterministic assistant, the untuned base with identical retrieved evidence, and each tuned candidate. Report macro-F1 for intents, span F1 for entities, Recall@k for retrieval, exact or tolerance-based numerical correctness, citation support, abstention accuracy, latency and memory. Report counts by task/role, uncertainty where feasible and reviewed error examples. Apply RMSE or AUC only to corresponding forecast or labelled classification tasks. Training loss alone is insufficient."
+      ],
+      [
+        "Release and recover",
+        "Declare pass thresholds before evaluating the candidate. Require passing authorization tests, no fabricated citations in the acceptance fixtures, and no material regression against the active model within documented tolerances. Version candidate, approved, active and retired states. Reuse existing release patterns, isolate LLM artifacts, atomically activate an approved version, and restore the previous compatible version on rollback. Log performance with delayed verified labels separately from input drift."
+      ]
+    ]
+  ],
+  [
+    "Serve the assistant and verify access",
+    "FastAPI and the special-code flow",
+    [
+      [
+        "Wire the actual user path",
+        "Trace app/integration/llm.py, app/enterprise/briefing.py and the website request path. Add a local RetailOps provider that loads the approved artifacts and participates in the real assistant experience. Keep FastAPI responsible for authenticated scope, typed query parameters, approved SQL/forecast calls, signed retrieval, citations and decision permissions. A model-generated action proposal follows the existing approval workflow. Limit generation time, input size and concurrency."
+      ],
+      [
+        "Make freshness visible",
+        "Bind each answer to a scoped evidence snapshot and display its source, as-of time and model version. If data changes during a follow-up, refresh or request reconfirmation using the current report fingerprint. Keep the existing deterministic route available and label its output when the LLM is unavailable. An offline demo should show the last trained cutoff and a fresher DB answer side by side. Never count fallback responses as LLM successes."
+      ],
+      [
+        "Use the emailed code as the sign-in gate",
+        "Give the public landing page a clear Sign in entry. An approved user enters their email, reaches a special-code form, enters the single-use code delivered to that address, then receives the existing scoped session and reaches /models. Treat the initial email step as a pending login. Grant access only after server verification. Reuse /api/auth/request and /api/auth/verify, expiry, resend controls, attempt limits, logout and cookie handling. Configure projectmini2005@gmail.com as sender through the existing local credential setup. Preserve the recipient allowlist and granted roles. Never embed a universal code or put credentials in a URL."
+      ],
+      [
+        "Acceptance by role",
+        "With a test mail transport, demonstrate an approved HR user requesting a code, retrying an invalid code, verifying, opening their briefing and logging out. Check expired/replayed codes and direct protected API access before verification. In a separately authorized retail session, show a stock answer with evidence. Confirm denied store data cannot appear in text, citations, embeddings, exports or caches. Track owner-requested real inbox delivery as its own check."
+      ],
+      [
+        "Observe the service",
+        "Log request IDs, task, model/adapter version, latency, token counts, retrieval coverage, fallback reason, errors and feedback without raw secrets or private text. Provide status for last successful ingestion, indexing, training attempt, active release, rollback target and stale data. Verify restart, concurrent reads during promotion and recovery from a corrupt artifact in an isolated fixture."
+      ]
+    ]
+  ],
+  [
+    "Style the landing page and four modules",
+    "Visual design and interaction",
+    [
+      [
+        "Adapt the supplied visual direction to RetailOps",
+        "Use quiet editorial typography, a paper background #F5F5F2, near-black #090B0C, alternate panels #E9E8E4 and #DEDFDB, with sage #B8C0BC and clay #C9C3B9 for restrained diagrams. Reserve ice blue #B9E5F3 for a small mark, an active index or one primary accent. Use ink text wherever ice on paper lacks contrast. Choose thin rules, square corners, generous spacing and no decorative shadows or photography."
+      ],
+      [
+        "Typography and layout",
+        "Use Instrument Serif 400 roman/italic for headlines, with -0.03em to -0.05em tracking, and DM Sans 300 for body, 400 for UI. Use 10.5px uppercase system monospace at +0.14em for short captions. Keep forms, charts and table values legible. Cap content at 1360px and 91.5vw, switching to 89vw below 900px. Package fonts locally with license files where available and define fallbacks. Allow titles to wrap at small widths."
+      ],
+      [
+        "Make entry immediate",
+        "Keep the landing and code-entry experience static, with ordinary document scrolling when needed. Put sign-in and the code form in the first viewport. A single drawn contour mark can echo the reference. Omit pinned stages, horizontal catalogue rails, parallax, scroll handlers, animated instrument plates and per-word reveals. Use RetailOps terminology. Invert navigation over dark/paper sections only where text and focus contrast remain sufficient."
+      ],
+      [
+        "Apply the same style after entry",
+        "Share design tokens across Inventory & Sales, Employee & HR, Team & Projects, Business & Clients and the AI assistant. Preserve existing module navigation, data filters, drill-downs, permission-dependent controls, decision history and briefing questions. Style the assistant's question input, answer text, source references, as-of time and unavailable state. The new visual direction applies to these screens and supersedes the earlier black/silver preference within this scope."
+      ],
+      [
+        "Test the actual screens",
+        "Verify landing, pending code, invalid/expired code, authenticated home, all four module entries and an assistant answer at desktop and phone widths. Test keyboard focus and submission, screen-reader labels, error announcements, paste/autofill, reduced motion and reliable visible state with fonts or JavaScript unavailable. New design tests must catch clipped headings and form controls inside containers even when the document has no horizontal overflow."
+      ]
+    ]
+  ],
+  [
+    "Deliver runnable code and evidence",
+    "Definition of done",
+    [
+      [
+        "Repository deliverables",
+        "Give a changed-file tree plus runnable files in the repository. Extend existing packages where feasible. Supply DDL/migrations and indexes, ingestion/EDA scripts, partition layout, NLP preprocessing, dataset builder, training/evaluation CLIs, model card, release registry, offline provider, website changes, a requirements file or compatible optional requirements lock, and one concise Windows runbook. Keep comments minimal. Include backup/restore, incremental retry and rollback commands."
+      ],
+      [
+        "Demonstrate one daily cycle",
+        "Using fixtures and a simulated clock, ingest an initial batch. Deliver a late correction and a duplicate, then rerun and compare counts. Show a newly eligible example entering exactly one training snapshot, run one optimizer update and reload the adapter. Demonstrate an evaluated candidate, approval and rollback. On the next empty day, show the recorded skip reason. Show that an authorized new fact can be answered before the active weights change."
+      ],
+      [
+        "Demonstrate the normal product path",
+        "Use an approved test mailbox, reach the code form, verify, and open the authorized home. Ask an ambiguous store question, supply the missing scope, then ask for a dated total. Trace that number to one reproducible DB query and cited evidence. Repeat with missing evidence and a denied scope. Use the model offline after provisioning. Benchmark time and peak memory on the detected machine. Keep any demo-only measurements labelled."
+      ],
+      [
+        "Completion report",
+        "Return exact commands, test results, dataset and model identifiers, baseline-versus-candidate metrics, known limitations and a short demo script. Record independently whether the pipeline exists, real weights were trained, quality gates passed, the model was activated, the daily job was registered and a real inbox received a code. Continue every unblocked deliverable if hardware, credentials or reviewed data delay one of those checks."
+      ],
+      [
+        "References for implementation",
+        "Use the linked LLM tutorial for the overall workflow, the original model card for architecture/license facts, and the PEFT and TRL documentation for LoRA and supervised fine-tuning. Pin actual versions in the repository. Begin with the read-only data audit, then implement and test the first full workflow."
+      ]
+    ]
+  ]
+]
