@@ -178,7 +178,7 @@ def create_app(settings: Settings | None = None, runtime_factory=None) -> FastAP
 
     @api.get("/")
     def root(request: Request):
-        if 'text/html' in request.headers.get('accept',''):return enterprise_page()
+        if 'text/html' in request.headers.get('accept',''):return enterprise_page(request)
         return {"service": config.app_name, "stage": "integration-candidate", "docs": "/docs"}
 
     @api.get("/health")

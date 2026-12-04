@@ -1,0 +1,80 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\HyperFirstAtBeginDocument{\AtBeginDocument}
+\HyperFirstAtBeginDocument{\ifx\hyper@anchor\@undefined
+\global\let\oldcontentsline\contentsline
+\gdef\contentsline#1#2#3#4{\oldcontentsline{#1}{#2}{#3}}
+\global\let\oldnewlabel\newlabel
+\gdef\newlabel#1#2{\newlabelxx{#1}#2}
+\gdef\newlabelxx#1#2#3#4#5#6{\oldnewlabel{#1}{{#2}{#3}}}
+\AtEndDocument{\ifx\hyper@anchor\@undefined
+\let\contentsline\oldcontentsline
+\let\newlabel\oldnewlabel
+\fi}
+\fi}
+\global\let\hyper@last\relax 
+\gdef\HyperFirstAtBeginDocument#1{#1}
+\providecommand*\HyPL@Entry[1]{}
+\citation{lewis2020}
+\citation{react,autogen}
+\citation{ogx,participant}
+\citation{lewis2020,react}
+\citation{autogen}
+\HyPL@Entry{0<</S/D>>}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{1}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}Related Work and Research Position}{1}{section.2}\protected@file@percent }
+\citation{selfrag}
+\citation{ogx}
+\citation{participant}
+\citation{poisonedrag}
+\citation{agentdojo,camel}
+\citation{ragas}
+\citation{hmac}
+\citation{prov}
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Research positioning. Comparisons concern scope, not benchmark rankings.}}{2}{table.1}\protected@file@percent }
+\newlabel{tab:gap}{{1}{2}{Research positioning. Comparisons concern scope, not benchmark rankings}{table.1}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {3}Architecture and Technical Method}{2}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Execution paths and trusted context}{2}{subsection.3.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Source-derived application paths. The RAG loop returns to authorized retrieval when evidence coverage is insufficient. Domain adapters can return structured results directly. The dashed drafting branch is optional and unmeasured.}}{3}{figure.1}\protected@file@percent }
+\newlabel{fig:architecture}{{1}{3}{Source-derived application paths. The RAG loop returns to authorized retrieval when evidence coverage is insufficient. Domain adapters can return structured results directly. The dashed drafting branch is optional and unmeasured}{figure.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Authenticated ingestion and retrieval}{3}{subsection.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}Implementation and Experimental Design}{3}{section.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.1}Evidence gate and application limits}{3}{subsection.4.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {4.2}Environment, data, and controls}{4}{subsection.4.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Executed configurations; the ablations are experiment-only adapters.}}{4}{table.2}\protected@file@percent }
+\newlabel{tab:modes}{{2}{4}{Executed configurations; the ablations are experiment-only adapters}{table.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {5}Results: Access Control and Evidence Availability}{4}{section.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}RQ1: policy enforcement}{4}{subsection.5.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}RQ3: ranking, evidence return, and latency}{5}{subsection.5.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces Measured query outcomes and warm pipeline latency. Quality uses 12 unique positive and two negative queries; timing uses 280 calls per row.}}{5}{table.3}\protected@file@percent }
+\newlabel{tab:retrieval}{{3}{5}{Measured query outcomes and warm pipeline latency. Quality uses 12 unique positive and two negative queries; timing uses 280 calls per row}{table.3}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Runtime and utility from preserved measurements. The empirical latency distributions pool 20 repetitions of each of 14 queries. The right panel counts unique positive queries, not repetitions.}}{5}{figure.2}\protected@file@percent }
+\newlabel{fig:latency}{{2}{5}{Runtime and utility from preserved measurements. The empirical latency distributions pool 20 repetitions of each of 14 queries. The right panel counts unique positive queries, not repetitions}{figure.2}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {6}Results: Integrity and Boundary Counterexamples}{5}{section.6}\protected@file@percent }
+\newlabel{sec:integrity}{{6}{5}{Results: Integrity and Boundary Counterexamples}{section.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}RQ2: ordinary hashes versus signed manifests}{5}{subsection.6.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Component ablations on constructed cases. Left: 93 forbidden requests per configuration. Right: 42 protected-field/manifest disturbances per configuration (seven types across six texts). These denominators exclude embedding-only changes and clean controls.}}{6}{figure.3}\protected@file@percent }
+\newlabel{fig:controls}{{3}{6}{Component ablations on constructed cases. Left: 93 forbidden requests per configuration. Right: 42 protected-field/manifest disturbances per configuration (seven types across six texts). These denominators exclude embedding-only changes and clean controls}{figure.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Detected cases at the returned-hit boundary. Embedding changes are reported separately because their fields are outside the MAC.}}{6}{table.4}\protected@file@percent }
+\newlabel{tab:integrity}{{4}{6}{Detected cases at the returned-hit boundary. Embedding changes are reported separately because their fields are outside the MAC}{table.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.2}RQ4: index integrity, freshness, and audit continuity}{6}{subsection.6.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7}Discussion and Threats to Validity}{7}{section.7}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.1}What the evidence supports}{7}{subsection.7.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.2}Internal and measurement validity}{7}{subsection.7.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.3}External validity and scope}{7}{subsection.7.3}\protected@file@percent }
+\bibstyle{abbrvnat}
+\bibdata{references}
+\bibcite{ogx}{{1}{2026}{{Arceo and Narsing}}{{}}}
+\bibcite{selfrag}{{2}{2023}{{Asai et~al.}}{{Asai, Wu, Wang, Sil, and Hajishirzi}}}
+\bibcite{participant}{{3}{2025}{{Bhatt et~al.}}{{Bhatt, Rajore, Aggarwal, Ananthanarayanan, Chandra, Chandran, Choudhury, Gupta, Kiciman, Pandey, Setty, Sharma, and Zhao}}}
+\bibcite{agentdojo}{{4}{2024}{{Debenedetti et~al.}}{{Debenedetti, Zhang, Balunović, Beurer-Kellner, Fischer, and Tramèr}}}
+\bibcite{camel}{{5}{2025}{{Debenedetti et~al.}}{{Debenedetti, Shumailov, Fan, Hayes, Carlini, Fabian, Kern, Shi, Terzis, and Tramèr}}}
+\bibcite{ragas}{{6}{2024}{{Es et~al.}}{{Es, James, Anke, and Schockaert}}}
+\bibcite{hmac}{{7}{1997}{{Krawczyk et~al.}}{{Krawczyk, Bellare, and Canetti}}}
+\bibcite{lewis2020}{{8}{2020}{{Lewis et~al.}}{{Lewis, Perez, Piktus, Petroni, Karpukhin, Goyal, Küttler, Lewis, tau Yih, Rocktäschel, Riedel, and Kiela}}}
+\bibcite{prov}{{9}{2013}{{Moreau and Missier}}{{}}}
+\bibcite{autogen}{{10}{2023}{{Wu et~al.}}{{Wu, Bansal, Zhang, Wu, Li, Zhu, Jiang, Zhang, Zhang, Liu, Awadallah, White, Burger, and Wang}}}
+\bibcite{react}{{11}{2022}{{Yao et~al.}}{{Yao, Zhao, Yu, Du, Shafran, Narasimhan, and Cao}}}
+\bibcite{poisonedrag}{{12}{2025}{{Zou et~al.}}{{Zou, Geng, Wang, and Jia}}}
+\@writefile{toc}{\contentsline {section}{\numberline {8}Conclusion and Reproducibility}{8}{section.8}\protected@file@percent }
+\gdef \@abspage@last{8}

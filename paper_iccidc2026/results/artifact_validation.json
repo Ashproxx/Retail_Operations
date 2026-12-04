@@ -1,0 +1,25 @@
+{
+  "status": "passed",
+  "pages": 8,
+  "citations": 12,
+  "fonts": [
+    "AKHCZK+CMR10",
+    "BZIVMZ+TimesNewRomanPSMT",
+    "CAFSZL+CMSY10",
+    "CPUQYB+DejaVuSans",
+    "DDIEWW+CMSY7",
+    "EOOUTW+DejaVuSans",
+    "FKPJSN+CMEX10",
+    "FNCNMP+DejaVuSans",
+    "IHAIZV+TimesNewRomanPS-BoldMT",
+    "IXFAWU+TimesNewRomanPS-ItalicMT",
+    "TQTHRL+LMMono10-Regular-Identity-H",
+    "VDVGTR+CMMI7",
+    "YEUUOC+CMMI10"
+  ],
+  "source_hashes_checked": 127,
+  "raw_rows_checked": 1625,
+  "all_metrics_recalculated_by": "analyze_plot.py",
+  "pdf_margins_checked": true,
+  "limitations": "Numerical and structural checks complement, not replace, visual inspection and author review."
+}

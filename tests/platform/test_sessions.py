@@ -1,5 +1,6 @@
 """Isolated session expiry, replay, ownership and HTTP security acceptance."""
 
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import jwt
@@ -17,6 +18,49 @@ from app.main import create_app
 from app.security.policy import AuthenticationFailed
 from tests.platform.test_credentials import ADMIN, EMAIL, KEY, PASSWORD, enroll, provision
 from tests.platform.test_credentials import auth as auth
+
+
+def test_revoking_current_session_clears_only_its_browser_cookies(tmp_path):
+    url = "sqlite+pysqlite:///" + (tmp_path / "auth.db").as_posix()
+    upgrade(url)
+    config = RuntimeSettings(
+        _env_file=None,
+        password_login=True,
+        auth_origin="https://testserver",
+        auth_database_url=SecretStr(url),
+        auth_key=SecretStr(KEY.hex()),
+        database_url=SecretStr("sqlite+pysqlite:///:memory:"),
+        state_dir=tmp_path / "state",
+        llm_provider="deterministic",
+    )
+    with TestClient(create_app(config), base_url="https://testserver") as client:
+        auth = client.app.state.password_auth
+        _, _, enrollment = enroll(auth.credentials, [int(time.time())])
+        first = auth.sessions.issue(enrollment.identity)
+        auth.sessions.issue(enrollment.identity)
+        for name, value in [
+            ("retailops_access", first.access),
+            ("retailops_refresh", first.refresh),
+            ("retailops_csrf", first.csrf),
+        ]:
+            client.cookies.set(name, value.get_secret_value(), domain="testserver.local", path="/")
+        headers = {
+            "Origin": "https://testserver",
+            "X-RetailOps-Request": "1",
+            "X-CSRF-Token": first.csrf.get_secret_value(),
+        }
+        sessions = auth.sessions.listing(first.access.get_secret_value())
+        other = next(row["id"] for row in sessions if not row["current"])
+        current = next(row["id"] for row in sessions if row["current"])
+        response = client.post("/api/password/revoke", json={"session_id": other}, headers=headers)
+        assert response.status_code == 200 and not response.headers.get_list("set-cookie")
+        assert client.get("/api/auth/session").status_code == 200
+        response = client.post("/api/password/revoke", json={"session_id": current}, headers=headers)
+        assert response.status_code == 200
+        cleared = response.headers.get_list("set-cookie")
+        assert len(cleared) == 3 and all("Max-Age=0" in value and "Secure" in value for value in cleared)
+        assert not any(name.startswith("retailops_") for name in client.cookies)
+        assert client.get("/api/auth/session").status_code == 401
 
 
 def test_rotation_replay_revokes_entire_family(auth):

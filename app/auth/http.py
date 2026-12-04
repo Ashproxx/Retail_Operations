@@ -234,8 +234,11 @@ def listing(request: Request):
 
 
 @router.post("/revoke")
-def revoke(body: RevokeInput, request: Request):
-    service(request).sessions.revoke(
+def revoke(body: RevokeInput, request: Request, response: Response):
+    auth = service(request)
+    current = auth.sessions.revoke(
         request.cookies.get(ACCESS, ""), request.headers.get("x-csrf-token", ""), body.session_id
     )
+    if current:
+        auth.clear(response)
     return {"ok": True}

@@ -26,15 +26,8 @@ def normalize(value: str) -> str:
     return " ".join(re.findall(r"\w+", unicodedata.normalize("NFKC", value).casefold()))
 
 
-def resolve(
-    registry: "Registry",
-    context: RequestContext,
-    message: str,
-    chosen: dict[str, str],
-    *,
-    default_client: str | None = None,
-) -> Resolution:
-    from app.data_gen.models import WorldRecord
+def authorized_clients(registry: "Registry", context: RequestContext) -> dict[str, list[str]]:
+    """The same server-owned scope for name resolution and UI discovery."""
     from app.specialists.operations import PROJECT_ROLES, WORKFORCE_ROLES
 
     owner = registry._owners["projects"]
@@ -44,7 +37,7 @@ def resolve(
         if context.role == Role.ADMIN
         else set().union(*(o.grants.get(context.principal_id, ()) for o in registry._owners.values()))
     )
-    allowed = set()
+    allowed: dict[str, list[str]] = {}
     for client in candidates:
         for name, reader in registry._owners.items():
             try:
@@ -61,9 +54,25 @@ def resolve(
                     reader.authorize(context, client)
                 else:
                     reader._scope(context, client, PROJECT_ROLES if name == "projects" else WORKFORCE_ROLES)
-                allowed.add(client)
+                allowed.setdefault(client, []).append(name)
             except AccessDenied:
                 pass
+    return allowed
+
+
+def resolve(
+    registry: "Registry",
+    context: RequestContext,
+    message: str,
+    chosen: dict[str, str],
+    *,
+    default_client: str | None = None,
+) -> Resolution:
+    from app.data_gen.models import WorldRecord
+    from app.specialists.operations import PROJECT_ROLES
+
+    owner = registry._owners["projects"]
+    allowed = authorized_clients(registry, context)
     table = WorldRecord.__table__
     result = Resolution(chosen.copy(), " " + normalize(message) + " ")
     selected = result.selected

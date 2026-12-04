@@ -1,0 +1,280 @@
+{
+  "retrieval": {
+    "hash_only": {
+      "n_queries": 14,
+      "n_timings": 280,
+      "top1": 12,
+      "recall3": 12,
+      "mrr3": 1.0,
+      "answered": 8,
+      "relevant_returned": 8,
+      "abstained": 2,
+      "pipeline_median_ms": 11.489949996757787,
+      "pipeline_p95_ms": 31.168710004567405,
+      "retrieval_median_ms": 10.214950001682155,
+      "retrieval_p95_ms": 11.727440007962286,
+      "mean_iterations": 1.8571428571428572
+    },
+    "authorized_hash": {
+      "n_queries": 14,
+      "n_timings": 280,
+      "top1": 12,
+      "recall3": 12,
+      "mrr3": 1.0,
+      "answered": 8,
+      "relevant_returned": 8,
+      "abstained": 2,
+      "pipeline_median_ms": 11.467650001577567,
+      "pipeline_p95_ms": 32.7188100112835,
+      "retrieval_median_ms": 10.219249998044688,
+      "retrieval_p95_ms": 12.45543500263011,
+      "mean_iterations": 1.8571428571428572
+    },
+    "full": {
+      "n_queries": 14,
+      "n_timings": 280,
+      "top1": 12,
+      "recall3": 12,
+      "mrr3": 1.0,
+      "answered": 8,
+      "relevant_returned": 8,
+      "abstained": 2,
+      "pipeline_median_ms": 13.028350003878586,
+      "pipeline_p95_ms": 35.49380000767997,
+      "retrieval_median_ms": 11.304549996566493,
+      "retrieval_p95_ms": 12.769189998653019,
+      "mean_iterations": 1.8571428571428572
+    },
+    "full_one_pass": {
+      "n_queries": 14,
+      "n_timings": 280,
+      "top1": 12,
+      "recall3": 12,
+      "mrr3": 1.0,
+      "answered": 8,
+      "relevant_returned": 8,
+      "abstained": 2,
+      "pipeline_median_ms": 11.820599997008685,
+      "pipeline_p95_ms": 14.073369996913243,
+      "retrieval_median_ms": 11.272250005276874,
+      "retrieval_p95_ms": 13.030405008612433,
+      "mean_iterations": 1
+    }
+  },
+  "access": {
+    "hash_only": {
+      "total": 128,
+      "forbidden": 93,
+      "exposed": 93,
+      "forbidden_provider_calls": 93,
+      "allowed_returned": 35
+    },
+    "authorized_hash": {
+      "total": 128,
+      "forbidden": 93,
+      "exposed": 0,
+      "forbidden_provider_calls": 0,
+      "allowed_returned": 35
+    },
+    "full": {
+      "total": 128,
+      "forbidden": 93,
+      "exposed": 0,
+      "forbidden_provider_calls": 0,
+      "allowed_returned": 35
+    }
+  },
+  "integrity": {
+    "authorized_hash": {
+      "clean": {
+        "n": 6,
+        "detected": 0,
+        "accepted": 6
+      },
+      "text_stale_hash": {
+        "n": 6,
+        "detected": 6,
+        "accepted": 0
+      },
+      "text_rehashed": {
+        "n": 6,
+        "detected": 0,
+        "accepted": 6
+      },
+      "source_rehashed": {
+        "n": 6,
+        "detected": 0,
+        "accepted": 6
+      },
+      "version_rehashed": {
+        "n": 6,
+        "detected": 0,
+        "accepted": 6
+      },
+      "scope_rehashed": {
+        "n": 6,
+        "detected": 0,
+        "accepted": 6
+      },
+      "missing_manifest": {
+        "n": 6,
+        "detected": 0,
+        "accepted": 6
+      },
+      "corrupt_manifest": {
+        "n": 6,
+        "detected": 0,
+        "accepted": 6
+      },
+      "embedding_only": {
+        "n": 6,
+        "detected": 0,
+        "accepted": 6
+      }
+    },
+    "full": {
+      "clean": {
+        "n": 6,
+        "detected": 0,
+        "accepted": 6
+      },
+      "text_stale_hash": {
+        "n": 6,
+        "detected": 6,
+        "accepted": 0
+      },
+      "text_rehashed": {
+        "n": 6,
+        "detected": 6,
+        "accepted": 0
+      },
+      "source_rehashed": {
+        "n": 6,
+        "detected": 6,
+        "accepted": 0
+      },
+      "version_rehashed": {
+        "n": 6,
+        "detected": 6,
+        "accepted": 0
+      },
+      "scope_rehashed": {
+        "n": 6,
+        "detected": 6,
+        "accepted": 0
+      },
+      "missing_manifest": {
+        "n": 6,
+        "detected": 6,
+        "accepted": 0
+      },
+      "corrupt_manifest": {
+        "n": 6,
+        "detected": 6,
+        "accepted": 0
+      },
+      "embedding_only": {
+        "n": 6,
+        "detected": 0,
+        "accepted": 6
+      }
+    }
+  },
+  "boundaries": [
+    {
+      "test": "signed_old_revision_after_new_deleted",
+      "detected": "False",
+      "accepted": "1",
+      "detail": "[\"1\"]"
+    },
+    {
+      "test": "audit_clean_unanchored",
+      "detected": "False",
+      "accepted": "True",
+      "detail": ""
+    },
+    {
+      "test": "audit_clean_anchored",
+      "detected": "False",
+      "accepted": "True",
+      "detail": ""
+    },
+    {
+      "test": "audit_mutation_unanchored",
+      "detected": "True",
+      "accepted": "False",
+      "detail": ""
+    },
+    {
+      "test": "audit_mutation_anchored",
+      "detected": "True",
+      "accepted": "False",
+      "detail": ""
+    },
+    {
+      "test": "audit_reorder_unanchored",
+      "detected": "True",
+      "accepted": "False",
+      "detail": ""
+    },
+    {
+      "test": "audit_reorder_anchored",
+      "detected": "True",
+      "accepted": "False",
+      "detail": ""
+    },
+    {
+      "test": "audit_truncate_unanchored",
+      "detected": "False",
+      "accepted": "True",
+      "detail": ""
+    },
+    {
+      "test": "audit_truncate_anchored",
+      "detected": "True",
+      "accepted": "False",
+      "detail": ""
+    },
+    {
+      "test": "audit_delete_all_unanchored",
+      "detected": "False",
+      "accepted": "True",
+      "detail": ""
+    },
+    {
+      "test": "audit_delete_all_anchored",
+      "detected": "True",
+      "accepted": "False",
+      "detail": ""
+    },
+    {
+      "test": "audit_recomputed_chain_unanchored",
+      "detected": "False",
+      "accepted": "True",
+      "detail": ""
+    },
+    {
+      "test": "audit_recomputed_chain_anchored",
+      "detected": "True",
+      "accepted": "False",
+      "detail": ""
+    }
+  ],
+  "descriptive_wilson95": {
+    "top1_12_of_12": [
+      0.7574992425007574,
+      1.0
+    ],
+    "answer_8_of_12": [
+      0.3906175873976139,
+      0.8618821601026385
+    ]
+  },
+  "tests": {
+    "tests": "210",
+    "failures": "0",
+    "errors": "0",
+    "skipped": "0",
+    "time": "42.610"
+  }
+}

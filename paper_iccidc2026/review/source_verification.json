@@ -1,0 +1,195 @@
+[
+  {
+    "key": "lewis2020",
+    "title": "Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks",
+    "authors": [
+      "Patrick Lewis",
+      "Ethan Perez",
+      "Aleksandra Piktus",
+      "Fabio Petroni",
+      "Vladimir Karpukhin",
+      "Naman Goyal",
+      "Heinrich Küttler",
+      "Mike Lewis",
+      "Wen-tau Yih",
+      "Tim Rocktäschel",
+      "Sebastian Riedel",
+      "Douwe Kiela"
+    ],
+    "url": "https://arxiv.org/abs/2005.11401",
+    "doi": "10.48550/arXiv.2005.11401",
+    "verified_on": "2026-10-11",
+    "status": "Original preprint metadata verified; full text retrieved below",
+    "full_text_characters": 69096
+  },
+  {
+    "key": "react",
+    "title": "ReAct: Synergizing Reasoning and Acting in Language Models",
+    "authors": [
+      "Shunyu Yao",
+      "Jeffrey Zhao",
+      "Dian Yu",
+      "Nan Du",
+      "Izhak Shafran",
+      "Karthik Narasimhan",
+      "Yuan Cao"
+    ],
+    "url": "https://arxiv.org/abs/2210.03629",
+    "doi": "10.48550/arXiv.2210.03629",
+    "verified_on": "2026-10-11",
+    "status": "Original preprint metadata verified; full text retrieved below",
+    "full_text_characters": 110287
+  },
+  {
+    "key": "selfrag",
+    "title": "Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection",
+    "authors": [
+      "Akari Asai",
+      "Zeqiu Wu",
+      "Yizhong Wang",
+      "Avirup Sil",
+      "Hannaneh Hajishirzi"
+    ],
+    "url": "https://arxiv.org/abs/2310.11511",
+    "doi": "10.48550/arXiv.2310.11511",
+    "verified_on": "2026-10-11",
+    "status": "Original preprint metadata verified; full text retrieved below",
+    "full_text_characters": 105749
+  },
+  {
+    "key": "autogen",
+    "title": "AutoGen: Enabling Next-Gen LLM Applications via Multi-Agent Conversation",
+    "authors": [
+      "Qingyun Wu",
+      "Gagan Bansal",
+      "Jieyu Zhang",
+      "Yiran Wu",
+      "Beibin Li",
+      "Erkang Zhu",
+      "Li Jiang",
+      "Xiaoyun Zhang",
+      "Shaokun Zhang",
+      "Jiale Liu",
+      "Ahmed Hassan Awadallah",
+      "Ryen W White",
+      "Doug Burger",
+      "Chi Wang"
+    ],
+    "url": "https://arxiv.org/abs/2308.08155",
+    "doi": "10.48550/arXiv.2308.08155",
+    "verified_on": "2026-10-11",
+    "status": "Original preprint metadata verified; full text retrieved below",
+    "full_text_characters": 156041
+  },
+  {
+    "key": "agentdojo",
+    "title": "AgentDojo: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses for LLM Agents",
+    "authors": [
+      "Edoardo Debenedetti",
+      "Jie Zhang",
+      "Mislav Balunović",
+      "Luca Beurer-Kellner",
+      "Marc Fischer",
+      "Florian Tramèr"
+    ],
+    "url": "https://arxiv.org/abs/2406.13352",
+    "doi": "10.48550/arXiv.2406.13352",
+    "verified_on": "2026-10-11",
+    "status": "Original preprint metadata verified; full text retrieved below",
+    "full_text_characters": 77571
+  },
+  {
+    "key": "camel",
+    "title": "Defeating Prompt Injections by Design",
+    "authors": [
+      "Edoardo Debenedetti",
+      "Ilia Shumailov",
+      "Tianqi Fan",
+      "Jamie Hayes",
+      "Nicholas Carlini",
+      "Daniel Fabian",
+      "Christoph Kern",
+      "Chongyang Shi",
+      "Andreas Terzis",
+      "Florian Tramèr"
+    ],
+    "url": "https://arxiv.org/abs/2503.18813",
+    "doi": "10.48550/arXiv.2503.18813",
+    "verified_on": "2026-10-11",
+    "status": "Original preprint metadata verified; full text retrieved below",
+    "full_text_characters": 359413
+  },
+  {
+    "key": "participant",
+    "title": "Enterprise AI Must Enforce Participant-Aware Access Control",
+    "authors": [
+      "Shashank Shreedhar Bhatt",
+      "Tanmay Rajore",
+      "Khushboo Aggarwal",
+      "Ganesh Ananthanarayanan",
+      "Ranveer Chandra",
+      "Nishanth Chandran",
+      "Suyash Choudhury",
+      "Divya Gupta",
+      "Emre Kiciman",
+      "Sumit Kumar Pandey",
+      "Srinath Setty",
+      "Rahul Sharma",
+      "Teijia Zhao"
+    ],
+    "url": "https://arxiv.org/abs/2509.14608",
+    "doi": "10.48550/arXiv.2509.14608",
+    "verified_on": "2026-10-11",
+    "status": "Original preprint metadata verified; full text retrieved below",
+    "full_text_characters": 58751
+  },
+  {
+    "key": "ogx",
+    "title": "Securing the Agent: Vendor-Neutral, Multitenant Enterprise Retrieval and Tool Use",
+    "authors": [
+      "Francisco Javier Arceo",
+      "Varsha Prasad Narsing"
+    ],
+    "url": "https://arxiv.org/abs/2605.05287",
+    "doi": "10.48550/arXiv.2605.05287",
+    "verified_on": "2026-10-11",
+    "status": "Original preprint metadata verified; full text retrieved below",
+    "full_text_characters": 51922
+  },
+  {
+    "key": "poisonedrag",
+    "url": "https://www.usenix.org/conference/usenixsecurity25/presentation/zou-poisonedrag",
+    "status": "Primary page retrieved",
+    "verified_on": "2026-10-11"
+  },
+  {
+    "key": "ragas",
+    "url": "https://aclanthology.org/2024.eacl-demo.16/",
+    "status": "Primary page retrieved",
+    "verified_on": "2026-10-11"
+  },
+  {
+    "key": "hmac",
+    "url": "https://www.rfc-editor.org/info/rfc2104/",
+    "status": "Primary page retrieved",
+    "verified_on": "2026-10-11"
+  },
+  {
+    "key": "prov",
+    "url": "https://www.w3.org/TR/prov-dm/",
+    "status": "Primary page retrieved",
+    "verified_on": "2026-10-11"
+  },
+  {
+    "key": "conference",
+    "url": "https://iccidc.com/call-for-papers/",
+    "status": "Primary page retrieved",
+    "verified_on": "2026-10-11"
+  },
+  {
+    "key": "session",
+    "url": "https://iccidc.com/special-sessions/",
+    "status": "Primary page retrieved",
+    "verified_on": "2026-10-11"
+  }
+]

@@ -1,0 +1,97 @@
+\begin{thebibliography}{12}
+\providecommand{\natexlab}[1]{#1}
+\providecommand{\url}[1]{\texttt{#1}}
+\expandafter\ifx\csname urlstyle\endcsname\relax
+  \providecommand{\doi}[1]{doi: #1}\else
+  \providecommand{\doi}{doi: \begingroup \urlstyle{rm}\Url}\fi
+
+\bibitem[Arceo and Narsing(2026)]{ogx}
+F.~J. Arceo and V.~P. Narsing.
+\newblock {Securing the Agent: Vendor-Neutral, Multitenant Enterprise Retrieval
+  and Tool Use}, 2026.
+\newblock URL \url{https://arxiv.org/abs/2605.05287}.
+
+\bibitem[Asai et~al.(2023)Asai, Wu, Wang, Sil, and Hajishirzi]{selfrag}
+A.~Asai, Z.~Wu, Y.~Wang, A.~Sil, and H.~Hajishirzi.
+\newblock {Self-RAG: Learning to Retrieve, Generate, and Critique through
+  Self-Reflection}, 2023.
+\newblock URL \url{https://arxiv.org/abs/2310.11511}.
+
+\bibitem[Bhatt et~al.(2025)Bhatt, Rajore, Aggarwal, Ananthanarayanan, Chandra,
+  Chandran, Choudhury, Gupta, Kiciman, Pandey, Setty, Sharma, and
+  Zhao]{participant}
+S.~S. Bhatt, T.~Rajore, K.~Aggarwal, G.~Ananthanarayanan, R.~Chandra,
+  N.~Chandran, S.~Choudhury, D.~Gupta, E.~Kiciman, S.~K. Pandey, S.~Setty,
+  R.~Sharma, and T.~Zhao.
+\newblock {Enterprise AI Must Enforce Participant-Aware Access Control}, 2025.
+\newblock URL \url{https://arxiv.org/abs/2509.14608}.
+
+\bibitem[Debenedetti et~al.(2024)Debenedetti, Zhang, Balunović,
+  Beurer-Kellner, Fischer, and Tramèr]{agentdojo}
+E.~Debenedetti, J.~Zhang, M.~Balunović, L.~Beurer-Kellner, M.~Fischer, and
+  F.~Tramèr.
+\newblock {AgentDojo: A Dynamic Environment to Evaluate Prompt Injection
+  Attacks and Defenses for LLM Agents}, 2024.
+\newblock URL \url{https://arxiv.org/abs/2406.13352}.
+
+\bibitem[Debenedetti et~al.(2025)Debenedetti, Shumailov, Fan, Hayes, Carlini,
+  Fabian, Kern, Shi, Terzis, and Tramèr]{camel}
+E.~Debenedetti, I.~Shumailov, T.~Fan, J.~Hayes, N.~Carlini, D.~Fabian, C.~Kern,
+  C.~Shi, A.~Terzis, and F.~Tramèr.
+\newblock {Defeating Prompt Injections by Design}, 2025.
+\newblock URL \url{https://arxiv.org/abs/2503.18813}.
+
+\bibitem[Es et~al.(2024)Es, James, Anke, and Schockaert]{ragas}
+S.~Es, J.~James, L.~E. Anke, and S.~Schockaert.
+\newblock {{RAGAs}: Automated Evaluation of Retrieval Augmented Generation}.
+\newblock In \emph{Proceedings of the 18th Conference of the European Chapter
+  of the Association for Computational Linguistics: System Demonstrations},
+  pages 150--158. Association for Computational Linguistics, 2024.
+\newblock \doi{10.18653/v1/2024.eacl-demo.16}.
+\newblock URL \url{https://aclanthology.org/2024.eacl-demo.16/}.
+
+\bibitem[Krawczyk et~al.(1997)Krawczyk, Bellare, and Canetti]{hmac}
+H.~Krawczyk, M.~Bellare, and R.~Canetti.
+\newblock {{HMAC}: Keyed-Hashing for Message Authentication}.
+\newblock Technical Report 2104, RFC Editor, 1997.
+\newblock URL \url{https://www.rfc-editor.org/info/rfc2104/}.
+
+\bibitem[Lewis et~al.(2020)Lewis, Perez, Piktus, Petroni, Karpukhin, Goyal,
+  Küttler, Lewis, tau Yih, Rocktäschel, Riedel, and Kiela]{lewis2020}
+P.~Lewis, E.~Perez, A.~Piktus, F.~Petroni, V.~Karpukhin, N.~Goyal, H.~Küttler,
+  M.~Lewis, W.~tau Yih, T.~Rocktäschel, S.~Riedel, and D.~Kiela.
+\newblock {Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks},
+  2020.
+\newblock URL \url{https://arxiv.org/abs/2005.11401}.
+
+\bibitem[Moreau and Missier(2013)]{prov}
+L.~Moreau and P.~Missier.
+\newblock {{PROV-DM}: The {PROV} Data Model}.
+\newblock Technical report, World Wide Web Consortium, 2013.
+\newblock URL \url{https://www.w3.org/TR/prov-dm/}.
+\newblock W3C Recommendation, 30 April 2013; editors.
+
+\bibitem[Wu et~al.(2023)Wu, Bansal, Zhang, Wu, Li, Zhu, Jiang, Zhang, Zhang,
+  Liu, Awadallah, White, Burger, and Wang]{autogen}
+Q.~Wu, G.~Bansal, J.~Zhang, Y.~Wu, B.~Li, E.~Zhu, L.~Jiang, X.~Zhang, S.~Zhang,
+  J.~Liu, A.~H. Awadallah, R.~W. White, D.~Burger, and C.~Wang.
+\newblock {AutoGen: Enabling Next-Gen LLM Applications via Multi-Agent
+  Conversation}, 2023.
+\newblock URL \url{https://arxiv.org/abs/2308.08155}.
+
+\bibitem[Yao et~al.(2022)Yao, Zhao, Yu, Du, Shafran, Narasimhan, and
+  Cao]{react}
+S.~Yao, J.~Zhao, D.~Yu, N.~Du, I.~Shafran, K.~Narasimhan, and Y.~Cao.
+\newblock {ReAct: Synergizing Reasoning and Acting in Language Models}, 2022.
+\newblock URL \url{https://arxiv.org/abs/2210.03629}.
+
+\bibitem[Zou et~al.(2025)Zou, Geng, Wang, and Jia]{poisonedrag}
+W.~Zou, R.~Geng, B.~Wang, and J.~Jia.
+\newblock {{PoisonedRAG}: Knowledge Corruption Attacks to {Retrieval-Augmented}
+  Generation of Large Language Models}.
+\newblock In \emph{34th USENIX Security Symposium (USENIX Security 25)}, pages
+  3827--3844. USENIX Association, 2025.
+\newblock URL
+  \url{https://www.usenix.org/conference/usenixsecurity25/presentation/zou-poisonedrag}.
+
+\end{thebibliography}

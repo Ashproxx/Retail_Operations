@@ -204,7 +204,7 @@ class Sessions:
                 if self._active(r, session.get(Account, r.account_id), now)
             ]
 
-    def revoke(self, token: str, csrf: str, target: str | None = None) -> None:
+    def revoke(self, token: str, csrf: str, target: str | None = None) -> bool:
         claims = self._claims(token)
         self.authenticate(token, "session-revoke", csrf)
         with self.credentials._transaction() as (session, state, now):
@@ -221,3 +221,4 @@ class Sessions:
                 "success",
                 row.account_id,
             )
+            return row.id == claims["sid"]

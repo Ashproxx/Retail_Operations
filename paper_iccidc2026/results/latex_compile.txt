@@ -1,0 +1,15 @@
+note: Running TeX ...
+Fontconfig error: Cannot load default config file: No such file: (null)
+warning: accessing absolute path `C:/Windows/fonts\timesi.ttf`; build may not be reproducible in other environments
+warning: accessing absolute path `C:/Windows/fonts\timesbd.ttf`; build may not be reproducible in other environments
+warning: accessing absolute path `C:/Windows/fonts\times.ttf`; build may not be reproducible in other environments
+warning: accessing absolute path `C:/Windows/fonts\timesbi.ttf`; build may not be reproducible in other environments
+note: Running BibTeX on main.aux ...
+note: Rerunning TeX because bibtex was run ...
+note: Running xdvipdfmx ...
+note: Writing `main.blg` (194 B)
+note: Writing `main.out` (4.3935546875 KiB)
+note: Writing `main.bbl` (4.5576171875 KiB)
+note: Writing `main.aux` (7.9716796875 KiB)
+note: Writing `main.pdf` (182.1552734375 KiB)
+note: Writing `main.log` (28.087890625 KiB)

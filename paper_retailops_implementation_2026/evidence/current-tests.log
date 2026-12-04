@@ -1,0 +1,286 @@
+........................................................................ [ 19%]
+........................................................................ [ 39%]
+........................................................................ [ 58%]
+........................................................................ [ 78%]
+........................................................................ [ 98%]
+.......                                                                  [100%]
+============================== warnings summary ===============================
+.venv\Lib\site-packages\statsmodels\tools\numdiff.py:349
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\tools\numdiff.py:349: Pandas4Warning: Substitution is deprecated and will be removed in a future version.
+    @Substitution(
+
+.venv\Lib\site-packages\statsmodels\tools\numdiff.py:361
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\tools\numdiff.py:361: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_hessian_docs)
+
+.venv\Lib\site-packages\statsmodels\tools\numdiff.py:387
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\tools\numdiff.py:387: Pandas4Warning: Substitution is deprecated and will be removed in a future version.
+    @Substitution(
+
+.venv\Lib\site-packages\statsmodels\tools\numdiff.py:402
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\tools\numdiff.py:402: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_hessian_docs)
+
+.venv\Lib\site-packages\statsmodels\tools\numdiff.py:433
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\tools\numdiff.py:433: Pandas4Warning: Substitution is deprecated and will be removed in a future version.
+    @Substitution(
+
+.venv\Lib\site-packages\statsmodels\tools\numdiff.py:443
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\tools\numdiff.py:443: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_hessian_docs)
+
+.venv\Lib\site-packages\statsmodels\regression\linear_model.py:645
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\regression\linear_model.py:645: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_fit_regularized_doc)
+
+.venv\Lib\site-packages\statsmodels\regression\linear_model.py:834
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\regression\linear_model.py:834: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_fit_regularized_doc)
+
+.venv\Lib\site-packages\statsmodels\regression\linear_model.py:1086
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\regression\linear_model.py:1086: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_fit_regularized_doc)
+
+.venv\Lib\site-packages\statsmodels\regression\linear_model.py:2688
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\regression\linear_model.py:2688: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(pred.get_prediction.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:229
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:229: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(base.LikelihoodModel.fit.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:557
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:557: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(DiscreteModel.fit_regularized.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:793
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:793: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(DiscreteModel.fit.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:812
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:812: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(DiscreteModel.fit_regularized.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1151
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1151: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(DiscreteModel.fit.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1164
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1164: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(DiscreteModel.fit_regularized.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1333
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1333: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_get_start_params_null_docs)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1341
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1341: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(DiscreteModel.fit.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1366
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1366: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(DiscreteModel.fit_regularized.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1869
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1869: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_get_start_params_null_docs)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1891
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1891: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1900
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1900: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(DiscreteModel.fit.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1957
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:1957: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(DiscreteModel.fit_regularized.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:2238
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:2238: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(Poisson.predict.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:2326
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:2326: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(Poisson.get_distribution.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:2598
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:2598: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(DiscreteModel.fit.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:2908
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:2908: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(DiscreteModel.fit.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:3627
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:3627: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(Poisson.predict.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:3681
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:3681: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_get_start_params_null_docs)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:3815
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:3815: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(Poisson.get_distribution.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:4188
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:4188: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_get_start_params_null_docs)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:4209
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:4209: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(DiscreteModel.fit.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:4269
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:4269: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(DiscreteModel.fit_regularized.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:4310
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:4310: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(Poisson.predict.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:4405
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:4405: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(Poisson.get_distribution.__doc__)
+
+.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:5224
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\discrete\discrete_model.py:5224: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(DiscreteResults.summary.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\generalized_linear_model.py:2150
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\generalized_linear_model.py:2150: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(pinfer.score_test.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\generalized_linear_model.py:2385
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\generalized_linear_model.py:2385: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(base.LikelihoodModelResults.remove_data.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\generalized_linear_model.py:2399
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\generalized_linear_model.py:2399: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_plot_added_variable_doc % {'extra_params_doc': ''})
+
+.venv\Lib\site-packages\statsmodels\genmod\generalized_linear_model.py:2413
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\generalized_linear_model.py:2413: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_plot_partial_residuals_doc % {'extra_params_doc': ''})
+
+.venv\Lib\site-packages\statsmodels\genmod\generalized_linear_model.py:2420
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\generalized_linear_model.py:2420: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_plot_ceres_residuals_doc % {'extra_params_doc': ''})
+
+.venv\Lib\site-packages\statsmodels\duration\hazard_regression.py:1197
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\duration\hazard_regression.py:1197: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_predict_docstring % {
+
+.venv\Lib\site-packages\statsmodels\duration\hazard_regression.py:1451
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\duration\hazard_regression.py:1451: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_predict_docstring % {'params_doc': '', 'cov_params_doc': ''})
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:200
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:200: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.update.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:205
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:205: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.covariance_matrix.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:210
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:210: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.covariance_matrix_solve.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:253
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:253: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.covariance_matrix.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:263
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:263: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.update.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:322
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:322: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.update.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:360
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:360: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.covariance_matrix.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:367
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:367: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.covariance_matrix_solve.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:502
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:502: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.update.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:544
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:544: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.covariance_matrix.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:624
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:624: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.update.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:694
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:694: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.covariance_matrix.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:721
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:721: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.covariance_matrix_solve.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:807
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:807: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.update.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:919
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:919: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.covariance_matrix.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:928
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:928: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.covariance_matrix_solve.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:1124
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:1124: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.covariance_matrix.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:1201
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:1201: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.update.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:1512
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:1512: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.update.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:1549
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\cov_struct.py:1549: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(CovStruct.covariance_matrix.__doc__)
+
+.venv\Lib\site-packages\statsmodels\genmod\generalized_estimating_equations.py:1233
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\generalized_estimating_equations.py:1233: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_gee_fit_doc)
+
+.venv\Lib\site-packages\statsmodels\genmod\generalized_estimating_equations.py:1951
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\generalized_estimating_equations.py:1951: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_plot_added_variable_doc % {'extra_params_doc': ''})
+
+.venv\Lib\site-packages\statsmodels\genmod\generalized_estimating_equations.py:1965
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\generalized_estimating_equations.py:1965: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_plot_partial_residuals_doc % {'extra_params_doc': ''})
+
+.venv\Lib\site-packages\statsmodels\genmod\generalized_estimating_equations.py:1972
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\generalized_estimating_equations.py:1972: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_plot_ceres_residuals_doc % {'extra_params_doc': ''})
+
+.venv\Lib\site-packages\statsmodels\genmod\generalized_estimating_equations.py:2428
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\generalized_estimating_equations.py:2428: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_gee_fit_doc)
+
+.venv\Lib\site-packages\statsmodels\genmod\generalized_estimating_equations.py:2813
+  C:\Users\User\Desktop\Retail_Operations\.venv\Lib\site-packages\statsmodels\genmod\generalized_estimating_equations.py:2813: Pandas4Warning: Appender is deprecated and will be removed in a future version.
+    @Appender(_gee_fit_doc)
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+- generated xml file: C:\Users\User\Desktop\Retail_Operations\paper_retailops_implementation_2026\evidence\current-tests.xml -
+367 passed, 69 warnings in 105.93s (0:01:45)

@@ -15,10 +15,16 @@ from app.enterprise.retail import filters
 
 router=APIRouter(prefix='/api')
 ASSETS=Path(__file__).parent/'static'
+CONSOLE=Path(__file__).resolve().parents[2]/'web'/'dist'
 
 
-def page():
-    return FileResponse(ASSETS/'index.html',headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
+def page(request:Request):
+    target=ASSETS/'index.html'
+    if request.url.path in ('/', '/models') and getattr(request.app.state, 'candidate_supervisor', None) is not None:
+        target=CONSOLE/'index.html'
+        if not target.is_file():
+            raise HTTPException(503,'Build the unified workspace with npm run build:workspace before starting the candidate demo.')
+    return FileResponse(target,headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
         'Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"})
 
 
@@ -27,6 +33,7 @@ def mount(api):
     from app.enterprise.shopper_routes import router as shopper_router
     api.include_router(shopper_router)
     api.mount('/workspace-assets',StaticFiles(directory=ASSETS),name='workspace-assets')
+    api.mount('/console-assets',StaticFiles(directory=CONSOLE,check_dir=False),name='console-assets')
     for path in ['/models','/retail','/employees','/employee-work','/management','/datasets']:
         api.add_api_route(path,page,methods=['GET'],include_in_schema=False)
 
