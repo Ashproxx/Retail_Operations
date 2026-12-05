@@ -15,7 +15,7 @@ class InventoryQuery(Strict):
     mode: Literal["item", "portfolio"] = "item"
     sku_id: str | None = Field(default=None, pattern=r"^sku-\d{3}$")
     location_id: str | None = Field(default=None, pattern=r"^location-[1-3]$")
-    demand_change: float = Field(default=0.2, ge=-0.5, le=1.0)
+    demand_change: float | None = Field(default=None, ge=-0.5, le=1.0)
 
     @model_validator(mode="after")
     def scope_selection(self):
@@ -23,6 +23,10 @@ class InventoryQuery(Strict):
             raise ValueError("Item analysis requires a SKU and location.")
         if self.mode == "portfolio" and self.sku_id is not None:
             raise ValueError("Portfolio analysis cannot silently select one SKU.")
+        if self.mode == "portfolio" and self.demand_change is not None:
+            raise ValueError(
+                "Demand scenarios require an explicit SKU and location; portfolio scenarios are unavailable."
+            )
         return self
 
 

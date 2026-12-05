@@ -4,7 +4,7 @@
 
 After separately validating a synthetic candidate with `python -m app.data_gen validate`, obtain its **file** SHA-256 using `Get-FileHash -Algorithm SHA256`. Set `RETAILOPS_CANDIDATE_DATABASE` and `RETAILOPS_CANDIDATE_SHA256` in trusted server configuration. The file hash differs from the generator's logical content fingerprint because employee fields use random encryption nonces. No decryption key is loaded by the inventory reader. Startup requires the current migrated schema and expected synthetic version. Missing files never create a database. SQLite opens with `mode=ro` and `query_only`; the hash is checked before every call. This detects changed snapshots, not a hostile OS administrator who controls the application and configuration. Revalidate and explicitly configure any replacement snapshot; do not silently update its pin.
 
-The endpoint accepts exactly `client_id`, `sku_id`, `location_id` and an optional `demand_change` between -0.5 and 1.0, default 0.2. Extra fields, SQL, roles and scope injection are rejected. Example body:
+The endpoint accepts `client_id`, `mode` (`item` by default, or `portfolio`), `sku_id`, `location_id` and an optional `demand_change` between -0.5 and 1.0. An item requires both SKU and location. Omitted or null demand change means no scenario was supplied: what-if metrics remain null while the ordinary forecast is unchanged. An explicit zero is a valid baseline scenario. Portfolio mode rejects demand scenarios rather than silently ignoring them; cross-SKU scenario calculations remain unfinished. Extra fields, SQL, roles and scope injection are rejected. Example item scenario body:
 
 ```json
 {"client_id":"client-1","sku_id":"sku-001","location_id":"location-2","demand_change":0.2}

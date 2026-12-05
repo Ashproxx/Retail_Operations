@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from app.api.schemas import RequestContext, Role
 from app.security.policy import PERMISSIONS, AccessDenied
+from app.specialists.contracts import InventoryQuery
 
 if TYPE_CHECKING:
     from app.specialists.registry import Registry
@@ -42,14 +43,7 @@ def authorized_clients(registry: "Registry", context: RequestContext) -> dict[st
         for name, reader in registry._owners.items():
             try:
                 if name == "inventory":
-                    if not {"inventory.read", "forecast.read", "supply.read"} <= PERMISSIONS.get(
-                        context.role, set()
-                    ):
-                        continue
-                    if context.role != Role.ADMIN and (
-                        client not in reader.grants.get(context.principal_id, ()) or not context.store_ids
-                    ):
-                        continue
+                    reader._authorize(context, InventoryQuery(client_id=client, mode="portfolio"))
                 elif name == "clients":
                     reader.authorize(context, client)
                 else:

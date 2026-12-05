@@ -120,7 +120,17 @@ def test_missing_history_zero_sales_and_what_if_are_explicit(inventory):
     assert stressed.metrics["what_if_14_days"].value == pytest.approx(
         base.metrics["what_if_14_days"].value * 1.2, abs=0.0002
     )
-    assert inventory.run(admin, query()).model_dump() == stressed.model_dump()
+    unspecified = inventory.run(admin, query())
+    assert unspecified.metrics["forecast_14_days"].value == base.metrics["forecast_14_days"].value
+    for key in ("what_if_14_days", "what_if_demand_change", "what_if_days_cover"):
+        assert unspecified.metrics[key].value is None
+    assert "No relative demand change was supplied" in unspecified.sources["assumption"].description
+    assert "User-supplied relative demand change: 0.2" in stressed.sources["assumption"].description
+
+
+def test_portfolio_does_not_silently_discard_a_demand_scenario():
+    with pytest.raises(ValidationError, match="portfolio scenarios are unavailable"):
+        InventoryQuery(client_id="client-1", mode="portfolio", demand_change=0.2)
 
 
 def test_candidate_changes_missing_file_and_unknown_arguments_fail_closed(candidate, tmp_path):

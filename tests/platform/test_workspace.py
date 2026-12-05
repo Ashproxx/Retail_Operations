@@ -9,7 +9,7 @@ from pydantic import SecretStr
 from app.api.schemas import Role
 from app.integration.config import RuntimeSettings
 from app.main import create_app
-from app.security.policy import Grant, TokenAuthenticator
+from app.security.policy import AccessDenied, Grant, TokenAuthenticator
 from app.specialists.discovery import options
 from tests.platform.test_supervisor import candidate as candidate
 from tests.platform.test_supervisor import ctx
@@ -25,6 +25,7 @@ from tests.platform.test_supervisor import setup as setup
         (Role.HR_USER, {"employees", "projects"}, False),
         (Role.ANALYST, {"projects", "clients"}, True),
         (Role.STORE_MANAGER, {"inventory"}, False),
+        (Role.INVENTORY_MANAGER, {"inventory"}, False),
         (Role.SUPPORT_AGENT, {"clients"}, True),
     ],
 )
@@ -39,6 +40,10 @@ def test_discovery_tool_scopes_and_private_exclusion(setup, role, agents, inbox)
     assert result["inbox"]["review"] == (role in {Role.ADMIN, Role.MANAGEMENT})
     assert result["inbox"]["create"] == (role in {Role.ADMIN, Role.MANAGEMENT, Role.SUPPORT_AGENT})
     assert bool(result["projects"]) == ("projects" in agents)
+    assert bool(result["skus"]) == ("inventory" in agents)
+    assert len(result["skus"]) == (192 if role == Role.ADMIN else 64 if "inventory" in agents else 0)
+    assert {s["client_id"] for s in result["skus"]} <= {c["id"] for c in result["clients"]}
+    assert all(set(s) == {"id", "name", "client_id", "category", "size", "color"} for s in result["skus"])
     assert {p["client_id"] for p in result["projects"]} <= {c["id"] for c in result["clients"]}
     assert {location["id"] for location in result["locations"]} == (
         {"location-1", "location-2", "location-3"}
@@ -62,8 +67,36 @@ def test_discovery_revocation_and_no_client_grants(setup):
     for reader in supervisor.registry._owners.values():
         reader.grants["manager"] = []
     result = options(supervisor.registry, ctx(Role.MANAGEMENT), inbox_enabled=False)
-    assert result["clients"] == result["projects"] == result["locations"] == []
+    assert result["clients"] == result["projects"] == result["locations"] == result["skus"] == []
     assert not any(result["inbox"].values())
+
+
+@pytest.mark.parametrize("stores", [[], ["unknown-location"], ["location-99"]])
+def test_discovery_does_not_advertise_inventory_without_valid_location_scope(setup, stores):
+    supervisor, _ = setup
+    principal = ctx(Role.STORE_MANAGER).model_copy(update={"store_ids": stores})
+    result = options(supervisor.registry, principal, inbox_enabled=False)
+    assert result["clients"] == result["skus"] == result["locations"] == []
+    with pytest.raises(AccessDenied):
+        supervisor.registry.prepare("inventory", principal, {"mode": "portfolio", "client_id": "client-1"})
+
+
+def test_catalog_selection_reuses_tool_scope_and_revocation(setup):
+    supervisor, _ = setup
+    principal = ctx(Role.INVENTORY_MANAGER)
+    result = options(supervisor.registry, principal, inbox_enabled=False)
+    selected = {"client_id": "client-1", "sku_id": result["skus"][0]["id"], "location_id": "location-2"}
+    supervisor.registry.prepare("inventory", principal, selected)
+    with pytest.raises(AccessDenied):
+        supervisor.registry.prepare("inventory", principal, {**selected, "location_id": "location-1"})
+    with pytest.raises(AccessDenied):
+        supervisor.registry.prepare("inventory", principal, {**selected, "client_id": "client-2"})
+    with pytest.raises(AccessDenied):
+        supervisor.registry.invoke("inventory", principal, {**selected, "sku_id": "sku-002"})
+    supervisor.registry._owners["inventory"].grants[principal.principal_id] = []
+    assert options(supervisor.registry, principal, inbox_enabled=False)["skus"] == []
+    with pytest.raises(AccessDenied):
+        supervisor.registry.prepare("inventory", principal, selected)
 
 
 def test_workspace_http_scope_audit_and_shell(candidate, tmp_path):
@@ -93,7 +126,15 @@ def test_workspace_http_scope_audit_and_shell(candidate, tmp_path):
         assert len(response.json()["clients"]) == 1
         assert app.state.runtime.audit.read()[-1]["event"]["tools_called"] == ["supervisor.discover"]
         assert app.state.runtime.audit.read()[-1]["event"]["actor_id"] == "viewer"
-        assert app.state.runtime.audit.read()[-1]["event"]["documents_retrieved"] == ["client-1"]
+        disclosed = sorted(
+            {
+                row["id"]
+                for key in ("clients", "projects", "locations", "skus")
+                for row in response.json()[key]
+            }
+        )
+        event = app.state.runtime.audit.read()[-1]["event"]
+        assert event["documents_retrieved"] == event["subject_ids"] == disclosed
         for route in ["/", "/models"]:
             shell = client.get(route, headers={"Accept": "text/html"})
             assert shell.status_code in (200, 503)

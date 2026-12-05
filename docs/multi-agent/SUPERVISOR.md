@@ -49,7 +49,7 @@ A selector-only reply such as `client-1` can complete a prior clarification. `fo
 
 The response exposes `selection`, `follow_up_used` and `report_scope` (`client_portfolio` or `selected_records`) for the future frontend. Only one turn per principal/conversation runs at a time in each process; a racing turn is rejected instead of unpredictably overwriting selection memory. This is not a distributed conversation lock. The website has not yet been wired to this endpoint.
 
-Other examples: `Draft weekly report for client-1 project-1`; `What high priority support target is recorded in the contract?` with client-1 selected; `inventory` with a client/SKU/location selected. The fixed inventory tool currently retains its default what-if assumption; the supervisor does not infer numerical scenario parameters from prose. Responses retain the specialist assumptions.
+Other examples: `Draft weekly report for client-1 project-1`; `What high priority support target is recorded in the contract?` with client-1 selected; `inventory` with a client/SKU/location selected. The supervisor does not yet parse numerical scenario parameters from prose. It supplies no demand assumption, so item what-if metrics remain null, with an explicit explanation in the cited source; it never inserts a default +20% change. Explicit item scenarios are available through the authenticated Inventory specialist endpoint. Cross-SKU scenario calculations remain unfinished.
 
 ## Routing, evidence and access
 
