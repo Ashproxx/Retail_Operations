@@ -14,16 +14,17 @@ function Briefing({api}) {
 
 function Analysis({api, options, client}) {
   const [message,setMessage] = useState(''), [turns,setTurns] = useState([]), [busy,setBusy] = useState(false), [error,setError] = useState('');
-  const [project,setProject] = useState('');
+  const [project,setProject] = useState(''), [sku,setSku] = useState(''), [location,setLocation] = useState('');
+  const incompleteInventory = !!sku && !location;
   const conversation = useRef(crypto.randomUUID()), generation = useRef(0), locked = useRef(false), input = useRef(null);
   useEffect(() => () => {generation.current++;}, []);
   function reset() {generation.current++; locked.current=false; setBusy(false); setTurns([]); setError(''); conversation.current=crypto.randomUUID(); input.current?.focus();}
   async function ask(e) {
-    e.preventDefault(); if (locked.current || !message.trim()) return;
+    e.preventDefault(); if (locked.current || !message.trim() || incompleteInventory) return;
     locked.current=true; setBusy(true); setError('');
     const current = generation.current, question = message.trim();
     try {
-      const data = await api('supervisor/chat',{message:question,session_id:conversation.current,client_id:client,...(project?{project_id:project}:{})});
+      const data = await api('supervisor/chat',{message:question,session_id:conversation.current,client_id:client,...(project?{project_id:project}:{}),...(sku?{sku_id:sku}:{}),...(location?{location_id:location}:{})});
       if(current !== generation.current) return;
       setTurns(t=>[...t,{question,answer:data}]); setMessage('');
     } catch(e) {if(current === generation.current) setError(e.message);}
@@ -33,9 +34,10 @@ function Analysis({api, options, client}) {
   return <section aria-labelledby="analysis-title"><div className="section-heading"><div><h2 id="analysis-title">One question. Connected evidence.</h2><p>Ask about this client’s stock, workforce, projects or support. Follow up in the same conversation.</p></div><button onClick={reset}>New conversation</button></div>
     <p className="source-note">Synthetic snapshot · {options.as_of} · Not today’s live data. Available readers: {available.map(title).join(', ')}.</p>
     <label className="project-choice">Project scope<select aria-label="Project scope" value={project} onChange={e=>{setProject(e.target.value);reset();}}><option value="">Whole client</option>{options.projects.filter(p=>p.client_id===client).map(p=><option key={p.id} value={p.id}>{p.name} · {p.id}</option>)}</select></label>
+    {available.includes('inventory') && <details className="inventory-scope"><summary>Narrow inventory analysis</summary><p className="muted" id="inventory-scope-help">Choose a catalog SKU and a location for item-level stock, forecast and supplier evidence. Leave the SKU unselected to analyse the client’s portfolio. Changing scope starts a new conversation.</p><div className="inventory-selectors"><label>Catalog SKU<select aria-label="Catalog SKU" aria-describedby="inventory-scope-help" value={sku} onChange={e=>{setSku(e.target.value);reset();}}><option value="">All authorized SKUs</option>{(options.skus||[]).filter(s=>s.client_id===client).map(s=><option key={s.id} value={s.id}>{[s.id,s.name,s.size,s.color].filter(Boolean).join(' · ')}</option>)}</select></label><label>Inventory location<select aria-label="Inventory location" value={location} onChange={e=>{setLocation(e.target.value);reset();}}><option value="">{sku?'Choose a location':'All authorized locations'}</option>{options.locations.map(l=><option key={l.id} value={l.id}>{l.name} · {l.id}</option>)}</select></label></div>{incompleteInventory && <p role="status">Choose an inventory location to ask about this SKU.</p>}</details>}
     {!turns.length && <div className="starting-point"><h3>Start with the bigger picture</h3><p>Try “Give me an executive summary” or select a project and ask “What needs attention?” The assistant will ask for details when a question needs a specific record.</p><button onClick={()=>{setMessage('Give me an executive summary');input.current?.focus();}}>Use executive summary question</button></div>}
     <div className="turns">{turns.map((turn,i)=><article key={i} className="turn"><h3 className="question">{turn.question}</h3><Answer answer={turn.answer}/></article>)}</div>
-    <form className="composer" onSubmit={ask}><label htmlFor="question">Ask RetailOps</label><textarea ref={input} id="question" value={message} maxLength={2000} disabled={busy} onChange={e=>setMessage(e.target.value)} placeholder="What needs my attention for this client?" onKeyDown={e=>{if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form.requestSubmit();}}}/><div className="flex justify-between items-center gap-4 flex-wrap"><small>Enter to ask · Shift + Enter for a new line</small><button className="primary" disabled={busy || !message.trim()}>{busy?'Analysing…':'Ask assistant'}</button></div></form>
+    <form className="composer" onSubmit={ask}><label htmlFor="question">Ask RetailOps</label><textarea ref={input} id="question" value={message} maxLength={2000} disabled={busy} onChange={e=>setMessage(e.target.value)} placeholder="What needs my attention for this client?" onKeyDown={e=>{if(e.key==='Enter' && !e.shiftKey && !e.nativeEvent.isComposing){e.preventDefault();e.currentTarget.form.requestSubmit();}}}/><div className="flex justify-between items-center gap-4 flex-wrap"><small>Enter to ask · Shift + Enter for a new line</small><button className="primary" disabled={busy || !message.trim() || incompleteInventory}>{busy?'Analysing…':'Ask assistant'}</button></div></form>
     {busy && <p role="status">Request in progress. Actual tool results and timings will appear when it finishes.</p>}
     {error && <p role="alert" className="error">{error}</p>}
   </section>;

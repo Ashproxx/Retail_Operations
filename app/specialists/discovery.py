@@ -18,11 +18,11 @@ def options(registry: "Registry", ctx: RequestContext, *, inbox_enabled: bool) -
     allowed = authorized_clients(registry, ctx)
     owner = registry._owners["projects"]
     table = WorldRecord.__table__
-    clients, projects, locations = [], [], []
+    clients, projects, locations, skus = [], [], [], []
     with owner.engine.connect() as db:
         rows = db.execute(
             select(table.c.id, table.c.kind, table.c.client_id, table.c.data)
-            .where(table.c.kind.in_(["client", "project", "location"]))
+            .where(table.c.kind.in_(["client", "project", "location", "sku"]))
             .order_by(table.c.id)
         ).mappings()
         for row in rows:
@@ -31,6 +31,14 @@ def options(registry: "Registry", ctx: RequestContext, *, inbox_enabled: bool) -
                 clients.append({**label, "agents": sorted(allowed[row["id"]])})
             elif row["kind"] == "project" and "projects" in allowed.get(row["client_id"], []):
                 projects.append({**label, "client_id": row["client_id"]})
+            elif row["kind"] == "sku" and "inventory" in allowed.get(row["client_id"], []):
+                skus.append(
+                    {
+                        **label,
+                        "client_id": row["client_id"],
+                        **{field: row["data"].get(field) for field in ("category", "size", "color")},
+                    }
+                )
             elif row["kind"] == "location" and any("inventory" in a for a in allowed.values()):
                 if ctx.role == Role.ADMIN or row["id"] in ctx.store_ids:
                     locations.append(label)
@@ -42,6 +50,7 @@ def options(registry: "Registry", ctx: RequestContext, *, inbox_enabled: bool) -
         "clients": clients,
         "projects": projects,
         "locations": locations,
+        "skus": skus,
         "inbox": {
             "read": inbox_enabled and ctx.role in CLIENT_ROLES,
             "create": inbox_enabled and ctx.role in DRAFT_ROLES,
