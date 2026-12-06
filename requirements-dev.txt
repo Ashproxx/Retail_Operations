@@ -3,5 +3,3 @@ pytest>=8,<9
 httpx>=0.27,<1
 -r requirements-quality.txt
 -r requirements-auth.txt
-# The full test suite imports the optional auxiliary/ML analytics modules.
--r requirements-auxiliary.txt
