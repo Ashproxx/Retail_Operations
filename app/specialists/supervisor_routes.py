@@ -21,6 +21,9 @@ def discover(request: Request, response: Response) -> dict:
         principal,
         inbox_enabled=getattr(request.app.state, "candidate_inbox", None) is not None,
     )
+    records = sorted(
+        {row["id"] for key in ("clients", "projects", "locations", "skus") for row in result[key]}
+    )
     request.app.state.runtime.audit.append(
         AuditEvent(
             request_id=principal.request_id,
@@ -28,7 +31,8 @@ def discover(request: Request, response: Response) -> dict:
             actor_id=principal.principal_id,
             user_role=principal.role,
             tools_called=["supervisor.discover"],
-            documents_retrieved=[c["id"] for c in result["clients"]],
+            documents_retrieved=records,
+            subject_ids=records,
             confidence=0,
             latency_ms=0,
             final_status="success",

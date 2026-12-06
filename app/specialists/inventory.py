@@ -202,12 +202,22 @@ class Inventory(Candidate):
         metric("safety_stock", safety, "units", "sales", lead_source)
         metric("reorder_point", reorder, "units", "sales", lead_source)
         metric("forecast_14_days", round(average * 14, 4), "units", "sales")
-        stressed = average * (1 + query.demand_change)
+        stressed = average * (1 + query.demand_change) if query.demand_change is not None else None
         sources["assumption"] = Source(
             record_ids=[f"request:{context.request_id}"],
-            description=f"User-supplied relative demand change: {query.demand_change}; not observed data",
+            description=(
+                f"User-supplied relative demand change: {query.demand_change}; not observed data"
+                if query.demand_change is not None
+                else "No relative demand change was supplied. What-if values are unavailable."
+            ),
         )
-        metric("what_if_14_days", round(stressed * 14, 4), "units", "sales", "assumption")
+        metric(
+            "what_if_14_days",
+            round(stressed * 14, 4) if stressed is not None else None,
+            "units",
+            "sales",
+            "assumption",
+        )
         metric("what_if_demand_change", query.demand_change, "fraction (user assumption)", "assumption")
         metric(
             "what_if_days_cover",

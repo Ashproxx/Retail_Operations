@@ -55,6 +55,8 @@ python -m app.integration.cli init
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
+The core application and development setup support Python 3.11 and 3.12. The optional analytics dependencies in `requirements-auxiliary.txt` use Python 3.12 pins; install them only in a Python 3.12 environment when running the full suite below. They include pandas and statsmodels and remain separate from the core runtime and foundation checks.
+
 Open `http://127.0.0.1:8000/docs` and `/health`. Startup creates empty tables; it never loads demo inventory. `init` generates a random local admin token in `secrets/admin-token.txt`, its SHA-256 grant in `secrets/grants.json`, and configuration in `.env`. These are ignored by git and excluded from Docker builds. Do not upload them. For PowerShell, load the token into memory with `$token = (Get-Content secrets/admin-token.txt -Raw).Trim()` and send `Authorization: Bearer $token`. Tokens are opaque random secrets, not passwords. Provision separate grants with role, store IDs and optional timezone-aware `expires_at`; revoke by removing the grant and restarting.
 
 Without a grants file the default runtime denies all authenticated API calls. An explicitly configured missing/malformed grants file fails startup. API payloads cannot claim a role or principal. Legacy operational date defaults use the current UTC day; the conversational business calendar uses configured Asia/Kolkata dates, shown in context. Order queries require a timezone-aware timestamp when supplied.
@@ -142,7 +144,10 @@ Query payload:
 
 ## Tests and demo
 
+Run the full suite in a Python 3.12 virtual environment with the analytics extras:
+
 ```bash
+python -m pip install -r requirements-dev.txt -r requirements-auxiliary.txt
 python -m pytest -q
 python -m pip check
 python scripts/check_branch_scope.py

@@ -1,13 +1,13 @@
 name: Integration candidate QA
 on:
   push:
-    branches: [integration/release-candidate, integration/conversational-retailops, integration/dual-model-retailops]
+    branches: [integration/release-candidate, integration/conversational-retailops, integration/dual-model-retailops, codex/black-silver-ui]
   pull_request:
 permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       HF_HUB_OFFLINE: '1'
@@ -21,7 +21,8 @@ jobs:
           python-version: '3.12'
           cache: pip
       - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
-      - run: python -m pip install -r requirements-dev.txt
+      - name: Install full-suite dependencies (Python 3.12 analytics pins)
+        run: python -m pip install -r requirements-dev.txt -r requirements-auxiliary.txt
       - run: python -m pip check
       - run: python scripts/check_branch_scope.py --ci
       - run: python -m pytest -q
@@ -60,7 +61,7 @@ jobs:
         run: docker rm --force retailops-ollama || true
 
   dashboard:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       HF_HUB_OFFLINE: '1'
@@ -73,20 +74,20 @@ jobs:
           cache: pip
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install -r requirements-dev.txt
-      - run: npm install --prefix /tmp/dashboard-browser playwright@1.51.1 --no-audit --no-fund
+      - run: npm install --prefix /tmp/dashboard-browser playwright@1.62.1 --no-audit --no-fund
       - run: node /tmp/dashboard-browser/node_modules/playwright/cli.js install --with-deps chromium
-      - name: Verify dashboard with real browser and backend
+      - name: Verify retired dashboard redirects to the unified briefing
         env:
           NODE_PATH: /tmp/dashboard-browser/node_modules
         run: node scripts/check_dashboard.cjs
-      - name: Verify conversational workspace with real browser and backend
+      - name: Verify retired assistant redirects to the unified briefing
         env:
           NODE_PATH: /tmp/dashboard-browser/node_modules
         run: node scripts/check_conversation.cjs
-      - name: Verify four-model selector and active workspaces
+      - name: Verify retained retail, employee and source-record workflows
         env:
           NODE_PATH: /tmp/dashboard-browser/node_modules
         run: node scripts/check_phase3.cjs

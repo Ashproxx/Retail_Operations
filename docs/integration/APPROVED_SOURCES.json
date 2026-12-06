@@ -2,6 +2,14 @@
   "base": "77c8c9217fa45d9028fbe8ad1fb22c4ea53e3045",
   "main_baseline": "c21658e55c96d7adc78b82d2e2f3d2b17d226144",
   "approval": "User explicitly approved the pinned review and integration candidate; main merge not authorized.",
+  "amendments": [
+    {
+      "source_sha": "e55f640b416d2109bac8fbf9dea2622dbdc78577",
+      "path": "app/security/policy.py",
+      "commit": "7fa9bc70d92c769e43096a4768de4d6bb653efce",
+      "reason": "User-authorized multi-agent/password-session checkpoint adds only TokenAuthenticator.grants(): an internal accessor returning deep copies of server-owned grants. Original authentication, authorization, expiry and tool gates remain unchanged. Pin this reviewed file version; later edits still fail the guard. See docs/integration/SOURCE_PRESERVATION.md."
+    }
+  ],
   "sources": [
     {
       "milestone": "M2",

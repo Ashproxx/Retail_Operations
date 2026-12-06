@@ -80,6 +80,11 @@ def test_four_specialists_cited_cross_agent_result_and_no_mutations(setup, candi
         "clients",
     }
     assert result.results["inventory"].metrics["on_hand"].value == 2
+    for key in ("what_if_14_days", "what_if_demand_change", "what_if_days_cover"):
+        claim = next(c for c in result.claims if c.id == f"inventory.{key}")
+        assert claim.value is None and "insufficient data" in claim.text
+        assert "inventory/assumption" in claim.sources
+    assert "No relative demand change was supplied" in result.sources["inventory/assumption"].description
     assert result.results["projects"].metrics["rag"].value == "amber"
     cross = next(c for c in result.claims if c.id == "cross.capacity_gap")
     assert "96" in cross.text and "160" in cross.text and "does not prove" in cross.text
