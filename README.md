@@ -55,6 +55,8 @@ python -m app.integration.cli init
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
+The development requirements include the pinned auxiliary analytics dependencies used by the full test suite (including pandas and statsmodels). The core runtime requirements remain separate.
+
 Open `http://127.0.0.1:8000/docs` and `/health`. Startup creates empty tables; it never loads demo inventory. `init` generates a random local admin token in `secrets/admin-token.txt`, its SHA-256 grant in `secrets/grants.json`, and configuration in `.env`. These are ignored by git and excluded from Docker builds. Do not upload them. For PowerShell, load the token into memory with `$token = (Get-Content secrets/admin-token.txt -Raw).Trim()` and send `Authorization: Bearer $token`. Tokens are opaque random secrets, not passwords. Provision separate grants with role, store IDs and optional timezone-aware `expires_at`; revoke by removing the grant and restarting.
 
 Without a grants file the default runtime denies all authenticated API calls. An explicitly configured missing/malformed grants file fails startup. API payloads cannot claim a role or principal. Legacy operational date defaults use the current UTC day; the conversational business calendar uses configured Asia/Kolkata dates, shown in context. Order queries require a timezone-aware timestamp when supplied.
