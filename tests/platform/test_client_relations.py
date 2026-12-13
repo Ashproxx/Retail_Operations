@@ -5,6 +5,7 @@ import json
 import sqlite3
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
@@ -88,6 +89,18 @@ def test_ticket_counts_pages_due_dates_tones_and_weekly_project_sources(clients,
     assert weekly.metrics["project_next_7_day_assigned_capacity"].value == 96
     assert all(ref in weekly.sources for ref in weekly.metrics["project_rag"].sources)
     assert hashlib.sha256(candidate[0].read_bytes()).hexdigest() == candidate[1]
+
+
+def test_weekly_report_rejects_a_different_project_date_even_with_same_fingerprint(clients):
+    read_project = clients.project_tool
+
+    def wrong_date(context, selection):
+        result = read_project(context, selection)
+        return result.model_copy(update={"as_of": result.as_of - timedelta(days=1)})
+
+    clients.project_tool = wrong_date
+    with pytest.raises(ValueError, match="snapshots do not match"):
+        clients.run(ctx(), query(mode="weekly_report", project_id="project-1"))
 
 
 @pytest.mark.parametrize(

@@ -19,6 +19,7 @@ from app.core.exceptions import ComponentUnavailableError
 from app.llm.client import Client
 from app.security.policy import AccessDenied
 from app.specialists.contracts import SpecialistResult
+from app.specialists.interpretation import Topic, faq_topic, parse_demand, report_topic, scenario_scope
 from app.specialists.merge import merge
 from app.specialists.registry import Registry, audited
 from app.specialists.routing import (
@@ -31,6 +32,7 @@ from app.specialists.routing import (
     selection,
 )
 from app.specialists.supervisor_contracts import Agent, Answer, Intent, Question, Step
+from app.specialists.weekly_report import report_claim
 
 if TYPE_CHECKING:
     from app.specialists.conversation import SessionMemory
@@ -42,6 +44,7 @@ class State(TypedDict, total=False):
     started: float
     selected: dict
     intent: Intent
+    topic: Topic | None
     arguments: dict
     clarification: str
     refusal: bool
@@ -112,13 +115,26 @@ class Supervisor:
         question = state["question"]
         chosen, problem = selection(question)
         refusal = boundary(question.message)
-        follow_up = question.follow_up or bool(
-            re.match(r"\s*(what about|how about|and\b|same\b|why\b|more\b)", question.message, re.I)
-        )
+        if not problem and re.search(r"\b(?:yesterday|previous[ -]day)\b", question.message, re.I):
+            problem = (
+                "Use the Daily briefing for previous-day questions. "
+                "This assistant reads a separate dated snapshot."
+            )
         prior = None
         if not problem and not refusal and self.conversation:
             prior = self.conversation.read(state["context"])
-        intent_text = question.message
+        continuing_scenario = prior is not None and prior["topic"] == Topic.DEMAND
+        continuing_report = prior is not None and prior["intent"].client_mode == "weekly_report"
+        change, message = None, question.message
+        if not problem and not refusal:
+            try:
+                change, message = parse_demand(message, continuing_scenario=continuing_scenario)
+            except ValueError as exc:
+                problem = str(exc)
+        follow_up = question.follow_up or bool(
+            re.match(r"\s*(what about|how about|and\b|same\b|why\b|more\b)", question.message, re.I)
+        )
+        intent_text = message
         named = set()
         if not problem and not refusal:
             from app.specialists.entities import resolve
@@ -126,16 +142,46 @@ class Supervisor:
             resolution = resolve(
                 self.registry,
                 state["context"],
-                question.message,
+                message,
                 chosen,
-                default_client=prior["selection"].get("client_id") if follow_up and prior else None,
+                default_client=prior["selection"].get("client_id")
+                if (follow_up or change is not None or continuing_report) and prior
+                else None,
             )
             chosen, problem = resolution.selected, resolution.problem
             intent_text, named = resolution.text, resolution.named
         warnings = []
         intent = local_intent(intent_text)
-        if not intent.agents and "project_id" in named:
+        topic = None
+        all_skus = False
+        if not problem and not refusal:
+            if change is not None:
+                topic = Topic.DEMAND
+                try:
+                    all_skus = scenario_scope(intent_text)
+                except ValueError as exc:
+                    problem = str(exc)
+                if all_skus and "sku_id" in chosen:
+                    problem = "Clear the selected SKU to simulate all SKUs, or ask about one item."
+                intent = Intent(agents=["inventory"])
+            else:
+                topic = report_topic(intent_text, continuing=continuing_report)
+                if topic:
+                    intent = Intent(agents=["clients"], client_mode="weekly_report")
+                    if continuing_report:
+                        follow_up = True
+                else:
+                    topic = faq_topic(intent_text)
+                    if topic:
+                        intent = Intent(agents=["clients"], client_mode="faq")
+            if topic and prior and "client_id" not in chosen:
+                follow_up = True
+        if continuing_report and "project_id" in chosen and continuation_only(intent_text):
+            follow_up = True
+        elif not intent.agents and "project_id" in named:
             intent = Intent(agents=["projects"])
+        if not intent.agents and "sku_id" in named:
+            intent = Intent(agents=["inventory"])
         # A selector-only reply can answer a prior clarification without a special UI flag.
         follow_up = follow_up or bool(chosen and not intent.agents and continuation_only(intent_text))
         follow_up_used = False
@@ -145,26 +191,39 @@ class Supervisor:
                     problem = "No current authorized conversation selection is available. Restate the client and question."
             else:
                 previous = prior["selection"].copy()
-                if "client_id" not in chosen and not scoped_continuation(intent_text):
+                if "client_id" not in chosen and not topic and not scoped_continuation(intent_text):
                     problem = "The follow-up target or question is not recognized. Restate it with an explicit authorized client ID."
                 if chosen.get("client_id", previous.get("client_id")) != previous.get("client_id"):
                     previous = {}
                 elif chosen.get("project_id", previous.get("project_id")) != previous.get("project_id"):
                     previous = {k: v for k, v in previous.items() if k != "ticket_id"}
+                if all_skus:
+                    previous.pop("sku_id", None)
+                elif (
+                    continuing_scenario
+                    and change is not None
+                    and "sku_id" not in previous
+                    and "client_id" in previous
+                    and chosen.items() <= previous.items()
+                ):
+                    all_skus = True
                 chosen = {**previous, **chosen}
                 follow_up_used = True
                 if not intent.agents:
                     if not continuation_only(intent_text):
                         problem = "The follow-up target or question is not recognized. Restate it with an explicit authorized ID."
-                    elif prior["intent"].client_mode == "faq":
+                    elif prior["topic"] == Topic.DEMAND:
+                        problem = "Restate the relative demand change for this scenario, or request plain inventory."
+                    elif prior["intent"].client_mode == "faq" and not prior["topic"]:
                         problem = (
                             "Restate the policy question; raw question text is not retained for follow-ups."
                         )
                     else:
                         intent = prior["intent"]
+                        topic = prior["topic"]
         routing = "local_rules"
         tokens = {}
-        if not problem and not refusal and not follow_up_used and self.model is not None:
+        if not problem and not refusal and not follow_up_used and not topic and self.model is not None:
             try:
                 reply = await asyncio.wait_for(
                     self.model.structured(
@@ -188,11 +247,18 @@ class Supervisor:
             if not intent.agents:
                 problem = "Ask about inventory, workforce, projects or client support and select the relevant records."
             else:
-                remember_selection = True
-                queries, problem = arguments(intent, chosen, question.message)
+                queries, problem = arguments(
+                    intent,
+                    chosen,
+                    topic.value if topic else question.message,
+                    demand_change=change,
+                    all_skus=all_skus,
+                )
+                remember_selection = not (problem and change is not None)
         return {
             "selected": chosen,
             "intent": intent,
+            "topic": topic,
             "arguments": queries,
             "clarification": refusal or problem or "",
             "refusal": bool(refusal),
@@ -226,6 +292,9 @@ class Supervisor:
                 self.cache.pop(key, None)
                 result = None
         if result is not None:
+            # The calculation can be reused, but the assumption belongs to this authenticated turn.
+            if name == "inventory" and "assumption" in result.sources:
+                result.sources["assumption"].record_ids = [f"request:{context.request_id}"]
             result, cached = audited(context, name, lambda: result, self.audit), True
         else:
             result, cached = self.registry.invoke(name, context, args), False
@@ -303,6 +372,10 @@ class Supervisor:
             ]
             warnings.append("Specialists returned different snapshots; all combined evidence was withheld.")
         claims, sources = merge(results, state["selected"])
+        report = None
+        if "clients" in results and state["intent"].client_mode == "weekly_report":
+            report = report_claim(results["clients"], state["selected"]["project_id"], state["topic"])
+            claims.append(report)
         if state.get("clarification"):
             status = "denied" if state.get("refusal") else "clarification"
             answer = state["clarification"]
@@ -343,6 +416,8 @@ class Supervisor:
                 "clients.project_rag",
             }
             for claim in claims:
+                if report and claim.id.startswith("clients.") and claim is not report:
+                    continue
                 if claim.kind != "metric" or claim.id in headline_metrics:
                     lines.append(claim.text + " [" + ", ".join(claim.sources) + "]")
             for step in steps:
@@ -400,7 +475,7 @@ class Supervisor:
             and state["intent"].agents
             and (results or status == "clarification")
         ):
-            self.conversation.remember(context, state["intent"], state["selected"])
+            self.conversation.remember(context, state["intent"], state["selected"], state["topic"])
         return {"response": response}
 
     async def run(self, question: Question, context: RequestContext) -> Answer:

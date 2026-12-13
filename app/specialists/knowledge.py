@@ -72,6 +72,12 @@ class Knowledge:
         }
         self.store = ChromaStore(path, LexicalEmbedder(), "clients-" + fingerprint[:20])
 
+    def close(self) -> None:
+        # Older supported Chroma builds lack a public close method.
+        close = getattr(self.store.client, "close", None)
+        if close is not None:
+            close()
+
     def index(self) -> int:
         return self.store.add(list(self.expected.values()))
 

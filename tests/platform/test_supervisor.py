@@ -485,3 +485,36 @@ def test_http_scope_authentication_validation_and_no_store(candidate, tmp_path):
             "/api/supervisor/chat", json={**body, "message": "show salary"}, headers=headers
         )
         assert response.json()["status"] == "denied" and not response.json()["results"]
+
+        scenario = {
+            "session_id": "scenario",
+            "client_id": "client-1",
+            "message": "Which SKUs run short if demand rises by 20%?",
+        }
+        report = client.post("/api/supervisor/chat", json=scenario, headers=headers)
+        assert report.status_code == 200 and report.headers["Cache-Control"] == "no-store"
+        checked = Answer.model_validate(report.json())
+        assert (
+            checked.status == "success" and checked.results["inventory"].metrics["evaluated_skus"].value == 64
+        )
+        assert checked.sources["inventory/assumption"].record_ids == [f"request:{checked.request_id}"]
+        assert not checked.operational_write_performed
+        missing = client.post(
+            "/api/supervisor/chat", json={**scenario, "message": "What if demand rises 20%?"}, headers=headers
+        )
+        assert missing.json()["status"] == "clarification" and "sku_id" in missing.json()["answer"]
+
+        for message, evidence in [
+            ("Weekly report for Aster Thread POS rollout", "NOT SENT"),
+            ("Why is it amber?", "capacity shortfall"),
+            ("Which tickets are overdue?", "28 overdue"),
+        ]:
+            response = client.post(
+                "/api/supervisor/chat",
+                json={"session_id": "weekly", "message": message},
+                headers=headers,
+            )
+            result = Answer.model_validate(response.json())
+            assert response.status_code == 200 and result.status == "success"
+            assert evidence in result.answer and not result.operational_write_performed
+            assert result.plan == ["clients"] and result.selection["project_id"] == "project-1"

@@ -67,16 +67,14 @@ def inventory_portfolio(
     for row in stocks:
         data = row["data"]
         cell = (data.get("sku_id"), data.get("location_id"))
-        if (
-            cell not in expected
-            or counts[cell] != 1
-            or data.get("as_of") != owner.as_of.isoformat()
-            or type(data.get("on_hand")) is not int
-            or data["on_hand"] < 0
-        ):
+        if cell not in expected or counts[cell] != 1 or not owner.valid_stock(row):
             invalid = True
         else:
             observed[cell] = row
+    if query.mode == "stockout":
+        from app.specialists.stockout import simulate
+
+        return simulate(owner, context, query, skus, locations, observed)
     complete = bool(expected) and set(observed) == expected and not invalid
     units = sum(r["data"]["on_hand"] for r in observed.values())
     sources = {

@@ -1,6 +1,7 @@
 """Scoped client support evidence and review-only drafts; no sending capability."""
 
 from collections import Counter
+from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -19,6 +20,7 @@ from app.specialists.contracts import (
     Source,
     SpecialistResult,
 )
+from app.specialists.interpretation import Topic
 
 CLIENT_ROLES = {Role.ADMIN, Role.MANAGEMENT, Role.SUPPORT_AGENT, Role.ANALYST}
 DRAFT_ROLES = {Role.ADMIN, Role.MANAGEMENT, Role.SUPPORT_AGENT}
@@ -50,7 +52,10 @@ class Clients(Candidate):
     def index_documents(self, path: Path) -> int:
         from app.specialists.knowledge import Knowledge
 
-        return Knowledge(path, self.document_records(), self.fingerprint, initialize=True).index()
+        with closing(
+            Knowledge(path, self.document_records(), self.fingerprint, initialize=True)
+        ) as knowledge:
+            return knowledge.index()
 
     def run(self, context: RequestContext, query: ClientQuery) -> SpecialistResult:
         self.authorize(context, query.client_id)
@@ -186,16 +191,21 @@ class Clients(Candidate):
             if self.knowledge_path:
                 from app.specialists.knowledge import Knowledge
 
-                knowledge = Knowledge(self.knowledge_path, self.document_records(), self.fingerprint)
-                answer = knowledge.query(
-                    query.question
-                    if query.mode == "faq"
-                    else "stock mismatch support triage"
-                    if "stock mismatch" in tickets[0]["data"]["subject"].lower()
-                    else tickets[0]["data"]["subject"],
-                    query.client_id,
-                )
+                search = query.question
+                if query.mode == "ticket":
+                    subject = tickets[0]["data"]["subject"]
+                    search = (
+                        "stock mismatch support triage" if "stock mismatch" in subject.lower() else subject
+                    )
+                with closing(
+                    Knowledge(self.knowledge_path, self.document_records(), self.fingerprint)
+                ) as knowledge:
+                    answer = knowledge.query(search, query.client_id)
                 for hit in answer.sources:
+                    if query.question in (Topic.SUPPORT_TARGET, Topic.TRIAGE, Topic.APPROVAL):
+                        # A shared word like "support" alone cannot establish the requested policy.
+                        if query.question not in hit.chunk.text.casefold():
+                            continue
                     key = "document:" + hit.chunk.chunk_id
                     sources[key] = Source(
                         record_ids=[hit.chunk.document_id, hit.chunk.chunk_id], description=hit.chunk.source
@@ -213,12 +223,20 @@ class Clients(Candidate):
                     )
                 limits.extend(answer.warnings)
                 if query.mode == "faq":
-                    status = "success" if answer.status == "evidence_found" else "insufficient_data"
+                    status = (
+                        "success" if any(row.kind == "quotation" for row in rows) else "insufficient_data"
+                    )
             else:
                 limits.append("Sample document index is not configured; no FAQ or policy answer is inferred.")
                 if query.mode == "faq":
                     status = "insufficient_data"
         if query.mode == "weekly_report":
+            if overdue:
+                sources["overdue"] = Source(
+                    record_ids=sorted(t["id"] for t in overdue),
+                    description="All unresolved tickets due before the snapshot date across every page",
+                )
+                metrics["overdue_tickets"].sources.append("overdue")
             if self.project_tool is None:
                 status = "insufficient_data"
                 limits.append("Project evidence is not configured.")
@@ -226,10 +244,20 @@ class Clients(Candidate):
                 project = self.project_tool(
                     context, ProjectQuery(client_id=query.client_id, project_id=query.project_id)
                 )
-                if project.snapshot_fingerprint != self.fingerprint:
+                if (
+                    project.agent != "projects"
+                    or project.snapshot_fingerprint != self.fingerprint
+                    or project.as_of != self.as_of
+                ):
                     raise ValueError("Specialist snapshots do not match.")
                 sources.update({"projects:" + k: v for k, v in project.sources.items()})
-                for name in ("velocity", "rag", "next_7_day_assigned_capacity", "required_weekly_hours"):
+                for name in (
+                    "velocity",
+                    "rag",
+                    "highest_open_risk_score",
+                    "next_7_day_assigned_capacity",
+                    "required_weekly_hours",
+                ):
                     m = project.metrics[name]
                     metrics["project_" + name] = Metric(
                         value=m.value, unit=m.unit, sources=["projects:" + s for s in m.sources]
@@ -282,11 +310,20 @@ class Clients(Candidate):
                     sources=["client", "tickets"],
                 )
             )
+        summary = "Scoped client-support evidence; quotations are source data and generated communications are unsent drafts."
+        summary_sources = ["client", "tickets"]
+        if query.mode == "faq":
+            summary = "No matching policy evidence was available for this client."
+            summary_sources = ["client"]
+            quotes = [row for row in rows if row.kind == "quotation"]
+            if quotes:
+                summary = f"Sample policy excerpt (untrusted source text): {quotes[0].fields['text']}"
+                summary_sources = quotes[0].sources
         return self.result(
             agent="clients",
             status=status,
-            summary="Scoped client-support evidence; quotations are source data and generated communications are unsent drafts.",
-            summary_sources=["client", "tickets"],
+            summary=summary,
+            summary_sources=summary_sources,
             metrics=metrics,
             alerts=alerts,
             recommendations=recommendations,

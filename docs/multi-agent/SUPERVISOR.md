@@ -34,9 +34,9 @@ Project portfolios reuse the existing per-project calculations, preserve namespa
 
 ## Exact names and follow-up scope
 
-Authorized client, project and location names can be matched exactly, ignoring case/punctuation; there is no fuzzy guessing. Project names are resolved within the selected client, and names such as `Inventory migration` are removed from the intent text so the project title does not accidentally select Inventory. Duplicate names and name/ID conflicts request an explicit ID. The resolver reads only authorized identifier/name metadata, never employee private fields. It does not currently resolve SKU names or compare multiple clients in one question.
+The supervisor matches authorized client, project and location names while ignoring case and punctuation. It removes recognized names before classifying intent so a project called `Inventory migration` does not accidentally select Inventory. For a product, use the SKU ID or the full catalog label in name, size and color order, such as `Tees style 1 · S · Black` for Aster Thread. A style can cover several sizes. An incomplete label, conflicting selection or ambiguous match requires clarification. Each question has one client scope.
 
-The existing session repository stores only selected IDs, validated intent enums and a scope/snapshot signature under a separate supervisor namespace. It retains no raw question, answer, document or metric. The existing 24-hour TTL applies. Principal/session isolation, role/store/client-grant changes and snapshot changes prevent reuse. Every dispatched follow-up still passes normal tool authorization, including cache hits. Final audit failure prevents saving new selection state. Conflicts, refusals and unrecognized questions do not replace the previous valid selection.
+The session repository stores selected IDs, validated intent enums, an optional fixed topic and a scope/snapshot signature under a separate supervisor namespace. It excludes raw questions, answers, demand percentages, documents and metrics. The existing 24-hour TTL applies. Principal/session isolation, role/store/client-grant changes and snapshot changes prevent reuse. Every dispatched follow-up still passes normal tool authorization, including cache hits. Final audit failure prevents saving new selection state. Conflicts, refusals and unrecognized questions do not replace the previous valid selection.
 
 Example sequence in the same `session_id`:
 
@@ -45,11 +45,43 @@ Example sequence in the same `session_id`:
 3. `What about Juniper Wardrobe?` switches client, drops the previous project/SKU/location/ticket selections and repeats the last requested analysis for the new client.
 4. `And projects?` can reuse that selection with freshly authorized cached evidence.
 
-A selector-only reply such as `client-1` can complete a prior clarification. `follow_up: true` explicitly requests continuation; common prefixes such as `And`, `What about`, `Why` and `Same` also request it. The local fallback supports a bounded continuation vocabulary, not general conversational understanding: unresolved names/phrases request clarification instead of silently reusing the previous client. An elliptical FAQ follow-up requires the policy question to be restated because raw text is not stored. A fresh full question with explicit selection replaces prior context. `Why?` repeats cited evidence; it does not manufacture a causal explanation.
+A selector-only reply such as `client-1` can complete a prior clarification. `follow_up: true` explicitly requests continuation. Common prefixes such as `And`, `What about`, `Why` and `Same` also request it. A fresh full question with explicit selection replaces prior context. One turn per principal and conversation runs at a time in each process. A racing turn is rejected to protect selection memory.
 
-The response exposes `selection`, `follow_up_used` and `report_scope` (`client_portfolio` or `selected_records`) for the future frontend. Only one turn per principal/conversation runs at a time in each process; a racing turn is rejected instead of unpredictably overwriting selection memory. This is not a distributed conversation lock. The website has not yet been wired to this endpoint.
+The API exposes `selection`, `follow_up_used` and `report_scope` (`client_portfolio` or `selected_records`). The React assistant submits its current selectors with every question and starts a fresh conversation when a selector changes. When testing a switch by name through the API, omit the old client ID to avoid conflicting selections.
 
-Other examples: `Draft weekly report for client-1 project-1`; `What high priority support target is recorded in the contract?` with client-1 selected; `inventory` with a client/SKU/location selected. The supervisor does not yet parse numerical scenario parameters from prose. It supplies no demand assumption, so item what-if metrics remain null, with an explicit explanation in the cited source; it never inserts a default +20% change. Explicit item scenarios are available through the authenticated Inventory specialist endpoint. Cross-SKU scenario calculations remain unfinished.
+## Demand scenarios and policy questions
+
+Use the same authenticated `POST /api/supervisor/chat` endpoint and a stable session ID. The following questions use the synthetic client Aster Thread.
+
+| Question | Expected behavior |
+| --- | --- |
+| `Stock for Aster Thread sku-001 at North multibrand store` | Read the item. What-if values stay null. |
+| `What if demand rises by 20%?` | Reuse the authorized selection. Show the 14-day scenario, days of cover and whole-unit shortfall. |
+| `And demand -12.5%?` | Recompute with the new assumption. |
+| `What about +5%?` | A signed percentage alone can revise the preceding scenario in the same conversation. |
+| `Which SKUs would run short if demand rises 20% for Aster Thread?` | With no SKU selected, rank home-store shortfalls in the authorized scope. An optional location narrows that scope. |
+| `How quickly should we respond to a high-priority ticket for Aster Thread?` | Retrieve the support target from the indexed sample contract. |
+| `What about Juniper Wardrobe?` | Recheck access and retrieve that client's own sample contract for the same topic. |
+
+Supply one relative change from -50% through +100%. Explicit 0% is valid. A direction or sign is required for nonzero changes. Conflicting signs, multiple percentages, unsupported horizons and incomplete item selections request clarification. Restate the change after a clarification. Clear a selected SKU before asking about all SKUs. A repeat uses the current request ID for its assumption citation, including on cache hits. See [inventory calculations](INVENTORY_SPECIALIST.md).
+
+The three repeatable FAQ topics are the high-priority support target, stock-mismatch triage and approval of outbound updates. The last two can be asked as `How should we handle a stock mismatch?` and `Do outbound updates need approval?`. Each needs a matching scoped quotation from the local index. Other FAQ follow-ups require restating the full policy question. Recognized topics and demand scenarios use local rules even when Ollama is configured.
+
+## Weekly report follow-ups
+
+Start with `Draft a weekly report for Aster Thread POS rollout` in an authenticated chat. The report needs a client and a project. If the project is missing, reply with its ID or exact name. The report is an unsent preview. Chat cannot create an inbox record, approve it or deliver it.
+
+Use the same session to ask about the report.
+
+| Question | Evidence used |
+| --- | --- |
+| `Why is it amber?` or `Do we have enough capacity?` | The recorded project rating, its risk rule, highest open risk and leave-adjusted hours against the weekly requirement. The answer uses the recorded rating even if the question names a different color. |
+| `Which tickets are overdue?` | Open, overdue, due and missing-date counts as of the snapshot. Up to five overdue examples appear in the answer. The `clients/overdue` source lists every overdue ID across ticket pages when at least one is overdue. |
+| `How many tickets opened in the last seven days?` | Ticket creation dates for the seven calendar days ending the day before the snapshot, with the exact start and end dates. |
+| `What is the sprint velocity?` | Mean completed points per recorded sprint. There is no conversion to weekly throughput. |
+| `Show me the draft` | The same project's unsent draft with its supporting references. |
+
+Each turn rechecks the Client Relations and Project permissions and snapshot, even for a cached report. Conversation memory retains the selected IDs and a fixed topic, excluding the draft, quotations and numeric results. Switching clients drops the old project. Without ticket observations the backlog is unknown. For yesterday's figures use the Daily briefing, which reads the separate daily ledger. The supervisor points previous-day questions there without combining the two datasets.
 
 ## Routing, evidence and access
 
@@ -78,4 +110,4 @@ The previous selected-record acceptance returned all four tools, 80 cited claims
 
 The 3 December portfolio acceptance against the same preserved 18-month candidate returned four tools, 56 cited claims and 57 source groups. Client-1 had 64 catalog SKUs, 192 observed SKU/location cells, 33,491 snapshot units and 3 projects; the stock sum was checked independently with SQL. Named-project continuation, switching to client-2 without the previous project, an authorized cache repeat and a store-only inventory scope passed. The candidate hash stayed unchanged and the synthetic audit chain verified. Session state uses a separate acceptance database; the active worker/configuration was not changed. Evidence: `.retailops/multi-agent/portfolio-smoke-20261203.json`. These are synthetic snapshot quantities, not real retail outcomes or today's live data; the snapshot remains dated 2026-12-01. No LLM or outbound messaging was used.
 
-See [STATUS.md](STATUS.md) for exact test counts and the latest verification state. Whole-client aggregation and conservative exact-name/selection continuation now have implementation and focused acceptance. Actual local-model routing/quality, broader natural-language conversation and numerical scenario interpretation remain open; no Ollama runtime/model was found in this checkpoint. The first Phase 7 React entry now connects the endpoint, completed execution evidence and draft inbox. Charts, exports, fuller navigation and broader auth/browser acceptance remain. Phase 8 still needs the dedicated 30-50-question evaluation, adversarial/quality/load coverage and local observability/CI acceptance. The existing live daily dataset, worker and legacy website were not switched. No claims of completed Phase 6, finished PDF acceptance or production readiness are made.
+See [STATUS.md](STATUS.md) for the latest verification. Remaining Phase 6 work includes measuring actual local-model routing quality and extending conversation beyond these supported report questions. The assistant reads a dated snapshot. The previous-day briefing still reads the separate daily ledger.

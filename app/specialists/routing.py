@@ -40,6 +40,9 @@ def selection(question: Question) -> tuple[dict[str, str], str | None]:
     }
     for field, pattern in patterns.items():
         values = {field.removesuffix("_id") + "-" + v for v in re.findall(pattern, question.message, re.I)}
+        for match in re.finditer(rf"\b{field.removesuffix('_id')}[- ]?\d+\b", question.message, re.I):
+            if not re.fullmatch(pattern, match.group(), re.I):
+                return {}, f"Select a valid {field} before continuing."
         supplied = getattr(question, field)
         if supplied:
             values.add(supplied)
@@ -57,10 +60,10 @@ def local_intent(message: str) -> Intent:
     if re.search(r"\b(overall|executive|all four)\b", message, re.I):
         return Intent(agents=list(ORDER))
     terms = {
-        "inventory": r"\b(stock\w*|inventory|sku|supplier\w*|reorder|forecast\w*|sales|demand|abc|xyz)\b",
-        "employees": r"\b(employee\w*|staff\w*|workforce|skill\w*|leave|capacity|attendance|onboarding|utili[sz]ation|bench)\b",
-        "projects": r"\b(project\w*|sprint\w*|milestone\w*|blocker\w*|velocity|burndown|rag|scrum|kanban|methodology|sepm)\b",
-        "clients": r"\b(client\w*|ticket\w*|complaint\w*|sla|contract\w*|agreement\w*|sop|policy|faq|draft|weekly report)\b",
+        "inventory": r"\b(stock\w*|inventory|skus?|supplier\w*|reorder|forecast\w*|sales|demand|abc|xyz|on hand|run out|lead times?)\b",
+        "employees": r"\b(employee\w*|staff\w*|workforce|skill\w*|leave|capacity|attendance|onboarding|utili[sz]ation|bench|understaffed|people available|available hours|time off)\b",
+        "projects": r"\b(project\w*|sprint\w*|milestone\w*|blocker\w*|blocked tasks?|deadlines?|velocity|burndown|rag|scrum|kanban|methodology|sepm)\b",
+        "clients": r"\b(client\w*|ticket\w*|complaint\w*|sla|contract\w*|agreement\w*|sop|policy|faq|draft|weekly report|support backlog|support requests?)\b",
     }
     # Entity IDs are selections, not evidence of the requested intent.
     text = re.sub(r"\b(?:client|project|sku|location|ticket)[- ]?\d+\b", "", message, flags=re.I)
@@ -114,8 +117,17 @@ def scoped_continuation(text: str) -> bool:
     return continuation_only(text)
 
 
-def arguments(intent: Intent, selected: dict[str, str], message: str) -> tuple[dict, str | None]:
+def arguments(
+    intent: Intent,
+    selected: dict[str, str],
+    message: str,
+    *,
+    demand_change: float | None = None,
+    all_skus: bool = False,
+) -> tuple[dict, str | None]:
     needed = {"client_id"}
+    if demand_change is not None and not all_skus:
+        needed.update(("sku_id", "location_id"))
     if "inventory" in intent.agents and "sku_id" in selected:
         needed.add("location_id")
     if "clients" in intent.agents and intent.client_mode == "weekly_report":
@@ -124,7 +136,10 @@ def arguments(intent: Intent, selected: dict[str, str], message: str) -> tuple[d
         needed.add("ticket_id")
     missing = sorted(needed - selected.keys())
     if missing:
-        return {}, "Select " + ", ".join(missing) + ". No record was chosen on your behalf."
+        fields = ", ".join(missing)
+        if demand_change is not None:
+            return {}, f"Select {fields} and repeat the demand change, or ask about all SKUs for a client."
+        return {}, f"Select {fields}. No record was chosen on your behalf."
     queries = {}
     for name in intent.agents:
         query = {"client_id": selected["client_id"]}
@@ -132,9 +147,11 @@ def arguments(intent: Intent, selected: dict[str, str], message: str) -> tuple[d
             if "sku_id" in selected:
                 query.update(sku_id=selected["sku_id"], location_id=selected["location_id"])
             else:
-                query["mode"] = "portfolio"
+                query["mode"] = "stockout" if all_skus else "portfolio"
                 if "location_id" in selected:
                     query["location_id"] = selected["location_id"]
+            if demand_change is not None:
+                query["demand_change"] = demand_change
         else:
             if "project_id" in selected:
                 query["project_id"] = selected["project_id"]

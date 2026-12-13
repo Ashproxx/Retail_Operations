@@ -5,6 +5,7 @@ import json
 from typing import TYPE_CHECKING, Protocol, TypedDict
 
 from app.api.schemas import RequestContext
+from app.specialists.interpretation import Topic
 from app.specialists.supervisor_contracts import Intent, Question
 
 if TYPE_CHECKING:
@@ -20,6 +21,7 @@ class SessionMemory(Protocol):
 class SelectionMemory(TypedDict):
     intent: Intent
     selection: dict[str, str]
+    topic: Topic | None
 
 
 class Conversation:
@@ -53,18 +55,22 @@ class Conversation:
             return None
         try:
             intent = Intent.model_validate(payload["intent"])
+            topic = Topic(payload["topic"]) if "topic" in payload else None
             selected = Question(message="selection", **payload["selection"]).model_dump(exclude_none=True)
             selected = {k: v for k, v in selected.items() if k.endswith("_id") and k != "session_id"}
         except (KeyError, ValueError, TypeError):
             return None
-        return {"intent": intent, "selection": selected}
+        return {"intent": intent, "selection": selected, "topic": topic}
 
-    def remember(self, context: RequestContext, intent: Intent, selection: dict[str, str]) -> None:
+    def remember(
+        self, context: RequestContext, intent: Intent, selection: dict[str, str], topic: Topic | None = None
+    ) -> None:
         self.repository.remember(
             self._context(context),
             {
                 "scope_signature": self.signature(context),
                 "intent": intent.model_dump(),
                 "selection": selection,
+                **({"topic": topic.value} if topic else {}),
             },
         )

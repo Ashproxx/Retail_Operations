@@ -12,7 +12,7 @@ class Strict(BaseModel):
 
 class InventoryQuery(Strict):
     client_id: str = Field(pattern=r"^client-[1-3]$")
-    mode: Literal["item", "portfolio"] = "item"
+    mode: Literal["item", "portfolio", "stockout"] = "item"
     sku_id: str | None = Field(default=None, pattern=r"^sku-\d{3}$")
     location_id: str | None = Field(default=None, pattern=r"^location-[1-3]$")
     demand_change: float | None = Field(default=None, ge=-0.5, le=1.0)
@@ -21,11 +21,13 @@ class InventoryQuery(Strict):
     def scope_selection(self):
         if self.mode == "item" and (self.sku_id is None or self.location_id is None):
             raise ValueError("Item analysis requires a SKU and location.")
-        if self.mode == "portfolio" and self.sku_id is not None:
+        if self.mode != "item" and self.sku_id is not None:
             raise ValueError("Portfolio analysis cannot silently select one SKU.")
+        if self.mode == "stockout" and self.demand_change is None:
+            raise ValueError("Stockout simulation requires an explicit relative demand change.")
         if self.mode == "portfolio" and self.demand_change is not None:
             raise ValueError(
-                "Demand scenarios require an explicit SKU and location; portfolio scenarios are unavailable."
+                "Ordinary portfolio scenarios are unavailable. Use stockout mode for a multi-SKU scenario."
             )
         return self
 

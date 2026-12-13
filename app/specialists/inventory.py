@@ -12,9 +12,19 @@ from app.security.policy import PERMISSIONS, AccessDenied
 from app.specialists.candidate import Candidate
 from app.specialists.contracts import Finding, InventoryQuery, Metric, Source, SpecialistResult
 from app.specialists.errors import CandidateChanged as CandidateChanged
+from app.specialists.stockout import assumption, projection
 
 
 class Inventory(Candidate):
+    def valid_stock(self, row) -> bool:
+        data = row["data"]
+        return (
+            row["id"] == f"stock-{data.get('sku_id')}-{data.get('location_id')}"
+            and data.get("as_of") == self.as_of.isoformat()
+            and type(data.get("on_hand")) is int
+            and data["on_hand"] >= 0
+        )
+
     def _authorize(self, context: RequestContext, query: InventoryQuery) -> None:
         actions = PERMISSIONS.get(context.role, frozenset())
         if not {"inventory.read", "forecast.read", "supply.read"} <= actions:
@@ -32,7 +42,7 @@ class Inventory(Candidate):
     def run(self, context: RequestContext, query: InventoryQuery) -> SpecialistResult:
         self._authorize(context, query)
         self._verify_file()
-        if query.mode == "portfolio":
+        if query.mode in {"portfolio", "stockout"}:
             from app.specialists.portfolio import inventory_portfolio
 
             return inventory_portfolio(self, context, query)
@@ -52,16 +62,38 @@ class Inventory(Candidate):
             )
             if not sku:
                 raise AccessDenied("Candidate scope is not permitted.")
-            stock_id = f"stock-{query.sku_id}-{query.location_id}"
-            stock = (
+            stocks = (
                 connection.execute(
-                    select(records).where(records.c.id == stock_id, records.c.client_id == query.client_id)
+                    select(records).where(
+                        records.c.kind == "stock",
+                        records.c.client_id == query.client_id,
+                        records.c.data["sku_id"].as_string() == query.sku_id,
+                        records.c.data["location_id"].as_string() == query.location_id,
+                    )
                 )
                 .mappings()
-                .one_or_none()
+                .all()
             )
-            if not stock:
+            if not stocks:
                 raise AccessDenied("Candidate scope is not permitted.")
+            stock = stocks[0]
+            if len(stocks) != 1 or not self.valid_stock(stock):
+                return self.result(
+                    agent="inventory",
+                    status="insufficient_data",
+                    summary="A unique valid stock snapshot is required for item analysis.",
+                    summary_sources=["stock"],
+                    metrics={},
+                    alerts=[],
+                    recommendations=[],
+                    sources={
+                        "stock": Source(
+                            record_ids=[row["id"] for row in stocks],
+                            description="Rejected stock observations",
+                        )
+                    },
+                    limitations=["The dated stock evidence is ambiguous or invalid."],
+                )
             history = [
                 dict(row)
                 for row in connection.execute(
@@ -101,7 +133,7 @@ class Inventory(Candidate):
                 .all()
             )
         sources = {
-            "stock": Source(record_ids=[stock_id], description="Current candidate location stock"),
+            "stock": Source(record_ids=[stock["id"]], description="Current candidate location stock"),
             "sku": Source(record_ids=[query.sku_id], description="Client-owned SKU and quoted lead time"),
         }
         metrics = {}
@@ -202,18 +234,15 @@ class Inventory(Candidate):
         metric("safety_stock", safety, "units", "sales", lead_source)
         metric("reorder_point", reorder, "units", "sales", lead_source)
         metric("forecast_14_days", round(average * 14, 4), "units", "sales")
-        stressed = average * (1 + query.demand_change) if query.demand_change is not None else None
-        sources["assumption"] = Source(
-            record_ids=[f"request:{context.request_id}"],
-            description=(
-                f"User-supplied relative demand change: {query.demand_change}; not observed data"
-                if query.demand_change is not None
-                else "No relative demand change was supplied. What-if values are unavailable."
-            ),
+        sources["assumption"] = assumption(context, query.demand_change)
+        scenario = (
+            projection(sum(quantities), on_hand, query.demand_change)
+            if query.demand_change is not None
+            else None
         )
         metric(
             "what_if_14_days",
-            round(stressed * 14, 4) if stressed is not None else None,
+            scenario["forecast_units"] if scenario else None,
             "units",
             "sales",
             "assumption",
@@ -221,7 +250,7 @@ class Inventory(Candidate):
         metric("what_if_demand_change", query.demand_change, "fraction (user assumption)", "assumption")
         metric(
             "what_if_days_cover",
-            round(on_hand / stressed, 4) if stressed else None,
+            scenario["days_cover"] if scenario else None,
             "days; excludes future receipts",
             "stock",
             "sales",
@@ -302,11 +331,28 @@ class Inventory(Candidate):
                     sources=["stock", "sales"],
                 )
             )
+        summary = "Computed inventory evidence and review recommendations; no changes executed."
+        refs = ["stock", "sales"]
+        if scenario:
+            refs.append("assumption")
+            metric(
+                "what_if_shortfall", scenario["shortfall"], "units over 14 days, excluding receipts", *refs
+            )
+            summary = (
+                f"With a {query.demand_change * 100:+g}% change in demand, "
+                f"{query.sku_id} at {query.location_id} would need {scenario['forecast_units']} units "
+                f"over 14 days versus {on_hand} on hand. Projected shortfall is {scenario['shortfall']} "
+                "units assuming no receipts."
+            )
+            if scenario["days_cover"] is not None:
+                summary += f" Stock would cover {scenario['days_cover']} days at that rate."
+            else:
+                summary += " Days of cover are unknown because the recorded sales rate is zero."
         return self.result(
             agent="inventory",
             status="success",
-            summary="Computed inventory evidence and review recommendations; no changes executed.",
-            summary_sources=["stock", "sales"],
+            summary=summary,
+            summary_sources=refs,
             metrics=metrics,
             alerts=alerts,
             recommendations=recommendations,

@@ -131,6 +131,18 @@ def test_missing_history_zero_sales_and_what_if_are_explicit(inventory):
 def test_portfolio_does_not_silently_discard_a_demand_scenario():
     with pytest.raises(ValidationError, match="portfolio scenarios are unavailable"):
         InventoryQuery(client_id="client-1", mode="portfolio", demand_change=0.2)
+    with pytest.raises(ValidationError):
+        InventoryQuery(client_id="client-1", mode="stockout")
+    with pytest.raises(ValidationError):
+        InventoryQuery(client_id="client-1", mode="stockout", sku_id="sku-001", demand_change=0.2)
+
+
+def test_whole_unit_shortfall_uses_the_unrounded_projection():
+    from app.specialists.stockout import projection
+
+    assert projection(200, 110, 0.1)["shortfall"] == 0
+    assert projection(200, 110, 0.100001)["shortfall"] == 1
+    assert projection(0, 0, 0)["days_cover"] is None
 
 
 def test_candidate_changes_missing_file_and_unknown_arguments_fail_closed(candidate, tmp_path):

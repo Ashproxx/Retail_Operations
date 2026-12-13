@@ -101,6 +101,28 @@ def resolve(
             result.problem = problem
             return result
         client = selected.get("client_id", default_client)
+        if re.search(r"\bstyle \d+\b", result.text):
+            # The same style is shared by several sizes and clients. Only match a complete catalog label.
+            if "inventory" in allowed.get(client, []):
+                label = (
+                    table.c.data["name"].as_string()
+                    + " "
+                    + table.c.data["size"].as_string()
+                    + " "
+                    + table.c.data["color"].as_string()
+                )
+                result.problem = match(
+                    "SKU",
+                    select(table.c.id, label.label("name")).where(
+                        table.c.kind == "sku", table.c.client_id == client
+                    ),
+                    "sku_id",
+                )
+            if result.problem or re.search(r"\bstyle \d+\b", result.text):
+                result.problem = (
+                    "Select one authorized client and supply the full style, size and color, or use a SKU ID."
+                )
+                return result
         if client in allowed:
             try:
                 owner._scope(context, client, PROJECT_ROLES)
