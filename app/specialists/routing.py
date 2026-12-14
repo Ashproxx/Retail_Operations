@@ -81,7 +81,7 @@ def local_intent(message: str) -> Intent:
     terms = {
         "inventory": r"\b(stock\w*|inventory|skus?|supplier\w*|reorder|forecast\w*|sales|demand|abc|xyz|on hand|run out|lead times?)\b",
         "employees": r"\b(employee\w*|staff\w*|workforce|skill\w*|leave|capacity|attendance|onboarding|utili[sz]ation|bench|understaffed|people available|available hours|time off)\b",
-        "projects": r"\b(project\w*|sprint\w*|milestone\w*|blocker\w*|blocked tasks?|deadlines?|velocity|burndown|rag|scrum|kanban|methodology|sepm)\b",
+        "projects": r"\b(project\w*|sprint\w*|milestone\w*|blocker\w*|blocked tasks?|deadlines?|velocit(?:y|ies)|burndown|rag|scrum|kanban|methodology|sepm)\b",
         "clients": r"\b(client\w*|ticket\w*|complaint\w*|sla|contract\w*|agreement\w*|sop|policy|faq|draft|weekly report|support backlog|support requests?)\b",
     }
     # Entity IDs are selections, not evidence of the requested intent.

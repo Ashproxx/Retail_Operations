@@ -20,7 +20,7 @@ from app.llm.client import Client
 from app.security.policy import AccessDenied
 from app.specialists.contracts import SpecialistResult
 from app.specialists.interpretation import Topic, faq_topic, parse_demand, report_topic, scenario_scope
-from app.specialists.merge import merge
+from app.specialists.merge import merge, project_velocities
 from app.specialists.registry import Registry, audited
 from app.specialists.routing import (
     ROUTING_PROMPT,
@@ -377,6 +377,10 @@ class Supervisor:
             ]
             warnings.append("Specialists returned different snapshots; all combined evidence was withheld.")
         claims, sources = merge(results, state["selected"])
+        if "projects" in results and re.search(
+            r"\b(?:velocit(?:y|ies)|points\s+per\s+sprint)\b", state["question"].message, re.I
+        ):
+            claims.extend(project_velocities(results["projects"]))
         report = None
         if "clients" in results and state["intent"].client_mode == "weekly_report":
             report = report_claim(results["clients"], state["selected"]["project_id"], state["topic"])
@@ -423,7 +427,11 @@ class Supervisor:
             for claim in claims:
                 if report and claim.id.startswith("clients.") and claim is not report:
                     continue
-                if claim.kind != "metric" or claim.id in headline_metrics:
+                if (
+                    claim.kind != "metric"
+                    or claim.id in headline_metrics
+                    or claim.id.startswith("projects.velocity.")
+                ):
                     lines.append(claim.text + " [" + ", ".join(claim.sources) + "]")
             for step in steps:
                 if step.status not in {"success", "insufficient_data"}:

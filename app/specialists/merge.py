@@ -4,6 +4,31 @@ from app.specialists.contracts import Source, SpecialistResult
 from app.specialists.supervisor_contracts import Claim
 
 
+def project_velocities(projects: SpecialistResult) -> list[Claim]:
+    """Keep each team's sprint scale and sources separate in a client-wide answer."""
+    claims = []
+    for row in projects.rows:
+        if row.kind != "portfolio_project":
+            continue
+        project = row.fields["project_id"]
+        name = row.fields.get("name")
+        label = f"{name} ({project})" if name else project
+        value = row.fields.get("velocity")
+        unit = "points per recorded sprint"
+        detail = f"{value} {unit}" if value is not None else "insufficient sprint data"
+        claims.append(
+            Claim(
+                id=f"projects.velocity.{project}",
+                kind="metric",
+                text=f"{label} — {detail}.",
+                value=value,
+                unit=unit,
+                sources=[f"projects/{key}" for key in row.sources],
+            )
+        )
+    return claims
+
+
 def merge(
     results: dict[str, SpecialistResult], selected: dict[str, str]
 ) -> tuple[list[Claim], dict[str, Source]]:

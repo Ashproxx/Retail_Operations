@@ -9,7 +9,7 @@ export function Sources({refs = [], sources = {}}) {
 }
 
 export function Specialist({name, result}) {
-  const preferred = {inventory:['on_hand','catalog_skus','missing_stock_cells','reorder_point'],employees:['roster_count','next_7_day_assigned_capacity','actual_utilisation'],projects:['project_count','portfolio_rag','rag','capacity_gap'],clients:['open_tickets','overdue_tickets']}[name] || [];
+  const preferred = {inventory:['on_hand','catalog_skus','missing_stock_cells','reorder_point'],employees:['roster_count','next_7_day_assigned_capacity','actual_utilisation'],projects:['project_count','portfolio_rag','rag','capacity_gap','velocity'],clients:['open_tickets','overdue_tickets']}[name] || [];
   const metrics = Object.entries(result.metrics);
   const measurement = ([key, metric]) => <div key={key}><dt>{title(key)}</dt><dd>{display(metric.value)} <small>{metric.unit}</small></dd><Sources refs={metric.sources} sources={result.sources}/></div>;
   return <section className="specialist">
@@ -28,8 +28,14 @@ export function Specialist({name, result}) {
 }
 
 export function Answer({answer}) {
+  const velocities = answer.claims.filter(c => c.id.startsWith('projects.velocity.'));
   return <div className="answer-layout">
     <div className="min-w-0">{Object.keys(answer.results).length ? <><p className="answer-summary">{title(answer.status)} · Evidence from {Object.keys(answer.results).length} authorized readers. Review the findings below.</p><details><summary>Full cited report</summary><p className="prose">{answer.answer}</p></details></> : <p className="answer-summary">{answer.answer}</p>}
+      {velocities.length > 0 && <section aria-label="Sprint velocity by project">
+        <h3>Sprint velocity by project</h3>
+        <p className="muted">Each team estimates points on its own scale.</p>
+        {velocities.map(c => <div key={c.id}><p>{c.text}</p><Sources refs={c.sources} sources={answer.sources}/></div>)}
+      </section>}
       {answer.claims.filter(c => c.id === 'clients.weekly_report').map(c => <section key={c.id}><h3>Weekly report</h3><p className="prose">{c.text}</p><Sources refs={c.sources} sources={answer.sources}/></section>)}
       {answer.claims.filter(c => c.kind === 'cross_agent').map(c => <section key={c.id}><h3>Across the teams</h3><p>{c.text}</p><Sources refs={c.sources} sources={answer.sources}/></section>)}
       {Object.entries(answer.results).map(([name,result]) => <Specialist key={name} name={name} result={result}/>)}

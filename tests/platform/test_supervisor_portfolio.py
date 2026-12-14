@@ -21,6 +21,7 @@ from app.specialists.contracts import InventoryQuery, ProjectQuery
 from app.specialists.conversation import Conversation
 from app.specialists.interpretation import Topic
 from app.specialists.inventory import Inventory
+from app.specialists.merge import project_velocities
 from app.specialists.operations import Operations
 from app.specialists.supervisor_contracts import Question
 from tests.platform.test_inventory_specialist import candidate as candidate
@@ -147,6 +148,51 @@ def test_zero_is_observation_but_absence_is_unknown(candidate, tmp_path, empty):
         assert result.metrics["on_hand"].value == (None if empty else 0)
         assert result.metrics["zero_stock_cells"].value == (None if empty else 192)
         assert result.status == ("insufficient_data" if empty else "success")
+    finally:
+        tool.close()
+
+
+def test_velocity_is_cited_per_project_and_does_not_leak_from_cache(setup, candidate):
+    supervisor, _ = setup
+    answer = run(supervisor, Question(message="What is our sprint velocity?", client_id="client-1"))
+    with sqlite3.connect(candidate[0]) as db:
+        expected = dict(
+            db.execute(
+                "SELECT json_extract(data,'$.project_id'), AVG(json_extract(data,'$.completed_points')) "
+                "FROM world_records WHERE kind='sprint' AND client_id='client-1' GROUP BY 1"
+            )
+        )
+    claims = {
+        c.id.removeprefix("projects.velocity."): c
+        for c in answer.claims
+        if c.id.startswith("projects.velocity.")
+    }
+    assert len(expected) == 3 and set(claims) == set(expected)
+    for pid, claim in claims.items():
+        assert claim.value == expected[pid] and claim.text in answer.answer
+        assert all(key.startswith(f"projects/{pid}/") and key in answer.sources for key in claim.sources)
+    other = run(supervisor, Question(message="Show project risks", client_id="client-1"))
+    assert not any(c.id.startswith("projects.velocity.") for c in other.claims)
+    single = run(
+        supervisor, Question(message="Sprint velocity", client_id="client-1", project_id="project-1")
+    )
+    assert next(c.value for c in single.claims if c.id == "projects.velocity") == expected["project-1"]
+    assert not any(c.id.startswith("projects.velocity.") for c in single.claims)
+
+
+def test_missing_sprints_keep_project_velocity_unknown(candidate, tmp_path):
+    altered = copy_candidate(
+        candidate,
+        tmp_path,
+        lambda db: db.execute(
+            "DELETE FROM world_records WHERE kind='sprint' AND json_extract(data,'$.project_id')='project-1'"
+        ),
+    )
+    tool = Operations(*altered, GRANTS)
+    try:
+        projects = tool.projects(ctx(), ProjectQuery(client_id="client-1", mode="portfolio"))
+        missing = next(c for c in project_velocities(projects) if c.id == "projects.velocity.project-1")
+        assert missing.value is None and "insufficient sprint data" in missing.text
     finally:
         tool.close()
 

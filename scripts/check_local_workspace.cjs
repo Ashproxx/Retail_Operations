@@ -96,6 +96,11 @@ async function check(browser) {
   stage = 'select client and project';
   await click(page, 'Assistant');
   await label(page, 'Client').selectOption('client-1');
+  const portfolio = await ask(page, 'What is our sprint velocity?', ['projects']);
+  const velocities = portfolio.claims.filter(c => c.id.startsWith('projects.velocity.'));
+  assert.equal(velocities.length, 3);
+  const panel = page.getByRole('region', {name:'Sprint velocity by project'});
+  for (const claim of velocities) await panel.getByText(claim.text, {exact:true}).waitFor();
   await label(page, 'Project scope').selectOption('project-1');
   const inventory = await ask(page, 'How many units are in stock?', ['inventory']);
   assert.equal(inventory.results.inventory.metrics.on_hand.value, stock);
