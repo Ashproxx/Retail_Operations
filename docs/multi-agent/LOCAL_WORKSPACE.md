@@ -54,6 +54,8 @@ In **Assistant**, choose the first client and project. Ask “How many units are
 
 With **Whole client** selected, ask “What is our sprint velocity?” to see each project's average completed points per recorded sprint. Each result has its own citations. Teams may estimate points differently, so there is no combined average. Select a project to see its velocity alongside its delivery metrics.
 
+With the first client selected, keep the dropdown at **Whole client** and try “What about project-1?”, “Why is it red?”, “How many hours are we short?”, “Which tasks are blocked?” and “Same for all projects?” in sequence after the velocity question. [Project conversations](SUPERVISOR.md#project-conversations) describes the evidence behind each turn.
+
 ## Data and time
 
 The daily ledger and assistant share product labels and home stores. Each simulates activity independently. The assistant keeps the original source date and checks the database digest at startup. The briefing reads yesterday in the store timezone. Planning and review history begin empty.

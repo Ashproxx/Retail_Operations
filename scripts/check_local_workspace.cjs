@@ -101,6 +101,37 @@ async function check(browser) {
   assert.equal(velocities.length, 3);
   const panel = page.getByRole('region', {name:'Sprint velocity by project'});
   for (const claim of velocities) await panel.getByText(claim.text, {exact:true}).waitFor();
+  const selected = await ask(page, 'What about project-1?', ['projects'], 'local_rules');
+  assert.equal(selected.follow_up_used, true);
+  assert.equal(selected.selection.project_id, 'project-1');
+  assert.equal(selected.results.projects.metrics.velocity.value,
+    velocities.find(c => c.id === 'projects.velocity.project-1').value);
+  const rating = await ask(page, 'Why is it red?', ['projects'], 'local_rules');
+  const finding = rating.claims.find(c => c.id === 'projects.detail.project-1');
+  assert.ok(finding.text.includes('rating is ' + rating.results.projects.metrics.rag.value));
+  await page.getByRole('region', {name:'Project findings'}).getByText(finding.text, {exact:true}).waitFor();
+  const gaps = await ask(page, 'How many hours are we short?', ['projects'], 'local_rules');
+  const metrics = gaps.results.projects.metrics;
+  const gap = metrics.required_weekly_hours.value - metrics.next_7_day_assigned_capacity.value;
+  assert.ok(gap > 0 && gaps.answer.includes('capacity shortfall is ' + gap));
+  const blocked = await ask(page, 'Which tasks are blocked?', ['projects'], 'local_rules');
+  assert.equal(blocked.selection.project_id, 'project-1');
+  const switched = await ask(page, 'And project-4?', ['projects'], 'local_rules');
+  assert.equal(switched.selection.project_id, 'project-4');
+  assert.match(switched.claims.find(c => c.id === 'projects.detail.project-4').text, /recorded tasks are blocked/);
+  const repeated = await ask(page, 'Same for all projects?', ['projects'], 'local_rules');
+  assert.ok(repeated.follow_up_used && !repeated.selection.project_id);
+  const findings = repeated.claims.filter(c => c.id.startsWith('projects.detail.'));
+  assert.equal(findings.length, 3);
+  for (const {fields} of repeated.results.projects.rows) {
+    const claim = findings.find(c => c.id === 'projects.detail.' + fields.project_id);
+    const counts = fields.blocked_count + ' of ' + fields.task_count + ' recorded tasks are blocked';
+    assert.ok(claim.text.includes(counts));
+    await page.locator('.turn').last().getByText(claim.text, {exact:true}).waitFor();
+  }
+  const all = await ask(page, 'Which projects have capacity gaps?', ['projects'], 'local_rules');
+  assert.equal(all.selection.project_id, undefined);
+  assert.equal(all.claims.filter(c => c.id.startsWith('projects.detail.')).length, 3);
   await label(page, 'Project scope').selectOption('project-1');
   const inventory = await ask(page, 'How many units are in stock?', ['inventory']);
   assert.equal(inventory.results.inventory.metrics.on_hand.value, stock);

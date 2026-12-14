@@ -23,6 +23,7 @@ from app.specialists.interpretation import Topic
 from app.specialists.inventory import Inventory
 from app.specialists.merge import project_velocities
 from app.specialists.operations import Operations
+from app.specialists.project_answers import project_details
 from app.specialists.supervisor_contracts import Question
 from tests.platform.test_inventory_specialist import candidate as candidate
 from tests.platform.test_operations_specialists import copy_candidate
@@ -197,6 +198,93 @@ def test_missing_sprints_keep_project_velocity_unknown(candidate, tmp_path):
         tool.close()
 
 
+def test_project_questions_keep_the_subject_but_reload_evidence(memory, candidate):
+    supervisor, _, repo = memory
+    first = run(supervisor, Question(message="What is our sprint velocity?", client_id="client-1"))
+    assert "projects.velocity.project-1" in {c.id for c in first.claims}
+    next_client = run(supervisor, Question(message="What about Juniper Wardrobe?"))
+    assert next_client.follow_up_used and next_client.selection == {"client_id": "client-2"}
+    assert {c.id for c in next_client.claims if c.id.startswith("projects.velocity.")} == {
+        "projects.velocity.project-2",
+        "projects.velocity.project-5",
+        "projects.velocity.project-8",
+    }
+    named = run(supervisor, Question(message="And Aster Thread POS rollout?"))
+    assert named.follow_up_used and named.selection == {"client_id": "client-1", "project_id": "project-1"}
+    assert "28.75" in named.answer
+    why = run(supervisor, Question(message="Why is it red?", client_id="client-1"))
+    assert why.follow_up_used and why.plan == ["projects"]
+    detail = next(c for c in why.claims if c.id == "projects.detail.project-1")
+    assert "rating is amber" in detail.text and "risk score is 2.8" in detail.text
+    assert "64" in detail.text and "rating is red" not in detail.text
+    assert all(
+        "projects/" + key in detail.sources
+        for key in ("project", "staff", "calendar", "assignments", "records")
+    )
+    capacity = run(supervisor, Question(message="How many hours are we short?"))
+    assert capacity.steps[0].cached and "capacity shortfall is 64" in capacity.answer
+    assert "risk score" not in next(c.text for c in capacity.claims if c.id == detail.id)
+    blockers = run(supervisor, Question(message="Which tasks are blocked?"))
+    assert blockers.follow_up_used and blockers.selection == named.selection
+    with sqlite3.connect(candidate[0]) as db:
+        rows = db.execute(
+            "SELECT id,json_extract(data,'$.status') FROM world_records WHERE kind='task' "
+            "AND json_extract(data,'$.project_id')='project-1'"
+        ).fetchall()
+    blocked = [key for key, status in rows if status == "blocked"]
+    assert f"{len(blocked)} of {len(rows)} recorded tasks are blocked" in blockers.answer
+    assert all(key in blockers.answer for key in blocked[:5])
+    switch = run(supervisor, Question(message="What about project-4?"))
+    assert switch.selection["project_id"] == "project-4"
+    assert "projects.detail.project-4" in {c.id for c in switch.claims}
+    assert "recorded tasks are blocked" in switch.answer
+    stored = repo.memory(supervisor.conversation._context(ctx()))
+    assert stored["topic"] == Topic.PROJECT_BLOCKERS
+    assert set(stored) == {"selection", "scope_signature", "intent", "topic"}
+    assert not any(k in json.dumps(stored) for k in ["28.75", "task-", "POS rollout", "What about"])
+
+
+def test_project_portfolio_scope_and_conflicting_selector(memory):
+    supervisor, _, _ = memory
+    run(supervisor, Question(message="Project status for client-1 project-1"))
+    answer = run(supervisor, Question(message="Which projects have capacity gaps?"))
+    assert answer.selection == {"client_id": "client-1"} and answer.follow_up_used
+    details = [c for c in answer.claims if c.id.startswith("projects.detail.")]
+    assert len(details) == 3
+    for detail in details:
+        pid = detail.id.split(".")[-1]
+        assert all(key.startswith(f"projects/{pid}/") for key in detail.sources)
+    conflict = run(
+        supervisor,
+        Question(message="Which projects are at risk?", client_id="client-1", project_id="project-4"),
+    )
+    assert conflict.status == "clarification" and "Whole client" in conflict.answer and not conflict.steps
+    repeated = run(supervisor, Question(message="And project-7?"))
+    assert "assigned hours" in repeated.answer and repeated.selection["project_id"] == "project-7"
+    portfolio = run(supervisor, Question(message="Same for all projects?"))
+    assert portfolio.follow_up_used and portfolio.selection == {"client_id": "client-1"}
+    assert [c.text for c in portfolio.claims if c.id.startswith("projects.detail.")] == [
+        d.text for d in details
+    ]
+
+
+def test_project_followups_require_known_selection_and_current_access(memory):
+    supervisor, _, _ = memory
+    manager = ctx(Role.MANAGEMENT)
+    start = run(supervisor, Question(message="Project status for client-1 project-1"), manager)
+    assert start.status == "success"
+    unknown = run(
+        supervisor, Question(message="What about the Moonbase project?", client_id="client-1"), manager
+    )
+    assert unknown.status == "clarification" and not unknown.steps
+    denied = run(supervisor, Question(message="What about client-2?"), manager)
+    assert denied.status == "denied" and not denied.sources
+    assert run(supervisor, Question(message="Why is it amber?"), manager).steps[0].cached
+    supervisor.registry._owners["projects"].grants["manager"] = frozenset()
+    revoked = run(supervisor, Question(message="Why is it amber?"), manager)
+    assert revoked.status == "clarification" and not revoked.sources and not revoked.steps
+
+
 def test_unknown_project_prevents_misleading_portfolio_rag(candidate, tmp_path):
     altered = copy_candidate(
         candidate,
@@ -212,6 +300,10 @@ def test_unknown_project_prevents_misleading_portfolio_rag(candidate, tmp_path):
         assert result.metrics["portfolio_rag"].value is None and result.status == "insufficient_data"
         assert result.metrics["project_count"].value == 3
         assert any(r.fields["project_id"] == "project-1" and r.fields["rag"] is None for r in result.rows)
+        status = project_details(result, Topic.PROJECT_STATUS)
+        assert "no rating can be inferred" in next(c.text for c in status if c.id.endswith(".project-1"))
+        blockers = project_details(result, Topic.PROJECT_BLOCKERS)
+        assert "blocked tasks is unknown" in next(c.text for c in blockers if c.id.endswith(".project-1"))
     finally:
         tool.close()
 

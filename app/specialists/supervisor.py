@@ -19,8 +19,17 @@ from app.core.exceptions import ComponentUnavailableError
 from app.llm.client import Client
 from app.security.policy import AccessDenied
 from app.specialists.contracts import SpecialistResult
-from app.specialists.interpretation import Topic, faq_topic, parse_demand, report_topic, scenario_scope
+from app.specialists.interpretation import (
+    Topic,
+    faq_topic,
+    parse_demand,
+    project_topic,
+    repeat_for_portfolio,
+    report_topic,
+    scenario_scope,
+)
 from app.specialists.merge import merge, project_velocities
+from app.specialists.project_answers import project_details
 from app.specialists.registry import Registry, audited
 from app.specialists.routing import (
     ROUTING_PROMPT,
@@ -126,6 +135,7 @@ class Supervisor:
             prior = self.conversation.read(state["context"])
         continuing_scenario = prior is not None and prior["topic"] == Topic.DEMAND
         continuing_report = prior is not None and prior["intent"].client_mode == "weekly_report"
+        continuing_project = prior is not None and prior["intent"].agents == ["projects"]
         change, message = None, question.message
         if not problem and not refusal:
             try:
@@ -146,7 +156,7 @@ class Supervisor:
                 message,
                 chosen,
                 default_client=prior["selection"].get("client_id")
-                if (follow_up or change is not None or continuing_report) and prior
+                if (follow_up or change is not None or continuing_report or continuing_project) and prior
                 else None,
             )
             chosen, problem = resolution.selected, resolution.problem
@@ -154,6 +164,8 @@ class Supervisor:
         warnings = []
         intent = local_intent(intent_text)
         topic = None
+        focus = None
+        all_projects = False
         all_skus = False
         if not problem and not refusal:
             if change is not None:
@@ -175,9 +187,28 @@ class Supervisor:
                     topic = faq_topic(intent_text)
                     if topic:
                         intent = Intent(agents=["clients"], client_mode="faq")
+            if not topic and continuing_project and repeat_for_portfolio(intent_text):
+                all_projects = follow_up = True
+                intent, topic = prior["intent"], prior["topic"]
+            elif not topic:
+                focus = project_topic(intent_text, scoped=continuing_project or "project_id" in chosen)
+                if focus:
+                    intent = Intent(agents=["projects"])
+                    all_projects = bool(re.search(r"\bprojects\b|\bby project\b", intent_text))
+                    if continuing_project and (not all_projects or "client_id" not in chosen):
+                        follow_up = True
+                    # Standalone velocity and blocker questions still use the configured classifier.
+                    if follow_up or focus in {Topic.PROJECT_STATUS, Topic.PROJECT_CAPACITY}:
+                        topic = focus
+            if all_projects and "project_id" in chosen:
+                problem = "Select Whole client to compare projects, or ask about the selected project."
             if topic and prior and "client_id" not in chosen:
                 follow_up = True
-        if continuing_report and "project_id" in chosen and continuation_only(intent_text):
+        if (
+            (continuing_report or continuing_project)
+            and "project_id" in chosen
+            and continuation_only(intent_text)
+        ):
             follow_up = True
         elif not intent.agents and "project_id" in named:
             intent = Intent(agents=["projects"])
@@ -192,12 +223,23 @@ class Supervisor:
                     problem = "No current authorized conversation selection is available. Restate the client and question."
             else:
                 previous = prior["selection"].copy()
-                if "client_id" not in chosen and not topic and not scoped_continuation(intent_text):
+                inheriting_project = (
+                    continuing_project and "project_id" in previous and "project_id" not in chosen
+                )
+                if (
+                    ("client_id" not in chosen or inheriting_project)
+                    and not all_projects
+                    and not topic
+                    and not scoped_continuation(intent_text)
+                ):
                     problem = "The follow-up target or question is not recognized. Restate it with an explicit authorized client ID."
                 if chosen.get("client_id", previous.get("client_id")) != previous.get("client_id"):
                     previous = {}
                 elif chosen.get("project_id", previous.get("project_id")) != previous.get("project_id"):
                     previous = {k: v for k, v in previous.items() if k != "ticket_id"}
+                if all_projects:
+                    previous.pop("project_id", None)
+                    previous.pop("ticket_id", None)
                 if all_skus:
                     previous.pop("sku_id", None)
                 elif (
@@ -246,6 +288,9 @@ class Supervisor:
                 warnings.append(
                     "Local model unavailable or invalid; used the labelled rules fallback. No external fallback."
                 )
+        # Keep the exact subject for selector-only follow-ups, without saving question text.
+        if focus and intent.agents == ["projects"]:
+            topic = focus
         queries = {}
         remember_selection = False
         if not problem and not refusal:
@@ -377,10 +422,12 @@ class Supervisor:
             ]
             warnings.append("Specialists returned different snapshots; all combined evidence was withheld.")
         claims, sources = merge(results, state["selected"])
-        if "projects" in results and re.search(
-            r"\b(?:velocit(?:y|ies)|points\s+per\s+sprint)\b", state["question"].message, re.I
-        ):
-            claims.extend(project_velocities(results["projects"]))
+        if "projects" in results:
+            if state["topic"] == Topic.PROJECT_VELOCITY or re.search(
+                r"\b(?:velocit(?:y|ies)|points\s+per\s+sprint)\b", state["question"].message, re.I
+            ):
+                claims.extend(project_velocities(results["projects"]))
+            claims.extend(project_details(results["projects"], state["topic"]))
         report = None
         if "clients" in results and state["intent"].client_mode == "weekly_report":
             report = report_claim(results["clients"], state["selected"]["project_id"], state["topic"])

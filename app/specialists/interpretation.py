@@ -14,6 +14,65 @@ class Topic(StrEnum):
     REPORT_STATUS = "weekly report status"
     REPORT_TICKETS = "weekly report tickets"
     REPORT_VELOCITY = "weekly report velocity"
+    PROJECT_VELOCITY = "project velocity"
+    PROJECT_STATUS = "project status"
+    PROJECT_CAPACITY = "project capacity"
+    PROJECT_BLOCKERS = "project blockers"
+
+
+def repeat_for_portfolio(text: str) -> bool:
+    """Only an explicit request for the whole client may widen a project follow-up."""
+    return bool(
+        re.fullmatch(
+            r"(?:(?:what about|how about|and|same for|show me) )?(?:all (?:the )?projects|(?:the )?whole client)",
+            text.strip(),
+        )
+    )
+
+
+def project_topic(text: str, *, scoped: bool) -> Topic | None:
+    """Recognize complete project questions after removing only resolved selectors."""
+    if re.search(r"\b(?:ticket|sku|location)[- ]?\d+\b", text):
+        return None
+    text = without_selectors(text)
+    text = re.sub(r"^(?:and |what about |how about |please )", "", text)
+    text = re.sub(r" (?:for|on|in|at)(?: the)?(?: project)?$", "", text)
+    subject = re.sub(r"^(?:show(?: me)? |explain |list |what is |what s )", "", text)
+    subject = re.sub(r"^(?:the |our |its |this |that )", "", subject)
+    if re.fullmatch(r"(?:project |sprint )?(?:velocit(?:y|ies)|points per sprint)(?: by project)?", subject):
+        return Topic.PROJECT_VELOCITY
+    if re.fullmatch(
+        r"(?:project )?(?:blockers|blocked tasks)|(?:which|how many) tasks are blocked"
+        r"|which projects have (?:blockers|blocked tasks)|(?:blocking|blocked on) (?:it|this project)",
+        subject,
+    ):
+        return Topic.PROJECT_BLOCKERS
+    if re.fullmatch(
+        r"project (?:status|health|rating|risks?|rag(?: rating)?)"
+        r"|which projects (?:are (?:at risk|red|amber|green)|need attention)",
+        subject,
+    ):
+        return Topic.PROJECT_STATUS
+    if re.fullmatch(
+        r"project capacity(?: gaps?| shortfalls?)?"
+        r"|which projects (?:have (?:capacity gaps?|a capacity shortfall)|are short (?:on|of) (?:hours|capacity))",
+        subject,
+    ):
+        return Topic.PROJECT_CAPACITY
+    if scoped:
+        if re.fullmatch(
+            r"(?:status|health|rating|rag(?: status| rating)?|risk score)"
+            r"|why (?:is|are) (?:(?:it|this|that|they|the project|this project) )?(?:red|amber|green|at risk)",
+            subject,
+        ):
+            return Topic.PROJECT_STATUS
+        if re.fullmatch(
+            r"capacity(?: gaps?| shortfalls?)?|how many hours (?:are we short|short are we|are missing|do we need)"
+            r"|(?:do we|does it) have enough (?:capacity|hours)|is there enough capacity",
+            subject,
+        ):
+            return Topic.PROJECT_CAPACITY
+    return None
 
 
 def report_topic(text: str, *, continuing: bool) -> Topic | None:

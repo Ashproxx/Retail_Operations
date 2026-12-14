@@ -51,6 +51,24 @@ A selector-only reply such as `client-1` can complete a prior clarification. `fo
 
 The API exposes `selection`, `follow_up_used` and `report_scope` (`client_portfolio` or `selected_records`). The React assistant submits its current selectors with every question and starts a fresh conversation when a selector changes. When testing a switch by name through the API, omit the old client ID to avoid conflicting selections.
 
+## Project conversations
+
+Start with one client and **Whole client** in the project selector. Keep the same conversation for this sequence.
+
+| Question | Evidence |
+| --- | --- |
+| What is our sprint velocity? | Each project's mean completed points per recorded sprint, with its own sources. |
+| What about project-1? | The selected project's velocity. |
+| Why is it red? | The recorded rating, highest open risk score, planned hours, leave-adjusted assigned hours and rating rule. The question's assumed color can be wrong. |
+| How many hours are we short? | The positive difference between weekly required hours and assigned capacity over the next seven days, if known. |
+| Which tasks are blocked? | Counts and up to five task IDs. The project records contain the full list. |
+| And project-4? | Blockers for the new project with its own evidence. |
+| Same for all projects? | The same question across the authorized client, one result per project. |
+
+The supervisor stores one fixed topic for these questions. A selector-only turn repeats the topic with newly authorized results. A client switch drops the previous project's selection. If the UI still pins a project, choose **Whole client** before asking for all projects. If it pins a client, switch clients with that selector. Changing either dropdown starts a new conversation.
+
+Standalone velocity and blocker questions can use the local classifier. Recognized project rating and capacity questions and scoped follow-ups use local rules. Each cited answer comes from the Project specialist. Missing task records leave the blocked count unknown, and missing capacity or risk data can prevent a rating. The rating rule describes recorded conditions and cannot establish the cause of a delay.
+
 ## Demand scenarios and policy questions
 
 Use the same authenticated `POST /api/supervisor/chat` endpoint and a stable session ID. The following questions use the synthetic client Aster Thread.

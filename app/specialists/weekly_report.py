@@ -1,10 +1,10 @@
 """Present scoped weekly evidence without retaining the prior report or its text."""
 
 from datetime import timedelta
-from decimal import Decimal
 
 from app.specialists.contracts import SpecialistResult
 from app.specialists.interpretation import Topic
+from app.specialists.project_answers import status_details
 from app.specialists.supervisor_contracts import Claim
 
 
@@ -44,22 +44,8 @@ def report_claim(result: SpecialistResult, project: str, topic: Topic | None) ->
         risk = value("project_highest_open_risk_score")
         available = value("project_next_7_day_assigned_capacity")
         required = value("project_required_weekly_hours")
-        text = (
-            f"The recorded project rating is {rag}. The highest open risk score is {risk}. "
-            f"Leave-adjusted assigned hours over the next seven days are {available} "
-            f"against a weekly requirement of {required}."
-        )
-        if (
-            isinstance(available, (float, int))
-            and isinstance(required, (float, int))
-            and available < required
-        ):
-            gap = Decimal(str(required)) - Decimal(str(available))
-            text += f" The capacity shortfall is {gap} hours."
-        if rag == "unknown":
-            text += " Evidence is incomplete, so no rating can be inferred."
-        else:
-            text += f" Rating {metrics['project_rag'].unit}. This does not establish the cause of any delay."
+        rule = metrics["project_rag"].unit if "project_rag" in metrics else ""
+        text = status_details(rag, risk, available, required, rule)
     elif topic == Topic.REPORT_VELOCITY:
         text = (
             f"Mean sprint velocity is {value('project_velocity')} points per recorded sprint. "

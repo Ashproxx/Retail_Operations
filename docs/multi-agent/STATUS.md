@@ -315,3 +315,9 @@ A browser run with disposable accounts verified sign-in, the briefing, five real
 Python 3.11 regression checks passed 308 tests across platform, foundation and live demo, plus four new launcher tests. Two optional PostgreSQL cases were skipped without a disposable server. The React production build and Ruff checks passed.
 
 A follow-up browser run checked six Qwen routes, including project velocity at both client and individual project scope. It checked the stock total against SQL, the cited 48-hour sample support target, demand simulation, the weekly report and follow-up, and both sides of an unsent approval. It also loaded the retail options, planning records and both datasets using the signed-in browser session. The velocity tests compare per-project results with the underlying sprint records and preserve unknown values when a project has no recorded sprints.
+
+### Phase 6 project follow-ups on 14 December 2026
+
+[Project conversations](SUPERVISOR.md#project-conversations) retain the requested topic across project selections. A user can inspect a recorded rating, ask about capacity or blockers and repeat the question for all authorized projects. The weekly report and project view share the same explanation of rating and capacity. The supervisor stores a fixed topic and scoped IDs, leaving the underlying records in the specialist.
+
+The targeted Python run passed 177 tests. It covered the supervisor, client, project, workspace and launcher suites, including a client switch, a revoked grant and missing task data. With a disposable workspace, Chrome completed 17 questions across the assistant, six routed by local Qwen and eleven by explicit rules. The browser verified the displayed blocker counts per project and completed independent draft review without sending. The React build, Ruff checks and formatting passed. Broader independent evaluation remains open.

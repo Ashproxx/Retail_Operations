@@ -29,8 +29,13 @@ export function Specialist({name, result}) {
 
 export function Answer({answer}) {
   const velocities = answer.claims.filter(c => c.id.startsWith('projects.velocity.'));
+  const details = answer.claims.filter(c => c.id.startsWith('projects.detail.'));
   return <div className="answer-layout">
     <div className="min-w-0">{Object.keys(answer.results).length ? <><p className="answer-summary">{title(answer.status)} · Evidence from {Object.keys(answer.results).length} authorized readers. Review the findings below.</p><details><summary>Full cited report</summary><p className="prose">{answer.answer}</p></details></> : <p className="answer-summary">{answer.answer}</p>}
+      {details.length > 0 && <section aria-label="Project findings">
+        <h3>Project findings</h3>
+        {details.map(c => <div key={c.id}><p>{c.text}</p><Sources refs={c.sources} sources={answer.sources}/></div>)}
+      </section>}
       {velocities.length > 0 && <section aria-label="Sprint velocity by project">
         <h3>Sprint velocity by project</h3>
         <p className="muted">Each team estimates points on its own scale.</p>

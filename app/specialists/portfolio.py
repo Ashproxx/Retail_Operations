@@ -16,6 +16,7 @@ from app.specialists.contracts import (
     Source,
     SpecialistResult,
 )
+from app.specialists.project_answers import project_row
 
 if TYPE_CHECKING:
     from app.specialists.inventory import Inventory
@@ -214,22 +215,8 @@ def project_portfolio(owner: "Operations", context: RequestContext, query: Proje
             return [prefix + "/" + key for key in keys]
 
         sources.update({pid + "/" + key: source for key, source in result.sources.items()})
-        rag = result.metrics["rag"]
-        states.append(rag.value)
-        fields = {"project_id": pid, "name": project["data"].get("name"), "rag": rag.value}
-        used = list(rag.sources)
-        for key in (
-            "task_count",
-            "blocked_count",
-            "velocity",
-            "next_7_day_assigned_capacity",
-            "required_weekly_hours",
-            "method_suggestion",
-        ):
-            metric = result.metrics[key]
-            fields[key] = metric.value
-            used.extend(metric.sources)
-        rows.append(EvidenceRow(kind="portfolio_project", fields=fields, sources=refs(sorted(set(used)))))
+        states.append(result.metrics["rag"].value)
+        rows.append(project_row(result, portfolio=True))
         for collection, target in ((result.alerts, alerts), (result.recommendations, recommendations)):
             target.extend(
                 Finding(code=pid + "/" + f.code, message=pid + ": " + f.message, sources=refs(f.sources))
