@@ -1,0 +1,140 @@
+/* Run via python -m tests.platform.check_local_workspace with disposable data only. */
+const assert = require('node:assert/strict');
+const {execFileSync} = require('node:child_process');
+const {readFileSync} = require('node:fs');
+const {chromium} = require('playwright');
+const {base, accounts, python, model, stock} = JSON.parse(readFileSync(0, 'utf8'));
+assert.match(base, /^http:\/\/127\.0\.0\.1:\d+$/);
+const errors = [];
+const click = (page, name) => page.getByRole('button', {name, exact:true}).click();
+const label = (page, name) => page.getByLabel(name, {exact:true});
+let stage = 'launch Chrome';
+
+async function signIn(browser, role) {
+  stage = role + ' demo enrollment';
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  page.on('pageerror', () => errors.push('page exception'));
+  page.on('response', r => {
+    if (r.status() >= 500) errors.push(new URL(r.url()).pathname);
+  });
+  await page.goto(base + '/models');
+  assert.equal(page.url(), base + '/login');
+  const email = role + '@example.test';
+  await label(page, 'Email address').fill(email);
+  await label(page, 'Password').fill(accounts[email]);
+  await click(page, 'Continue');
+  await page.locator('#code').waitFor();
+  const key = await page.locator('#setup-key').innerText();
+  const code = execFileSync(python, ['-c', 'import pyotp; print(pyotp.TOTP(input()).now())'],
+    {input:key + '\n', encoding:'utf8'}).trim();
+  await label(page, 'Authenticator or recovery code').fill(code);
+  await click(page, 'Verify and sign in');
+  await page.locator('#codes').waitFor();
+  await click(page, 'I saved my codes — open workspace');
+  await page.getByRole('button', {name:'Assistant', exact:true}).waitFor();
+  console.log(role, 'signed in');
+  return page;
+}
+
+async function ask(page, message, plan, routing = 'local_model') {
+  stage = message;
+  await label(page, 'Ask RetailOps').fill(message);
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.url() === base + '/api/supervisor/chat', {timeout:120000}),
+    click(page, 'Ask assistant')
+  ]);
+  assert.equal(response.status(), 200);
+  const data = await response.json();
+  console.log(message, data.status, data.plan.join('+'), data.routing, data.routing_model || '', Math.round(data.elapsed_ms), 'ms');
+  assert.equal(data.routing, routing);
+  assert.deepEqual([...data.plan].sort(), [...plan].sort());
+  assert.equal(data.operational_write_performed, false);
+  assert.ok(['success', 'partial'].includes(data.status));
+  assert.ok(data.claims.length && data.claims.every(c => c.sources.length && c.sources.every(s => data.sources[s])));
+  const turn = page.locator('.turn').filter({hasText:message});
+  await turn.locator('.execution').waitFor();
+  if (routing === 'local_model') {
+    assert.equal(data.routing_model, model);
+    assert.ok(data.input_tokens > 0 && data.output_tokens > 0);
+    await turn.locator('.execution').getByText(model, {exact:true}).waitFor();
+  } else {
+    assert.equal(data.routing_model, null);
+  }
+  return data;
+}
+
+async function check(browser) {
+  const page = await signIn(browser, 'admin');
+  stage = 'daily briefing';
+  await page.getByText('Complete trading-day coverage', {exact:false}).first().waitFor();
+  stage = 'linked workflows';
+  const legacy = await page.context().newPage();
+  legacy.on('pageerror', () => errors.push('legacy page exception'));
+  legacy.on('response', r => {
+    if (r.status() >= 400) errors.push(new URL(r.url()).pathname + ' ' + r.status());
+  });
+  for (const [route, paths] of Object.entries({
+    '/retail':['retail/options'],
+    '/employee-work':['business/records'],
+    '/management':['business/records'],
+    '/datasets':['datasets/products', 'datasets/employees']
+  })) {
+    stage = route;
+    const ready = paths.map(path => legacy.waitForResponse(r => new URL(r.url()).pathname === '/api/' + path));
+    await legacy.goto(base + route + '?workspace=unified');
+    for (const response of await Promise.all(ready)) {
+      assert.equal(response.status(), 200);
+      await response.json();
+    }
+    assert.equal(new URL(legacy.url()).pathname, route);
+    assert.deepEqual(errors, []);
+    console.log(route, 'loaded', paths.join(', '));
+  }
+  await legacy.close();
+  console.log('Daily briefing and all four linked workflows loaded');
+  stage = 'select client and project';
+  await click(page, 'Assistant');
+  await label(page, 'Client').selectOption('client-1');
+  await label(page, 'Project scope').selectOption('project-1');
+  const inventory = await ask(page, 'How many units are in stock?', ['inventory']);
+  assert.equal(inventory.results.inventory.metrics.on_hand.value, stock);
+  await ask(page, 'How many employees are on the roster?', ['employees']);
+  await ask(page, 'What is our sprint velocity?', ['projects']);
+  await ask(page, 'How many support tickets are open?', ['clients']);
+  await ask(page, 'Give me an overall executive status update.', ['inventory','employees','projects','clients']);
+  await ask(page, 'Which SKUs would run short if demand rises 20%?', ['inventory'], 'local_rules');
+  const policy = await ask(page, 'How quickly should we respond to a high-priority ticket for Aster Thread?', ['clients'], 'local_rules');
+  assert.match(policy.answer, /48 hours/);
+  await ask(page, 'Draft a weekly report', ['clients'], 'local_rules');
+  await page.getByRole('heading', {name:'Weekly report', exact:true}).waitFor();
+  const follow = await ask(page, 'Why is it amber?', ['clients'], 'local_rules');
+  assert.equal(follow.follow_up_used, true);
+
+  stage = 'save unsent draft';
+  await click(page, 'Draft inbox');
+  await page.getByText('Create an evidence-backed weekly draft', {exact:true}).click();
+  await label(page, 'Project').selectOption('project-1');
+  await click(page, 'Save unsent draft');
+  await page.getByText('Version 1 · Pending · Not sent', {exact:true}).waitFor();
+  const reviewer = await signIn(browser, 'reviewer');
+  stage = 'independent review';
+  await click(reviewer, 'Draft inbox');
+  await label(reviewer, 'Client').selectOption('client-1');
+  await reviewer.locator('.draft-list button').first().click();
+  await label(reviewer, 'Reason').fill('Reviewed the synthetic evidence.');
+  await click(reviewer, 'Approve this version');
+  await reviewer.getByText('Version 2 · Approved · Not sent', {exact:true}).waitFor();
+  assert.deepEqual(errors, []);
+  console.log('Independent approval without sending passed');
+}
+
+(async () => {
+  const browser = await chromium.launch({headless:true, channel:process.env.WORKSPACE_BROWSER || 'chrome'});
+  try { await check(browser); } finally { await browser.close(); }
+})().catch(error => {
+  // Do not include Playwright call logs, which could contain form values.
+  const detail = stage.includes('enrollment') ? '' : error.message.split('\n')[0];
+  console.error('Failed at', stage, error.name, detail, errors);
+  process.exitCode = 1;
+});

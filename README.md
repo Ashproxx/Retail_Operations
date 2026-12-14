@@ -1,10 +1,16 @@
 # RetailOps AI
 
-The current local working tree provides one black/silver workspace for **Retail Operations, HR, Teams & Projects, and Business & Clients**, with a role-scoped previous-day briefing and reviewable decisions. Development remains on `codex/black-silver-ui`; the changes are uncommitted. This is an assessment/development system, not a completed production platform.
+RetailOps brings **Retail Operations, HR, Teams & Projects, and Business & Clients** into one development workspace with a role-scoped previous-day briefing and reviewable decisions.
+
+**[Run the Phase 6 workspace with local Qwen](docs/multi-agent/LOCAL_WORKSPACE.md)** on `codex/phase-6-supervisor`. The new launcher creates a separate synthetic demo with password and authenticator sign-in. After setup, run `python -m app.local_workspace serve` and open [RetailOps](http://127.0.0.1:8005/models).
+
+## Earlier assessment website
 
 The active daily dataset is the expanded **simulated** apparel scenario. It retains copied-unverified source provenance and immutable history; it does not establish real business outcomes or independent model accuracy. Forecast/shopper model review, saved predictions and replenishment outcomes are documented in the [current implementation ledger](docs/four-module/STATUS.md). Earlier source workbooks remain preserved.
 
-**Start the current website:** use `scripts/start-retail-website.ps1` after checking for an existing server/worker. It reads the shared assessment configuration. Follow the [current runbook](docs/four-module/RUNBOOK.md) and [email login guide](docs/phase3/EMAIL_LOGIN.md). Local generation requires the computer to be awake; missed activity catches up after restart.
+Use `scripts/start-retail-website.ps1` for the earlier shared assessment configuration after checking for an existing server or worker. Follow the [assessment runbook](docs/four-module/RUNBOOK.md) and [email login guide](docs/phase3/EMAIL_LOGIN.md). Local generation requires the computer to be awake.
+
+## Multi-agent development
 
 The new Multi-Agent PDF is tracked in the [nine-phase coverage plan](docs/multi-agent/STATUS.md). Its [Phase 1 foundation](docs/multi-agent/FOUNDATION.md) adds explicit Alembic migrations and an isolated PostgreSQL development configuration. The opt-in [password/TOTP session controls](docs/multi-agent/SESSIONS.md) and [isolated synthetic apparel candidate](docs/multi-agent/SYNTHETIC_WORLD.md) are implemented locally. The four-specialist supervisor and first [React workspace integration](docs/multi-agent/WORKSPACE.md) are now implemented and locally tested. Candidate-enabled servers require `npm ci` and `npm run build:workspace`; the existing active website is not automatically switched. Real-model evaluation, deeper frontend work, recovery/data-transition hardening and other current-PDF requirements remain unfinished. Existing data is not automatically migrated or replaced.
 

@@ -14,6 +14,7 @@ class ModelReply:
     value: BaseModel
     input_tokens: int | None = None
     output_tokens: int | None = None
+    model_name: str | None = None
 
 
 class Client(Protocol):
@@ -47,4 +48,4 @@ class LocalClient:
             value = result.get(name)
             return value if type(value) is int and value >= 0 else None
 
-        return ModelReply(value, count("prompt_eval_count"), count("eval_count"))
+        return ModelReply(value, count("prompt_eval_count"), count("eval_count"), self.provider.model)

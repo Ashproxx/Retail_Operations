@@ -350,11 +350,12 @@ def test_model_routes_only_intents_and_cannot_supply_scope_or_facts(setup):
     class Model:
         async def structured(self, schema, *, system, message):
             seen.append(message)
-            return ModelReply(Intent(agents=["projects"]), 18, 7)
+            return ModelReply(Intent(agents=["projects"]), 18, 7, "test-model")
 
     supervisor.model = Model()
     result = run(supervisor, question("Describe delivery progress"))
     assert result.routing == "local_model" and result.plan == ["projects"]
+    assert result.routing_model == "test-model"
     assert result.input_tokens == 18 and result.output_tokens == 7 and result.cost is None
     assert len(seen) == 1 and "salary" not in seen[0] and "sprint-" not in seen[0]
 
@@ -365,6 +366,7 @@ def test_model_routes_only_intents_and_cannot_supply_scope_or_facts(setup):
     supervisor.model = Malicious()
     result = run(supervisor, question("inventory"))
     assert result.routing == "local_rules_fallback" and result.plan == ["inventory"]
+    assert result.routing_model is None
     assert result.results["inventory"].metrics["on_hand"].value == 2
 
 
@@ -414,6 +416,7 @@ def test_actual_http_wrapper_strict_json_usage_and_redirect_refusal():
     model = LocalClient("http://localhost:11434", "test-model", transport=httpx.MockTransport(handler))
     reply = asyncio.run(model.structured(Intent, system="Classify", message="inventory"))
     assert reply.value.agents == ["inventory"] and reply.input_tokens == 42
+    assert reply.model_name == "test-model"
     assert seen[0]["stream"] is False
     model.provider.transport = httpx.MockTransport(
         lambda _: httpx.Response(302, headers={"Location": "https://outside.test"})

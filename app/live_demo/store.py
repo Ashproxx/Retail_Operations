@@ -117,7 +117,7 @@ def append(db,*,run_id,source,identity,store,sku,kind,quantity,unit=0,discount=0
     return event_id,True
 
 
-def initialize(path,source=None,config=None,now=None):
+def initialize(path,source=None,config=None,now=None,*,synthetic_catalog=None):
     from app.models.database import Base
     from app.services.database_service import Database
     from app.enterprise.data import Sale, Product
@@ -126,6 +126,8 @@ def initialize(path,source=None,config=None,now=None):
     # Register the website's observation table before workers can acquire write locks.
     from app.conversation.catalog import ObservationRow
     now=now or now_utc();path=Path(path).resolve();config=config or Config()
+    if synthetic_catalog is not None and (source or not synthetic_catalog):
+        raise ValueError('A synthetic catalog must be nonempty and separate from imported data')
     if source and path==Path(source).resolve(): raise ValueError('Demo must be separate from source')
     if path.exists():
         with connect(path) as db:
@@ -172,6 +174,11 @@ def initialize(path,source=None,config=None,now=None):
                            order=row['order_id'],unit=round(float(raw.get('unit_price_inr',0))*100),
                            discount=round(float(raw.get('discount_pct',0))*100),synthetic=None)
                     lo=min(lo or row['day'],row['day']);hi=max(hi or row['day'],row['day']);count+=1
+            if synthetic_catalog:
+                for store_id, (name, products) in synthetic_catalog.items():
+                    db.execute('INSERT INTO stores VALUES(?,?)', (store_id, name))
+                    for sku_id, (details, price) in products.items():
+                        db.execute('INSERT INTO retail_products VALUES(?,?)', (sku_id, json.dumps(details)))
             if not db.execute('SELECT 1 FROM stores').fetchone():
                 db.execute("INSERT INTO stores VALUES('DEMO1','Demo store')")
                 db.execute('INSERT INTO retail_products VALUES(?,?)',('DEMO-SKU',json.dumps({'category':'Unknown','style_name':'Demo item'})))
@@ -179,7 +186,11 @@ def initialize(path,source=None,config=None,now=None):
             for store in db.execute('SELECT id FROM stores ORDER BY id LIMIT ?',(config.max_stores,)).fetchall():
                 items=db.execute('WITH rates AS (SELECT sku_id,category,AVG(net_paise*1.0/quantity) price,SUM(quantity)*1.0/COUNT(DISTINCT day)/10 rate FROM sales_transactions WHERE store_id=? GROUP BY sku_id), ranked AS (SELECT *,ROW_NUMBER() OVER(PARTITION BY category ORDER BY sku_id) n FROM rates) SELECT sku_id,price,rate FROM ranked ORDER BY n,category,sku_id LIMIT ?',
                                  (store[0],config.products_per_store)).fetchall()
-                if not items: items=[(r[0],10000,.5) for r in db.execute('SELECT sku_id FROM retail_products ORDER BY sku_id LIMIT ?',(config.products_per_store,))]
+                if synthetic_catalog:
+                    products = synthetic_catalog[store[0]][1]
+                    items = [(sku, price, .5) for sku, (_, price) in sorted(products.items())[:config.products_per_store]]
+                elif not items:
+                    items=[(r[0],10000,.5) for r in db.execute('SELECT sku_id FROM retail_products ORDER BY sku_id LIMIT ?',(config.products_per_store,))]
                 for sku,price,rate in items:
                     payload=json.loads(db.execute('SELECT payload FROM retail_products WHERE sku_id=?',(sku,)).fetchone()[0])
                     catalog.append(dict(store=store[0],sku=sku,unit=max(100,min(1000000,round(price))),rate=max(.1,min(2,rate)),

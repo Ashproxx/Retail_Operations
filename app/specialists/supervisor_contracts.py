@@ -53,6 +53,7 @@ class Answer(Strict):
     status: Literal["success", "partial", "clarification", "denied", "unavailable", "insufficient_data"]
     answer: str
     routing: Literal["local_rules", "local_model", "local_rules_fallback"]
+    routing_model: str | None = None
     plan: list[Agent]
     selection: dict[str, str]
     follow_up_used: bool = False

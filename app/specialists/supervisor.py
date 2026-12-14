@@ -49,6 +49,7 @@ class State(TypedDict, total=False):
     clarification: str
     refusal: bool
     routing: str
+    routing_model: str | None
     routing_ms: float
     input_tokens: int | None
     output_tokens: int | None
@@ -235,7 +236,11 @@ class Supervisor:
                 )
                 intent = Intent.model_validate(reply.value.model_dump())
                 routing = "local_model"
-                tokens = {"input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens}
+                tokens = {
+                    "input_tokens": reply.input_tokens,
+                    "output_tokens": reply.output_tokens,
+                    "routing_model": reply.model_name,
+                }
             except Exception:
                 routing = "local_rules_fallback"
                 warnings.append(
@@ -436,6 +441,7 @@ class Supervisor:
             status=status,
             answer=answer,
             routing=state["routing"],
+            routing_model=state.get("routing_model"),
             plan=state["intent"].agents,
             selection=state["selected"],
             follow_up_used=state.get("follow_up_used", False),

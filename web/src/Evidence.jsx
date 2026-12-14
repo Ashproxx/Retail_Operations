@@ -30,12 +30,14 @@ export function Specialist({name, result}) {
 export function Answer({answer}) {
   return <div className="answer-layout">
     <div className="min-w-0">{Object.keys(answer.results).length ? <><p className="answer-summary">{title(answer.status)} · Evidence from {Object.keys(answer.results).length} authorized readers. Review the findings below.</p><details><summary>Full cited report</summary><p className="prose">{answer.answer}</p></details></> : <p className="answer-summary">{answer.answer}</p>}
+      {answer.claims.filter(c => c.id === 'clients.weekly_report').map(c => <section key={c.id}><h3>Weekly report</h3><p className="prose">{c.text}</p><Sources refs={c.sources} sources={answer.sources}/></section>)}
       {answer.claims.filter(c => c.kind === 'cross_agent').map(c => <section key={c.id}><h3>Across the teams</h3><p>{c.text}</p><Sources refs={c.sources} sources={answer.sources}/></section>)}
       {Object.entries(answer.results).map(([name,result]) => <Specialist key={name} name={name} result={result}/>)}
       {answer.warnings.length > 0 && <details open><summary>Limits of this answer</summary><ul>{answer.warnings.map((w,i) => <li key={i}>{w}</li>)}</ul></details>}
     </div>
     <aside className="execution" aria-label="Execution details"><h3>How this answer was made</h3>
       <p>{answer.routing === 'local_model' ? 'Local model routing' : answer.routing === 'local_rules_fallback' ? 'Local rules fallback' : 'Local rules routing'}</p>
+      {answer.routing === 'local_model' && answer.routing_model && <p className="tag">{answer.routing_model}</p>}
       <ol>{answer.steps.map(s => <li key={s.agent}><strong>{title(s.agent)}</strong><span>{title(s.status)} · {display(s.elapsed_ms)} ms{s.cached ? ' · Cached, scope rechecked' : ''}</span></li>)}</ol>
       {!answer.steps.length && <p>No specialist was run.</p>}
       <dl><div><dt>Total time</dt><dd>{display(answer.elapsed_ms)} ms</dd></div><div><dt>Routing time</dt><dd>{display(answer.routing_ms)} ms</dd></div><div><dt>Model tokens in / out</dt><dd>{answer.input_tokens ?? 'Not measured'} / {answer.output_tokens ?? 'Not measured'}</dd></div><div><dt>Cost</dt><dd>{answer.cost ?? 'Not measured'}</dd></div></dl>

@@ -4,6 +4,8 @@ The Phase 6 backend baseline connects the **existing** Inventory, Employee, Proj
 
 ## Configuration and request
 
+For a complete local demo, follow the [Qwen workspace guide](LOCAL_WORKSPACE.md). A successfully classified question includes the configured model name in `routing_model`. Rule-based answers and fallbacks leave this field null.
+
 First configure and verify the separate candidate using [SYNTHETIC_WORLD.md](SYNTHETIC_WORLD.md), [INVENTORY_SPECIALIST.md](INVENTORY_SPECIALIST.md) and [CLIENT_RELATIONS.md](CLIENT_RELATIONS.md). The application constructs the supervisor only when the candidate is explicitly configured. No migration, index build, new account, data replacement or daily-worker change occurs at startup. Reuse an existing development process when appropriate; inspect processes before starting or restarting one.
 
 New settings in `.env.example`:
@@ -110,4 +112,4 @@ The previous selected-record acceptance returned all four tools, 80 cited claims
 
 The 3 December portfolio acceptance against the same preserved 18-month candidate returned four tools, 56 cited claims and 57 source groups. Client-1 had 64 catalog SKUs, 192 observed SKU/location cells, 33,491 snapshot units and 3 projects; the stock sum was checked independently with SQL. Named-project continuation, switching to client-2 without the previous project, an authorized cache repeat and a store-only inventory scope passed. The candidate hash stayed unchanged and the synthetic audit chain verified. Session state uses a separate acceptance database; the active worker/configuration was not changed. Evidence: `.retailops/multi-agent/portfolio-smoke-20261203.json`. These are synthetic snapshot quantities, not real retail outcomes or today's live data; the snapshot remains dated 2026-12-01. No LLM or outbound messaging was used.
 
-See [STATUS.md](STATUS.md) for the latest verification. Remaining Phase 6 work includes measuring actual local-model routing quality and extending conversation beyond these supported report questions. The assistant reads a dated snapshot. The previous-day briefing still reads the separate daily ledger.
+The [local workspace checks](LOCAL_WORKSPACE.md#optional-verification) cover 36 synthetic routing cases plus browser questions against a disposable database. See [STATUS.md](STATUS.md) for results and limitations. Broader conversation coverage and independent quality evaluation remain open. The assistant reads a dated snapshot. The previous-day briefing reads the separate daily ledger.

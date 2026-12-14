@@ -2,7 +2,7 @@
 
 Source: `C:/Users/User/Downloads/Retail_MultiAgent_Master_Prompt.pdf`, five pages, read 1 December 2026. Following the user's clarification on 2 December, this is the current product specification: it supersedes conflicting earlier PDF requirements. Reuse compatible completed work; older-only expansions are deferred, not a parallel completion backlog. See [SCOPE.md](SCOPE.md) for the requirement-by-requirement reconciliation and remaining work. Historical entries below retain their original checkpoint wording; their next-step lists do not override the current scope.
 
-Work stays in `codex/black-silver-ui`. On 3 December the user explicitly authorized committing completed work locally, superseding the no-commit restriction for this checkpoint. No push, new branch or main change is authorized. The pre-checkpoint HEAD was `f625430f476b87aa5b1b890b2c0d202fdfb8e0a3`; historical entries below retain their original branch/commit evidence. Preserve the black/silver UI, datasets, ledger, model evidence and unrelated files. Its specialist agents are application components; no Codex subagents are used.
+Current Phase 6 work is on `codex/phase-6-supervisor`. See the [local Qwen workspace guide](LOCAL_WORKSPACE.md) for setup and verification. The earlier assessment environment remains separate and scheduled work remains paused.
 
 ## Product direction
 
@@ -303,3 +303,13 @@ The supervisor can now present a cited weekly draft and answer follow-ups about 
 Verification on Python 3.11.9 covered `tests/platform` and `tests/foundation`. **259 tests passed and 2 were skipped** because no disposable PostgreSQL server was configured. The suite included authenticated FastAPI requests for the scenario, weekly draft, rating and overdue-ticket answers. Ruff lint and formatting passed across the specialist package and both test directories. The local JUnit report is `.retailops/phase6-weekly-regression-dec13.xml`.
 
 The local service at `127.0.0.1:11434` was unavailable. Actual Ollama routing quality and broader language coverage remain open. This checkpoint used isolated fixtures and local rules. The daily deployment and scheduled work were outside this development run.
+
+### Phase 6 local Qwen workspace on 14 December 2026
+
+The [local demo](LOCAL_WORKSPACE.md) uses a new 18-month assistant snapshot, nine indexed sample chunks and seven days of independent simulated activity for 192 products across two stores. Existing assessment databases remain separate. Passwords, encryption keys, model files and databases stay local. No scheduled worker was started.
+
+With `qwen2.5:7b`, the classifier matched the expected reader set and client mode on 36 of 36 synthetic development questions. The median was 885 ms and the maximum was 1,516 ms, with 14,955 input and 420 output tokens. These figures describe one warm run with a fixed set. Independent answer-quality evaluation and broader questions remain open.
+
+A browser run with disposable accounts verified sign-in, the briefing, five real model routes including the four-reader summary, a demand scenario, a weekly report and follow-up, and independent draft approval without sending. An earlier GPU initialization failure triggered the labeled local fallback. A subsequent load and browser run succeeded. The assistant displays the configured model only on a successful model route.
+
+Python 3.11 regression checks passed 308 tests across platform, foundation and live demo, plus four new launcher tests. Two optional PostgreSQL cases were skipped without a disposable server. The React production build and Ruff checks passed.
