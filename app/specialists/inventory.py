@@ -12,6 +12,7 @@ from app.security.policy import PERMISSIONS, AccessDenied
 from app.specialists.candidate import Candidate
 from app.specialists.contracts import Finding, InventoryQuery, Metric, Source, SpecialistResult
 from app.specialists.errors import CandidateChanged as CandidateChanged
+from app.specialists.sales import previous_day
 from app.specialists.stockout import assumption, projection
 
 
@@ -147,8 +148,9 @@ class Inventory(Candidate):
         metric("on_hand", on_hand, "units", "stock")
         metric("as_of", self.as_of.isoformat(), "date", "stock")
         metric("history_days", len(history), "days", "stock")
+        previous_day(self, context, query, metrics, sources)
         limits = [
-            "SYNTHETIC candidate; not connected to the active daily ledger.",
+            "SYNTHETIC sales and stock at the indicated snapshot date.",
             "Deterministic calculations, not an LLM decision or calibrated confidence.",
             "Forecast targets fulfilled sales; stockouts may censor demand.",
             "No purchase orders, transfers or stock changes are executed.",
@@ -218,7 +220,14 @@ class Inventory(Candidate):
                 "days squared",
                 "supplier",
             )
-            if len(data) > 4 and lead > 1.5 * mean(r["actual_lead_days"] for r in data[:-4]):
+            baseline = mean(r["actual_lead_days"] for r in data[:-4]) if len(data) > 4 else None
+            metric(
+                "supplier_lead_ratio",
+                lead / baseline if baseline else None,
+                "recent / earlier mean",
+                "supplier",
+            )
+            if baseline and lead > 1.5 * baseline:
                 alerts.append(
                     Finding(
                         code="supplier_delay",
@@ -233,6 +242,21 @@ class Inventory(Candidate):
         metric("lead_time_used", round(lead, 4), "days", lead_source)
         metric("safety_stock", safety, "units", "sales", lead_source)
         metric("reorder_point", reorder, "units", "sales", lead_source)
+        metric(
+            "reorder_gap_units",
+            max(0, reorder - on_hand),
+            "units below reorder point",
+            "sales",
+            "stock",
+            lead_source,
+        )
+        metric(
+            "days_cover",
+            round(on_hand / average, 2) if average else None,
+            "days before receipts",
+            "sales",
+            "stock",
+        )
         metric("forecast_14_days", round(average * 14, 4), "units", "sales")
         sources["assumption"] = assumption(context, query.demand_change)
         scenario = (

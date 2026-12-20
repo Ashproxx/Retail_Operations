@@ -17,6 +17,7 @@ from app.specialists.contracts import (
     SpecialistResult,
 )
 from app.specialists.project_answers import project_row
+from app.specialists.sales import previous_day
 
 if TYPE_CHECKING:
     from app.specialists.inventory import Inventory
@@ -149,6 +150,7 @@ def inventory_portfolio(
                 sources=[ref, "catalog"],
             )
         )
+    previous_day(owner, context, query, metrics, sources)
     return owner.result(
         agent="inventory",
         status="success" if complete else "insufficient_data",

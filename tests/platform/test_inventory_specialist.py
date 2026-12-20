@@ -58,8 +58,18 @@ def test_metrics_backtest_citations_and_read_only_database(inventory, candidate)
     assert result.status == "success" and result.confidence is None
     assert result.metrics["on_hand"].value == 2
     assert result.metrics["lead_time_used"].value == 18
+    assert result.metrics["supplier_lead_ratio"].value > 1.5
+    assert result.metrics["reorder_gap_units"].value == result.metrics["reorder_point"].value - 2
+    assert result.metrics["previous_day_date"].value == "2026-11-30"
     assert {"supplier_delay", "reorder_review", "censored_sales"} <= {a.code for a in result.alerts}
     with inventory.engine.connect() as connection:
+        previous = connection.execute(
+            select(WorldSale.quantity, WorldSale.returns, WorldSale.revenue_cents).where(
+                WorldSale.sku_id == "sku-001", WorldSale.day == date(2026, 11, 30)
+            )
+        ).one()
+        assert result.metrics["previous_day_sold_units"].value == previous.quantity - previous.returns
+        assert result.metrics["previous_day_revenue_cents"].value == previous.revenue_cents
         values = (
             connection.execute(
                 select(WorldSale.quantity)
