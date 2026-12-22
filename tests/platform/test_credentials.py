@@ -1,23 +1,20 @@
 """Real cryptography and persisted MFA state, using isolated synthetic accounts."""
 
 import json
-import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from uuid import uuid4
 
 import pyotp
 import pytest
 from alembic import command
 from sqlalchemy import create_engine, select, text
-from sqlalchemy.engine import make_url
 from sqlalchemy.exc import IntegrityError
 
 from app.api.schemas import RequestContext, Role
 from app.auth.credentials import Credentials
 from app.auth.crypto import SecretCorrupted, Secrets
 from app.auth.models import Account, AuthEvent, AuthState, Challenge, RecoveryCode
-from app.db.migrate import configuration, upgrade, validated_url
+from app.db.migrate import configuration, upgrade
 from app.security.policy import AccessDenied, AuthenticationFailed
 from app.services.database_service import Database
 
@@ -324,23 +321,10 @@ def test_reopening_with_wrong_key_fails_without_changing_credentials(auth) -> No
     assert restarted.begin(EMAIL, PASSWORD).purpose == "login"
 
 
-def test_postgres_mfa_concurrency_and_immutable_audit() -> None:
-    raw = os.environ.get("RETAILOPS_TEST_POSTGRES_URL")
-    if not raw:
-        pytest.skip("No disposable local PostgreSQL test service configured")
-    parsed = make_url(validated_url(raw))
-    assert parsed.host in {"localhost", "127.0.0.1"} and parsed.database.endswith("_test")
-    schema = "retailops_test_" + uuid4().hex
-    engine = create_engine(parsed, hide_parameters=True)
-    database = None
+def test_postgres_mfa_concurrency_and_immutable_audit(postgres_url: str) -> None:
+    upgrade(postgres_url)
+    database = Database(postgres_url, schema_mode="migrated")
     try:
-        with engine.begin() as connection:
-            connection.execute(text(f'CREATE SCHEMA "{schema}"'))
-        url = parsed.update_query_dict({"options": f"-csearch_path={schema}"}).render_as_string(
-            hide_password=False
-        )
-        upgrade(url)
-        database = Database(url, schema_mode="migrated")
         clock = [1_800_000_000]
         service = Credentials(database, KEY, clock=lambda: clock[0])
         identity, otp, result = enroll(service, clock)
@@ -378,8 +362,4 @@ def test_postgres_mfa_concurrency_and_immutable_audit() -> None:
         assert service.verify(proof.token.get_secret_value(), otp.at(clock[0])).account_id == identity
         service.verify_audit()
     finally:
-        if database:
-            database.close()
-        with engine.begin() as connection:
-            connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
-        engine.dispose()
+        database.close()

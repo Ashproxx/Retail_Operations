@@ -1,7 +1,7 @@
 name: Multi-agent foundation
 on:
   push:
-    branches: [codex/black-silver-ui]
+    branches: [codex/black-silver-ui, omer]
   pull_request:
 permissions:
   contents: read
@@ -28,6 +28,7 @@ jobs:
       HF_HUB_OFFLINE: '1'
       TRANSFORMERS_OFFLINE: '1'
       RETAILOPS_TEST_POSTGRES_URL: postgresql+psycopg://retailops:ci-fixture-only@localhost:5432/retailops_foundation_test
+      RETAILOPS_REQUIRE_POSTGRES_TESTS: '1'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -36,6 +37,7 @@ jobs:
           cache: pip
       - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip check
       - run: python -m ruff check
       - run: python -m ruff format --check
       - run: python -m pytest tests/platform tests/foundation -q
@@ -63,6 +65,7 @@ jobs:
       - run: docker compose -f compose.multi-agent.yml restart api
       - run: docker compose -f compose.multi-agent.yml up --wait --wait-timeout 120 api
       - run: curl --fail http://127.0.0.1:8005/health
+      - run: docker compose -f compose.multi-agent.yml exec -T api python -m app.db check
       - if: always()
         run: docker compose -f compose.multi-agent.yml down
 
@@ -88,6 +91,7 @@ jobs:
       - run: python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install -r requirements-dev.txt
       - run: npm ci --no-audit --no-fund
+      - run: node --test tests/*/*.test.*js
       - run: npm run build:workspace
       - run: python -m scripts.check_workspace_assets
       - run: python -m pytest tests/platform/test_workspace.py tests/platform/test_client_relations.py -q

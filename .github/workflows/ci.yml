@@ -1,7 +1,7 @@
 name: Integration candidate QA
 on:
   push:
-    branches: [integration/release-candidate, integration/conversational-retailops, integration/dual-model-retailops, codex/black-silver-ui]
+    branches: [integration/release-candidate, integration/conversational-retailops, integration/dual-model-retailops, codex/black-silver-ui, omer]
   pull_request:
 permissions:
   contents: read

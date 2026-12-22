@@ -5,13 +5,12 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from uuid import uuid4
 
 import pytest
 from alembic import command
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, inspect, select, text
-from sqlalchemy.engine import Engine, make_url
+from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
 
 from app.api.schemas import RequestContext, Role
@@ -175,6 +174,10 @@ def test_postgres_offline_sql_is_frozen_and_does_not_include_credentials() -> No
     assert "private" not in result
     assert "offline_test" not in result
     assert "20261201_0002" in result
+    assert "20261201_0003" in result
+    assert "20261201_0004" in result
+    assert "CREATE TABLE world_sales" in result
+    assert "CONSTRAINT world_stock_balance" in result
     assert "CREATE TRIGGER auth_events_immutable" in result
     assert "CREATE TRIGGER auth_events_no_truncate" in result
     assert result.count("CREATE TABLE") == 27
@@ -209,23 +212,62 @@ def test_cli_missing_url_and_failures_are_sanitized(tmp_path: Path) -> None:
     assert not (tmp_path / "retailops.db").exists()
 
 
-def test_postgres_migration_scoped_reads_and_rollback() -> None:
-    raw_url = os.environ.get("RETAILOPS_TEST_POSTGRES_URL")
-    if not raw_url:
-        pytest.skip("No disposable local PostgreSQL test service configured")
-    parsed = make_url(validated_url(raw_url))
-    assert parsed.host in {"localhost", "127.0.0.1"}
-    assert parsed.database.endswith("_test")
-    schema = "retailops_test_" + uuid4().hex
-    engine = create_engine(parsed, hide_parameters=True)
+@pytest.mark.parametrize(
+    "url",
+    [
+        "sqlite+pysqlite:///sandbox_test",
+        "postgresql+psycopg://outside.invalid/sandbox_test",
+        "postgresql+psycopg://localhost/production",
+        "postgresql+psycopg://127.0.0.1/sandbox_test?host=outside.invalid",
+    ],
+)
+def test_postgres_fixture_refuses_unsafe_targets(request, monkeypatch, url: str) -> None:
+    monkeypatch.setenv("RETAILOPS_TEST_POSTGRES_URL", url)
+    with pytest.raises(ValueError, match="Use a local"):
+        request.getfixturevalue("postgres_url")
+
+
+@pytest.mark.parametrize("override", ["PGHOSTADDR", "PGSERVICE"])
+def test_postgres_fixture_refuses_inherited_routing(request, monkeypatch, override: str) -> None:
+    monkeypatch.setenv("RETAILOPS_TEST_POSTGRES_URL", "postgresql+psycopg://127.0.0.1/sandbox_test")
+    monkeypatch.setenv(override, "invalid")
+    with pytest.raises(pytest.fail.Exception, match=override):
+        request.getfixturevalue("postgres_url")
+
+
+def test_postgres_required_mode_cannot_silently_skip(request, monkeypatch) -> None:
+    monkeypatch.delenv("RETAILOPS_TEST_POSTGRES_URL", raising=False)
+    monkeypatch.setenv("RETAILOPS_REQUIRE_POSTGRES_TESTS", "1")
+    with pytest.raises(pytest.fail.Exception, match="require RETAILOPS_TEST_POSTGRES_URL"):
+        request.getfixturevalue("postgres_url")
+
+
+def test_postgres_migration_scoped_reads_and_rollback(postgres_url: str) -> None:
+    assert_persistence_and_scope(postgres_url)
+
+
+def test_postgres_restart_and_schema_drift(postgres_url: str, tmp_path: Path) -> None:
+    config = RuntimeSettings(
+        _env_file=None,
+        database_url=postgres_url,
+        state_dir=tmp_path / "state",
+        schema_mode="migrated",
+        llm_provider="deterministic",
+    )
+    upgrade(postgres_url)
+    with TestClient(create_app(config)) as client:
+        assert client.get("/health").status_code == 200
+        with client.app.state.database.session() as session:
+            session.add(StoreRow(id="S1", name="Restart fixture"))
+    with TestClient(create_app(config)) as client:
+        assert client.get("/api/retail/options").status_code == 401
+        with client.app.state.database.session() as session:
+            assert session.get(StoreRow, "S1").name == "Restart fixture"
+    engine = create_engine(postgres_url)
     try:
         with engine.begin() as connection:
-            connection.execute(text(f'CREATE SCHEMA "{schema}"'))
-        url = parsed.update_query_dict({"options": f"-csearch_path={schema}"}).render_as_string(
-            hide_password=False
-        )
-        assert_persistence_and_scope(url)
+            connection.execute(text("ALTER TABLE world_sales RENAME COLUMN closing TO damaged"))
     finally:
-        with engine.begin() as connection:
-            connection.execute(text(f'DROP SCHEMA IF EXISTS "{schema}" CASCADE'))
         engine.dispose()
+    with pytest.raises(RuntimeError, match="schema differs"), TestClient(create_app(config)):
+        pass
