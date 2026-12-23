@@ -7,11 +7,11 @@ from uuid import uuid4
 
 import jwt
 from pydantic import SecretStr
-from sqlalchemy import select
+from sqlalchemy import select, tuple_, update
 
 from app.api.schemas import RequestContext, Role
 from app.auth.credentials import Credentials, VerifiedIdentity
-from app.auth.models import Account, LoginSession, RefreshToken
+from app.auth.models import Account, AuthEvent, LoginSession, RecoveryCode, RefreshToken
 from app.security.policy import AuthenticationFailed
 
 ACCESS_SECONDS = 900
@@ -19,6 +19,14 @@ IDLE_SECONDS = 1800
 SESSION_SECONDS = 28800
 ISSUER = "retailops-local"
 AUDIENCE = "retailops-web"
+ALERTS = {
+    ("account_lock", "locked"): "Sign-in was locked after repeated failures.",
+    ("session_refresh", "replay_revoked"): "A reused refresh token caused a session to be revoked.",
+    ("recovery_verify", "success"): "A recovery code was used to sign in.",
+    ("recovery_rotate", "success"): "Recovery codes were replaced.",
+    ("reset_issue", "success"): "An operator issued a password reset code.",
+    ("reset_redeem", "success"): "Your password was reset and previous sessions were closed.",
+}
 
 
 @dataclass(frozen=True)
@@ -134,22 +142,27 @@ class Sessions:
             and account.version == row.version
         )
 
+    def _owner(self, session, claims: dict, now: int, csrf: str | None = None) -> Account:
+        row = session.get(LoginSession, claims["sid"])
+        account = session.get(Account, claims["sub"])
+        if (
+            not self._active(row, account, now)
+            or row.account_id != account.id
+            or row.version != claims["ver"]
+            or claims["exp"] <= now
+        ):
+            raise AuthenticationFailed("Authentication required.")
+        if csrf is not None and not hmac.compare_digest(
+            row.csrf_digest, self.credentials.secrets.digest("csrf", csrf)
+        ):
+            raise AuthenticationFailed("Invalid request verification.")
+        row.last_seen = now
+        return account
+
     def authenticate(self, token: str, session_id: str, csrf: str | None = None) -> RequestContext:
         claims = self._claims(token)
         with self.credentials._transaction() as (session, _, now):
-            row = session.get(LoginSession, claims["sid"])
-            account = session.get(Account, claims["sub"])
-            if (
-                not self._active(row, account, now)
-                or row.account_id != account.id
-                or row.version != claims["ver"]
-            ):
-                raise AuthenticationFailed("Authentication required.")
-            if csrf is not None and not hmac.compare_digest(
-                row.csrf_digest, self.credentials.secrets.digest("csrf", csrf)
-            ):
-                raise AuthenticationFailed("Invalid request verification.")
-            row.last_seen = now
+            account = self._owner(session, claims, now, csrf)
             identity = self.credentials._identity(account)
             return RequestContext(
                 principal_id=identity.principal_id,
@@ -184,10 +197,53 @@ class Sessions:
             raise AuthenticationFailed("Authentication required.")
         return result
 
+    def rotate_recovery(self, token: str, csrf: str, password: str, code: str) -> tuple[SecretStr, ...]:
+        """Require an owned session, password and unused TOTP in one serialized transaction."""
+        claims = self._claims(token)
+        result = None
+        with self.credentials._transaction() as (session, state, now):
+            account = self._owner(session, claims, now, csrf)
+            if account.locked_until <= now:
+                if self.credentials.secrets.verify_password(
+                    account.password_hash, password
+                ) and self.credentials._factor(session, account, now, code, False):
+                    account.failures = account.locked_until = 0
+                    session.execute(
+                        update(RecoveryCode)
+                        .where(RecoveryCode.account_id == account.id, RecoveryCode.used_at.is_(None))
+                        .values(used_at=now)
+                    )
+                    result = self.credentials._recovery_codes(session, account)
+                else:
+                    self.credentials._fail(session, state, account, now)
+            self.credentials._audit(
+                session, state, now, account, "recovery_rotate", "success" if result else "denied", account.id
+            )
+        if not result:
+            raise AuthenticationFailed("Authentication required.")
+        return result
+
+    def alerts(self, token: str) -> list[dict]:
+        claims = self._claims(token)
+        with self.credentials._transaction() as (session, _, now):
+            account = self._owner(session, claims, now)
+            return [
+                {"at": row.at, "message": ALERTS[row.action, row.outcome]}
+                for row in session.scalars(
+                    select(AuthEvent)
+                    .where(
+                        AuthEvent.account_id == account.id,
+                        tuple_(AuthEvent.action, AuthEvent.outcome).in_(list(ALERTS)),
+                    )
+                    .order_by(AuthEvent.sequence.desc())
+                    .limit(10)
+                )
+            ]
+
     def listing(self, token: str) -> list[dict]:
         claims = self._claims(token)
-        self.authenticate(token, "session-list")
         with self.credentials._transaction() as (session, _, now):
+            account = self._owner(session, claims, now)
             return [
                 {
                     "id": r.id,
@@ -201,13 +257,13 @@ class Sessions:
                         LoginSession.account_id == claims["sub"], LoginSession.revoked.is_(False)
                     )
                 )
-                if self._active(r, session.get(Account, r.account_id), now)
+                if self._active(r, account, now)
             ]
 
     def revoke(self, token: str, csrf: str, target: str | None = None) -> bool:
         claims = self._claims(token)
-        self.authenticate(token, "session-revoke", csrf)
         with self.credentials._transaction() as (session, state, now):
+            self._owner(session, claims, now, csrf)
             row = session.get(LoginSession, target or claims["sid"])
             if not row or row.account_id != claims["sub"]:
                 raise AuthenticationFailed("Authentication required.")

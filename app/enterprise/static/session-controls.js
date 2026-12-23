@@ -15,7 +15,8 @@
     const request = new Request(input, {...options, headers});
     const retry = request.clone();
     const response = await original(request);
-    if (response.status !== 401 || ['/api/password/begin','/api/password/setup','/api/password/complete','/api/password/enroll','/api/password/refresh','/api/auth/logout'].includes(url.pathname)) return response;
+    // A rejected credential must never be submitted a second time as a refresh retry.
+    if (response.status !== 401 || ['/api/password/begin','/api/password/setup','/api/password/complete','/api/password/enroll','/api/password/accept-invite','/api/password/reset','/api/password/recovery/rotate','/api/password/refresh','/api/auth/logout'].includes(url.pathname)) return response;
     if (!refreshing) refreshing = original('/api/password/refresh', {method:'POST',headers:{'Content-Type':'application/json','X-RetailOps-Request':'1','X-CSRF-Token':token},body:'{}'}).then(r => r.ok).catch(() => false).finally(() => {refreshing = null;});
     return await refreshing ? original(retry) : response;
   };

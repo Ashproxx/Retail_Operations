@@ -37,6 +37,20 @@ class FactorInput(ProofInput):
     recovery: bool = False
 
 
+class InvitationInput(ProofInput):
+    password: SecretStr = Field(min_length=15, max_length=128)
+
+
+class ResetInput(FactorInput):
+    password: SecretStr = Field(min_length=15, max_length=128)
+
+
+class RotationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    password: SecretStr = Field(min_length=15, max_length=128)
+    code: SecretStr = Field(min_length=6, max_length=6)
+
+
 class RevokeInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     session_id: str = Field(min_length=36, max_length=36)
@@ -176,6 +190,26 @@ def login_page() -> FileResponse:
     )
 
 
+@router.post("/accept-invite")
+def accept_invite(body: InvitationInput, request: Request):
+    service(request).credentials.redeem(
+        body.challenge.get_secret_value(), purpose="invite", password=body.password.get_secret_value()
+    )
+    return {"ok": True}
+
+
+@router.post("/reset")
+def reset_password(body: ResetInput, request: Request):
+    service(request).credentials.redeem(
+        body.challenge.get_secret_value(),
+        purpose="reset",
+        password=body.password.get_secret_value(),
+        code=body.code.get_secret_value(),
+        recovery=body.recovery,
+    )
+    return {"ok": True}
+
+
 @router.post("/begin")
 def begin(body: PasswordInput, request: Request):
     try:
@@ -231,6 +265,22 @@ def refresh(request: Request, response: Response):
 @router.get("/sessions")
 def listing(request: Request):
     return {"sessions": service(request).sessions.listing(request.cookies.get(ACCESS, ""))}
+
+
+@router.get("/alerts")
+def alerts(request: Request):
+    return {"alerts": service(request).sessions.alerts(request.cookies.get(ACCESS, ""))}
+
+
+@router.post("/recovery/rotate")
+def rotate_recovery(body: RotationInput, request: Request):
+    codes = service(request).sessions.rotate_recovery(
+        request.cookies.get(ACCESS, ""),
+        request.headers.get("x-csrf-token", ""),
+        body.password.get_secret_value(),
+        body.code.get_secret_value(),
+    )
+    return {"recovery_codes": [c.get_secret_value() for c in codes]}
 
 
 @router.post("/revoke")

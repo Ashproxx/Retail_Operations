@@ -13,12 +13,12 @@ from uuid import uuid4
 
 import pyotp
 from pydantic import SecretStr
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.api.schemas import RequestContext, Role
-from app.auth.crypto import SecretCorrupted, Secrets, email_key
-from app.auth.models import Account, AuthEvent, AuthState, Challenge, RecoveryCode
+from app.auth.crypto import SecretCorrupted, Secrets, email_key, valid_password
+from app.auth.models import Account, AuthEvent, AuthState, Challenge, LoginSession, RecoveryCode
 from app.security.policy import AccessDenied, AuthenticationFailed
 from app.services.database_service import Database
 
@@ -26,6 +26,7 @@ ZERO = "0" * 64
 CHALLENGE_SECONDS = 300
 LOCK_SECONDS = 900
 FAILURE_LIMIT = 5
+HANDOFF_SECONDS = 900
 
 
 @dataclass(frozen=True)
@@ -134,7 +135,31 @@ class Credentials:
         role: Role,
         store_ids: list[str],
     ) -> str:
-        identity = None
+        if not isinstance(password, str):
+            raise ValueError("Supply a password for direct provisioning.")
+        identity, _ = self._create(admin, email, password, principal_id, role, store_ids)
+        return identity
+
+    def invite(
+        self, admin: RequestContext, *, email: str, principal_id: str, role: Role, store_ids: list[str]
+    ) -> PasswordProof:
+        """Create an inert account and hand off a one-use invitation through a trusted operator."""
+        _, invitation = self._create(admin, email, None, principal_id, role, store_ids)
+        if invitation is None:
+            raise RuntimeError("Missing invitation.")
+        return invitation
+
+    def _create(
+        self,
+        admin: RequestContext,
+        email: str,
+        password: str | None,
+        principal_id: str,
+        role: Role,
+        store_ids: list[str],
+    ) -> tuple[str, PasswordProof | None]:
+        account = None
+        invitation = None
         with self._transaction() as (session, state, now):
             if admin.role != Role.ADMIN:
                 self._audit(session, state, now, None, "provision", "denied", admin.principal_id)
@@ -159,8 +184,10 @@ class Credentials:
                     principal_cipher=self.secrets.seal(identity, "principal", principal_id),
                     role=role.value,
                     store_ids=sorted(set(store_ids)),
-                    password_hash=self.secrets.hash_password(password),
-                    status="pending",
+                    password_hash=self.secrets.hash_password(
+                        password if password is not None else secrets.token_urlsafe(32)
+                    ),
+                    status="pending" if password is not None else "invited",
                     totp_cipher=None,
                     pending_totp_cipher=None,
                     last_totp_step=-1,
@@ -172,17 +199,106 @@ class Credentials:
                 session.add(account)
                 session.flush()
                 self._audit(session, state, now, account, "provision", "success", admin.principal_id)
-        if identity is None:
+                if password is None:
+                    invitation = self._new_proof(session, account, now, "invite", HANDOFF_SECONDS)
+                    self._audit(session, state, now, account, "invite_issue", "success", admin.principal_id)
+        if account is None:
             raise AccessDenied("Only an authenticated administrator may provision credentials.")
-        return identity
+        return account.id, invitation
+
+    def _new_proof(
+        self, session: Session, account: Account, now: int, purpose: str, lifetime: int
+    ) -> PasswordProof:
+        session.execute(delete(Challenge).where(Challenge.account_id == account.id))
+        token = secrets.token_urlsafe(32)
+        expires = now + lifetime
+        session.add(
+            Challenge(
+                digest=self.secrets.digest("challenge", token),
+                account_id=account.id,
+                purpose=purpose,
+                expires_at=expires,
+                version=account.version,
+            )
+        )
+        return PasswordProof(SecretStr(token), purpose, expires)
+
+    def issue_handoff(self, admin: RequestContext, *, email: str, purpose: str) -> PasswordProof:
+        """Issue or replace an invitation/reset. Existing role and scope are never changed."""
+        expected = {"invite": "invited", "reset": "active"}.get(purpose)
+        if not expected:
+            raise ValueError("Invalid handoff purpose.")
+        result = None
+        with self._transaction() as (session, state, now):
+            account = None
+            if admin.role == Role.ADMIN:
+                account = session.scalar(
+                    select(Account).where(
+                        Account.email_lookup == self.secrets.digest("email", email_key(email))
+                    )
+                )
+            if account and account.status == expected and account.locked_until <= now:
+                result = self._new_proof(session, account, now, purpose, HANDOFF_SECONDS)
+            self._audit(
+                session,
+                state,
+                now,
+                account,
+                purpose + "_issue",
+                "success" if result else "denied",
+                admin.principal_id,
+            )
+        if not result:
+            raise AccessDenied("Cannot issue this account handoff.")
+        return result
 
     @staticmethod
-    def _fail(session: Session, account: Account, now: int) -> None:
+    def _revoke_all(session: Session, account: Account) -> None:
+        account.version += 1
+        session.execute(
+            update(LoginSession)
+            .where(LoginSession.account_id == account.id, LoginSession.revoked.is_(False))
+            .values(revoked=True)
+        )
+        session.execute(delete(Challenge).where(Challenge.account_id == account.id))
+
+    def redeem(
+        self, token: str, *, purpose: str, password: str, code: str = "", recovery: bool = False
+    ) -> None:
+        """Set an initial password or reset it with a second factor. Never issue a session."""
+        if purpose not in {"invite", "reset"} or not valid_password(password):
+            raise AuthenticationFailed("Invalid account handoff.")
+        accepted = False
+        with self._transaction() as (session, state, now):
+            pair = self._challenge(session, token, purpose, now)
+            account = pair[1] if pair else None
+            if account:
+                if purpose == "invite":
+                    accepted = not code and not recovery
+                else:
+                    accepted = self._factor(session, account, now, code, recovery)
+                    if not accepted:
+                        self._fail(session, state, account, now)
+                if accepted:
+                    account.password_hash = self.secrets.hash_password(password)
+                    account.failures = account.locked_until = 0
+                    account.status = "pending" if purpose == "invite" else "active"
+                    self._revoke_all(session, account)
+            self._audit(
+                session, state, now, account, purpose + "_redeem", "success" if accepted else "denied"
+            )
+        if not accepted:
+            raise AuthenticationFailed("Invalid account handoff.")
+
+    def _fail(self, session: Session, state: AuthState, account: Account, now: int) -> None:
+        if account.locked_until and account.locked_until <= now:
+            account.failures = account.locked_until = 0
         account.failures += 1
         if account.failures >= FAILURE_LIMIT:
             account.locked_until = now + LOCK_SECONDS
             session.execute(delete(Challenge).where(Challenge.account_id == account.id))
             account.pending_totp_cipher = None
+            self._audit(session, state, now, account, "account_lock", "locked")
 
     def begin(self, email: str, password: str) -> PasswordProof:
         address = email_key(email)
@@ -200,22 +316,11 @@ class Credentials:
                 if correct:
                     if self.secrets.passwords.check_needs_rehash(account.password_hash):
                         account.password_hash = self.secrets.hash_password(password)
-                    session.execute(delete(Challenge).where(Challenge.account_id == account.id))
                     account.pending_totp_cipher = None
-                    token = secrets.token_urlsafe(32)
                     purpose = "enroll" if account.status == "pending" else "login"
-                    session.add(
-                        Challenge(
-                            digest=self.secrets.digest("challenge", token),
-                            account_id=account.id,
-                            purpose=purpose,
-                            expires_at=now + CHALLENGE_SECONDS,
-                            version=account.version,
-                        )
-                    )
-                    result = PasswordProof(SecretStr(token), purpose, now + CHALLENGE_SECONDS)
+                    result = self._new_proof(session, account, now, purpose, CHALLENGE_SECONDS)
                 else:
-                    self._fail(session, account, now)
+                    self._fail(session, state, account, now)
             self._audit(
                 session, state, now, account, "password", "challenge" if result else "denied", address
             )
@@ -232,7 +337,7 @@ class Credentials:
         if not challenge or challenge.purpose != purpose or challenge.expires_at <= now:
             return None
         account = session.get(Account, challenge.account_id)
-        expected = "pending" if purpose == "enroll" else "active"
+        expected = {"enroll": "pending", "invite": "invited", "reset": "active", "login": "active"}[purpose]
         if account.status != expected or account.locked_until > now or account.version != challenge.version:
             return None
         return challenge, account
@@ -307,39 +412,43 @@ class Credentials:
                 session.delete(pair[0])
                 result = Enrollment(self._identity(account), self._recovery_codes(session, account))
             elif account:
-                self._fail(session, account, now)
+                self._fail(session, state, account, now)
             self._audit(session, state, now, account, "totp_confirm", "success" if result else "denied")
         if result is None:
             raise AuthenticationFailed("Invalid or expired authentication challenge.")
         return result
+
+    def _factor(self, session: Session, account: Account, now: int, code: str, recovery: bool) -> bool:
+        if recovery:
+            if not isinstance(code, str) or not re.fullmatch(r"[A-Za-z0-9_-]{24}", code):
+                return False
+            record = session.get(RecoveryCode, self.secrets.digest("recovery/" + account.id, code))
+            if record and record.account_id == account.id and record.used_at is None:
+                record.used_at = now
+                return True
+        elif account.totp_cipher:
+            try:
+                secret = self.secrets.open(account.id, "totp", account.totp_cipher)
+                step = self._step(secret, code, now, account.last_totp_step)
+                if step is not None:
+                    account.last_totp_step = step
+                    return True
+            except SecretCorrupted:
+                pass
+        return False
 
     def verify(self, token: str, code: str, *, recovery: bool = False) -> VerifiedIdentity:
         result = None
         with self._transaction() as (session, state, now):
             pair = self._challenge(session, token, "login", now)
             account = pair[1] if pair else None
-            accepted = False
             if account:
-                if recovery and isinstance(code, str) and re.fullmatch(r"[A-Za-z0-9_-]{24}", code):
-                    record = session.get(RecoveryCode, self.secrets.digest("recovery/" + account.id, code))
-                    if record and record.account_id == account.id and record.used_at is None:
-                        record.used_at = now
-                        accepted = True
-                elif not recovery and account.totp_cipher:
-                    try:
-                        secret = self.secrets.open(account.id, "totp", account.totp_cipher)
-                        step = self._step(secret, code, now, account.last_totp_step)
-                        if step is not None:
-                            account.last_totp_step = step
-                            accepted = True
-                    except SecretCorrupted:
-                        pass
-                if accepted:
+                if self._factor(session, account, now, code, recovery):
                     result = self._identity(account)
                     account.failures, account.locked_until = 0, 0
                     session.delete(pair[0])
                 else:
-                    self._fail(session, account, now)
+                    self._fail(session, state, account, now)
             action = "recovery_verify" if recovery else "totp_verify"
             self._audit(session, state, now, account, action, "success" if result else "denied")
         if result is None:
@@ -352,9 +461,8 @@ class Credentials:
             account = session.get(Account, account_id) if admin.role == Role.ADMIN else None
             if account:
                 account.status = "disabled"
-                account.version += 1
                 account.pending_totp_cipher = None
-                session.execute(delete(Challenge).where(Challenge.account_id == account.id))
+                self._revoke_all(session, account)
                 accepted = True
             self._audit(
                 session,

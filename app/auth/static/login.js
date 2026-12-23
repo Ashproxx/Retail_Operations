@@ -1,6 +1,8 @@
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
+  const mode = new URLSearchParams(location.search);
+  const resetting = mode.has('reset');
   let challenge = '', enrolling = false, busy = false;
   const status = text => { $('status').textContent = text; $('status').focus(); };
   async function api(path, body) {
@@ -10,10 +12,39 @@
   }
   async function run(action) {
     if (busy) return;
+    $('status').textContent = '';
     busy = true; document.querySelectorAll('button').forEach(b => b.disabled = true);
     try { await action(); } catch (error) { status(error.message); }
     finally { busy = false; document.querySelectorAll('button').forEach(b => b.disabled = false); }
   }
+  function showCodes(result) {
+    $('codes').textContent = result.recovery_codes.join('\n');
+    $('backup').hidden = false;
+    requestAnimationFrame(() => $('saved').focus());
+  }
+  $('handoff-form').addEventListener('submit', event => { event.preventDefault(); run(async () => {
+    const password = $('new-password').value;
+    if (password !== $('confirm-password').value) {
+      status('The passwords do not match. Enter them again.');
+      $('confirm-password').value = '';
+      $('confirm-password').focus();
+      return;
+    }
+    const body = {challenge: $('handoff').value.trim(), password};
+    if (resetting) {
+      body.code = $('reset-code').value.trim();
+      body.recovery = $('reset-recovery').checked;
+    }
+    try { await api(resetting ? 'reset' : 'accept-invite', body); }
+    finally { $('handoff-form').reset(); }
+    history.replaceState(null, '', '/login');
+    $('handoff-form').hidden = true;
+    $('password-form').hidden = false;
+    status(resetting
+      ? 'Password reset. Sign in again using a fresh authenticator code or another unused recovery code.'
+      : 'Password saved. Sign in to set up your authenticator.');
+    $('email').focus();
+  }); });
   $('password-form').addEventListener('submit', event => { event.preventDefault(); run(async () => {
     let proof;
     try { proof = await api('begin', {email:$('email').value,password:$('password').value}); }
@@ -27,14 +58,30 @@
   $('factor-form').addEventListener('submit', event => { event.preventDefault(); run(async () => {
     const result = await api(enrolling ? 'enroll' : 'complete', {challenge,code:$('code').value,recovery:!enrolling && $('recovery').checked});
     challenge = ''; $('code').value = ''; $('setup-key').textContent = ''; $('factor-form').hidden = true;
-    if (enrolling) { $('codes').textContent = result.recovery_codes.join('\n'); $('backup').hidden = false; $('saved').focus(); }
+    if (enrolling) showCodes(result);
     else location.assign('/models');
   }); });
   $('restart').addEventListener('click', () => location.replace('/login'));
   $('saved').addEventListener('click', () => { $('codes').textContent = ''; location.assign('/models'); });
+  $('rotation-form').addEventListener('submit', event => { event.preventDefault(); run(async () => {
+    let result;
+    try {
+      result = await api('recovery/rotate', {password: $('current-password').value, code: $('rotate-code').value});
+    } finally { $('rotation-form').reset(); }
+    $('sessions').hidden = true;
+    showCodes(result);
+  }); });
   async function sessions() {
-    const result = await api('sessions');
+    const [result, activity] = await Promise.all([api('sessions'), api('alerts')]);
     $('password-form').hidden = true; $('sessions').hidden = false; $('session-list').replaceChildren();
+    $('alerts').replaceChildren();
+    const messages = activity.alerts.map(row => new Date(row.at * 1000).toLocaleString() + ' · ' + row.message);
+    if (!messages.length) messages.push('No recent alerts.');
+    for (const message of messages) {
+      const item = document.createElement('li');
+      item.textContent = message;
+      $('alerts').append(item);
+    }
     for (const row of result.sessions) {
       const item = document.createElement('p'), button = document.createElement('button');
       item.textContent = (row.current ? 'This session' : 'Another session') + ' · started ' + new Date(row.created_at * 1000).toLocaleString() + ' ';
@@ -43,7 +90,21 @@
       item.append(button); $('session-list').append(item);
     }
   }
-  if (new URLSearchParams(location.search).has('sessions')) run(sessions);
+  // Discard setup material and one-time codes when leaving, including back/forward cache entries.
+  window.addEventListener('pagehide', () => {
+    challenge = '';
+    $('codes').textContent = $('setup-key').textContent = '';
+    document.querySelectorAll('form').forEach(form => form.reset());
+  });
+  window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+  if (resetting || mode.has('invite')) {
+    $('password-form').hidden = true;
+    $('handoff-title').textContent = resetting ? 'Reset your password' : 'Accept an invitation';
+    $('reset-factor').hidden = $('reset-code').disabled = !resetting;
+    $('handoff-form').hidden = false;
+    $('handoff').focus();
+  }
+  else if (mode.has('sessions')) run(sessions);
   else if (document.cookie.includes('retailops_csrf=')) run(async () => {
     // Resume after a page navigation when the short-lived access cookie has expired.
     try { await api('refresh', {}); location.replace('/models'); }

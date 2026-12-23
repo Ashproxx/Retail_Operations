@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import sys
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -40,6 +41,7 @@ if __name__ == "__main__":
         if password:
             from app.api.schemas import RequestContext, Role
             from app.auth.credentials import Credentials
+            from app.auth.roles import resolve_role
             from app.db.migrate import upgrade
             from app.services.database_service import Database
 
@@ -48,14 +50,25 @@ if __name__ == "__main__":
             upgrade(auth_url)
             database = Database(auth_url, schema_mode="migrated")
             try:
-                Credentials(database, key).provision(
-                    RequestContext(principal_id="fixture-admin", session_id="test", role=Role.ADMIN),
+                credentials = Credentials(database, key)
+                admin = RequestContext(principal_id="fixture-admin", session_id="test", role=Role.ADMIN)
+                credentials.provision(
+                    admin,
                     email="author@example.test",
                     password=password,
                     principal_id="author",
                     role=Role.MANAGEMENT,
                     store_ids=["location-2"],
                 )
+                if "--invite-pipe" in sys.argv and sys.stdin.readline().strip() == "invite":
+                    invitation = credentials.invite(
+                        admin,
+                        email="viewer@example.test",
+                        principal_id="viewer",
+                        role=resolve_role("viewer"),
+                        store_ids=["location-2"],
+                    )
+                    print("invite=" + invitation.token.get_secret_value(), flush=True)
             finally:
                 database.close()
             auth_settings.update(
