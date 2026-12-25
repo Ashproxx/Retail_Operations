@@ -191,3 +191,10 @@ python -m scripts.container_smoke --with-ollama --output validation-output/conta
 ```
 
 The last two commands need Ollama listening on port 11434 with `smollm2:135m` installed; the container command additionally needs the built `retailops-candidate` image and Docker. CI provisions both services and archives only non-secret measured reports. Retrieval uses 12 authored positive queries, six synthetic documents and two negative questions. Thresholds are development regression gates, not production accuracy certification. Container validation checks UID 10001, missing-token rejection, empty-database behavior, authorized query, denied store access, real-model draft, persistence across restart and owned feedback. Generated drafts are bounded to 256 tokens and remain separate from deterministic facts.
+
+## Development branches
+
+- `phase-1` preserves the foundation at `07f9283`. Only this branch guide and the CI triggers change at the checkpoint.
+- `phase-2` builds on that foundation with authentication, account recovery, role checks and browser tests. Use this branch for ongoing Phase 2 work.
+
+Pushes to either branch run **Multi-agent foundation** and **Integration candidate QA**. Check [GitHub Actions](https://github.com/Ashproxx/Retail_Operations/actions) for the results of a specific commit.
