@@ -22,7 +22,7 @@ Check a closed, checkpointed SQLite account database with `python -m app.auth.ro
 
 **Verification.** The [session browser suite](scripts/check_workspace_sessions.cjs) uses disposable accounts and the built workspace to check sign-in, invitations, resets, backup-code replacement, re-enrollment and alerts. The [role tests](tests/platform/test_role_access.py) cover the four specialists, supervisor, draft approvals, scope changes and retained application modules. See [credential storage and test limits](docs/multi-agent/CREDENTIALS.md).
 
-The [legacy browser check](scripts/check_phase3.cjs) uses separate Admin and HR sessions to verify aggregate-only Admin access and authorized HR search, attendance and compensation. The [workspace browser suite](scripts/check_workspace.cjs) checks the built interface against the running local APIs. These browser runs use synthetic data and loopback HTTP.
+The [legacy browser check](scripts/check_phase3.cjs) uses separate Admin and HR sessions to verify aggregate-only Admin access and authorized HR search, attendance and compensation. It waits for the session and both dataset cards to load, then checks mobile page width after the charts resize. The [workspace browser suite](scripts/check_workspace.cjs) checks the built interface against the running local APIs. These browser runs use synthetic data and loopback HTTP.
 
 ## Earlier assessment website
 

@@ -65,6 +65,17 @@ async function checkDataset(page,kind){
   }
 }
 
+async function checkMobileDataset(page,kind){
+  await page.setViewportSize(mobile);
+  // ECharts updates the backing canvas in ResizeObserver, after the card reflows.
+  await page.waitForFunction(kind=>{
+    const chart=document.querySelector('#dataset-'+kind+' .chart');
+    const canvas=chart?.querySelector('canvas');
+    return chart?.clientWidth>0 && canvas?.clientWidth===chart.clientWidth;
+  },kind);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,kind+' dataset mobile overflow');
+}
+
 async function sendQuestion(page,text){
   const count=await page.locator('.turn').count();
   await page.locator('#message').fill(text);
@@ -77,12 +88,14 @@ async function checkAdmin(page,base,token){
   const headers={Authorization:'Bearer '+token};
   const options=await (await fetch(base+'/api/retail/options',{headers})).json();
   await page.goto(base+'/models');assert.equal(await page.locator('.model-card').count(),0);assert.deepEqual(await page.locator('nav [data-nav]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href'))),['/models','/retail','/employees','/employee-work','/management','/datasets']);await page.screenshot({path:path.join(output,'models-desktop.png'),fullPage:true});
+  await page.locator('#connect').waitFor();
   await page.locator('nav a[href="/datasets"]').click();
   assert.equal(await page.locator('#datasets').isVisible(),true);
   await connect(page,token);
   await checkDataset(page,'products');
   assert.match(await page.locator('#dataset-products').innerText(),/not stock units/);
   const employees=page.locator('#dataset-employees');
+  await employees.locator('.finding').waitFor();
   assert.match(await employees.innerText(),/aggregates only/i);
   assert.equal(await employees.locator('.dataset-pager, :scope > .table-wrap').count(),0);
   if(!db){
@@ -90,9 +103,8 @@ async function checkAdmin(page,base,token){
     assert.equal(await employees.locator('.chart, table').count(),0);
   }
   await page.screenshot({path:path.join(output,'datasets-desktop.png'),fullPage:true});
-  await page.setViewportSize(mobile);
+  await checkMobileDataset(page,'products');
   await page.screenshot({path:path.join(output,'datasets-mobile.png'),fullPage:true});
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'dataset mobile overflow');
   await page.setViewportSize(desktop);
   await page.locator('a.brand').click();await page.locator('#daily-briefing').waitFor();await page.locator('#briefing-question').waitFor();assert.equal(await page.locator('#datasets').isVisible(),false,'source records stay in their workspace');assert.match(await page.locator('#home-title').innerText(),/daily briefing/i);
   await page.locator('#disconnect').click();assert.equal(await page.locator('#datasets table').count(),0);
@@ -134,9 +146,9 @@ async function checkHR(page,base,token){
   await page.goto(base+'/datasets');
   await connect(page,token);
   await checkDataset(page,'employees');
+  await page.locator('#dataset-products .fine').filter({hasText:/access role does not permit/i}).waitFor();
   assert.match(await page.locator('#dataset-products').innerText(),/access role does not permit/i);
-  await page.setViewportSize(mobile);
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'employee dataset mobile overflow');
+  await checkMobileDataset(page,'employees');
   await page.setViewportSize(desktop);
   await page.locator('nav a[href="/employees"]').click();await page.locator('#employee-search').waitFor();assert.equal(await page.locator('.turn').count(),0);
   await ask('Show employees');const name=await page.locator('.answer').last().locator('.choices button').first().evaluate(n=>n.childNodes[0].textContent);
