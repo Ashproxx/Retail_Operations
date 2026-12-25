@@ -5,6 +5,7 @@ from fastapi import HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from app.api.schemas import Role
+from app.employees.security import FULL
 from app.enterprise.retail import permits
 from app.integration.routes import context, audit_operation
 from app.security.policy import AccessDenied
@@ -228,7 +229,7 @@ def install(api,path):
     @api.get('/api/demo/staff')
     def staff(request:Request,start:date|None=None,end:date|None=None,after:str='',limit:int=Query(50,ge=1,le=100)):
         ctx=context(request,'demo-staff')
-        if ctx.role not in {Role.ADMIN,Role.HR_ADMIN,Role.HR_USER}: raise AccessDenied('HR details restricted')
+        if ctx.role not in FULL: raise AccessDenied('HR details restricted')
         now=now_utc();today=now.astimezone(TZ).date();start=start or today;end=end or today
         if end<start or (end-start).days>800 or end>today: raise HTTPException(422,'Invalid staff date range')
         where='s.business_date BETWEEN ? AND ? AND s.id>?';args=[str(start),str(end),after]
@@ -237,7 +238,7 @@ def install(api,path):
             where+=' AND s.store_id IN ('+','.join('?' for _ in ctx.store_ids)+')';args+=ctx.store_ids
         with connect(path) as db:
             rows=[]
-            for row in db.execute('SELECT s.*,e.payload profile FROM demo_shifts s JOIN employees e ON s.employee_id=e.employee_id WHERE '+where+' ORDER BY s.id LIMIT ?',args+[limit]):
+            for row in db.execute('SELECT s.*,e.payload profile FROM demo_shifts s JOIN employees e ON s.employee_id=e.employee_id AND s.store_id=e.store_id WHERE '+where+' ORDER BY s.id LIMIT ?',args+[limit]):
                 record=dict(row);record['profile']=json.loads(record['profile'])
                 record['attendance']=[dict(r) for r in db.execute('SELECT status,occurred_at,received_at FROM demo_attendance WHERE shift_id=? AND occurred_at<=? ORDER BY occurred_at',(row['id'],now.isoformat()))]
                 statuses={r['status'] for r in record['attendance']}

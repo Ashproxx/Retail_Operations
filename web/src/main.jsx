@@ -48,8 +48,13 @@ function Workspace({api, end, cookie}) {
   const [tab,setTab] = useState('briefing');
   useEffect(()=>{let live=true;api('supervisor/options').then(data=>{if(live){setOptions(data);setClient(data.clients[0]?.id||'');}}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[api]);
   const nav = [['briefing','Daily briefing'],['analysis','Assistant'],...(options?.inbox.read?[['inbox','Draft inbox']]:[])];
+  const role = options?.target_role || (options && title(options.role));
   return <div className="app-shell"><a className="skip" href="#main">Skip to workspace</a><aside className="sidebar"><a href="/models" className="brand"><span className="brand-mark">r.</span>retailops</a><nav aria-label="Workspace">{nav.map(([id,label])=><button key={id} aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>{label}</button>)}</nav><details className="more-workflows"><summary>Existing workflows</summary><a href="/retail?workspace=unified">Retail operations & decisions</a><a href="/employee-work?workspace=unified">Teams & projects</a><a href="/management?workspace=unified">Business records</a><a href="/datasets?workspace=unified">Source records</a>{cookie && document.cookie.includes("retailops_csrf=") && <a href="/login?sessions">Account security</a>}</details><div className="sidebar-foot"><strong>Local workspace</strong><p>Source-backed analysis.<br/>Human-reviewed actions.</p></div></aside>
-    <div className="workspace"><header className="topbar"><span>{options?title(options.role):'Your workspace'}</span><button onClick={end}>{cookie?'Sign out':'Disconnect'}</button></header><main id="main" tabIndex={-1}><div className="page-heading"><h1>Your operations, together.</h1><p>Review yesterday. Understand today’s questions. Decide what happens next.</p></div>
+    <div className="workspace">
+      <header className="topbar"><span>{role || 'Your workspace'}
+        {options?.target_role && role.toLowerCase()!==options.role.toLowerCase() && ' · '+title(options.role)}
+      </span><button onClick={end}>{cookie?'Sign out':'Disconnect'}</button></header>
+      <main id="main" tabIndex={-1}><div className="page-heading"><h1>Your operations, together.</h1><p>Review yesterday. Understand today’s questions. Decide what happens next.</p></div>
       {error && <p role="alert" className="error">{error}</p>}
       {tab!=='briefing' && options && <div className="scope-bar"><label>Client<select aria-label="Client" value={client} onChange={e=>setClient(e.target.value)}>{options.clients.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}</select></label><span className="tag">Synthetic demo</span></div>}
       <div hidden={tab!=='briefing'}><Briefing api={api}/></div>

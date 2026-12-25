@@ -2,7 +2,27 @@
 
 RetailOps brings **Retail Operations, HR, Teams & Projects, and Business & Clients** into one development workspace with a role-scoped previous-day briefing and reviewable decisions.
 
-**[Run the Phase 6 workspace with local Qwen](docs/multi-agent/LOCAL_WORKSPACE.md)** on `codex/phase-6-supervisor`. The new launcher creates a separate synthetic demo with password and authenticator sign-in. After setup, run `python -m app.local_workspace serve` and open [RetailOps](http://127.0.0.1:8005/models).
+**[Run the Phase 6 workspace with local Qwen](docs/multi-agent/LOCAL_WORKSPACE.md)** on `omer`. The new launcher creates a separate synthetic demo with password and authenticator sign-in. After setup, run `python -m app.local_workspace serve` and open [RetailOps](http://127.0.0.1:8005/models).
+
+## Phase 2 · Account access and security
+
+For the local password workspace, follow the [operator setup and recovery guide](docs/multi-agent/SESSIONS.md). Invitations and reset codes are issued in a private terminal, expire in 15 minutes and work once. The operator delivers them privately. The app does not send email or SMS alerts.
+
+| When you need to… | What to do |
+| --- | --- |
+| Activate an account | Choose **Accept an invitation**, set a password, enroll an authenticator and save the ten backup codes. |
+| Reset a password | Choose **Forgot your password?** and use an operator code plus a fresh authenticator code or an unused backup code. A successful reset closes every session. |
+| Replace backup codes | Open **Account security → Replace recovery codes**. Enter your current password and a fresh authenticator code. All previous codes expire immediately. |
+| Recover after losing both second factors | Ask a trusted operator to independently verify your identity. The operator runs `python -m app.auth --action reenroll` in a private terminal. This revokes prior access and requires a new password and authenticator. |
+| Review account activity | Open **Account security** to revoke sessions and see the ten most recent security alerts for your account. |
+
+The workspace shows Admin, HR, Manager or Viewer alongside the exact grant when it differs. Each API checks the authoritative grant and client or store scope. The inbox disappears on the next workspace load if client access is revoked. Admin gets aggregate staffing information. Private compensation and individual live attendance require HR access.
+
+Check a closed, checkpointed SQLite account database with `python -m app.auth.role_audit path/to/auth.db`. The report counts accounts by grant, display role and enrollment status without changing accounts or printing identities.
+
+**Verification.** The [session browser suite](scripts/check_workspace_sessions.cjs) uses disposable accounts and the built workspace to check sign-in, invitations, resets, backup-code replacement, re-enrollment and alerts. The [role tests](tests/platform/test_role_access.py) cover the four specialists, supervisor, draft approvals, scope changes and retained application modules. See [credential storage and test limits](docs/multi-agent/CREDENTIALS.md).
+
+The [legacy browser check](scripts/check_phase3.cjs) uses separate Admin and HR sessions to verify aggregate-only Admin access and authorized HR search, attendance and compensation. The [workspace browser suite](scripts/check_workspace.cjs) checks the built interface against the running local APIs. These browser runs use synthetic data and loopback HTTP.
 
 ## Earlier assessment website
 
@@ -12,7 +32,7 @@ Use `scripts/start-retail-website.ps1` for the earlier shared assessment configu
 
 ## Multi-agent development
 
-The new Multi-Agent PDF is tracked in the [nine-phase coverage plan](docs/multi-agent/STATUS.md). Its [Phase 1 foundation](docs/multi-agent/FOUNDATION.md) adds explicit Alembic migrations and an isolated PostgreSQL development configuration. The opt-in [password/TOTP session controls](docs/multi-agent/SESSIONS.md) and [isolated synthetic apparel candidate](docs/multi-agent/SYNTHETIC_WORLD.md) are implemented locally. The four-specialist supervisor and first [React workspace integration](docs/multi-agent/WORKSPACE.md) are now implemented and locally tested. Candidate-enabled servers require `npm ci` and `npm run build:workspace`; the existing active website is not automatically switched. Real-model evaluation, deeper frontend work, recovery/data-transition hardening and other current-PDF requirements remain unfinished. Existing data is not automatically migrated or replaced.
+The new Multi-Agent PDF is tracked in the [nine-phase coverage plan](docs/multi-agent/STATUS.md). Its [Phase 1 foundation](docs/multi-agent/FOUNDATION.md) adds explicit Alembic migrations and an isolated PostgreSQL development configuration. The opt-in [password/TOTP session controls](docs/multi-agent/SESSIONS.md) and [isolated synthetic apparel candidate](docs/multi-agent/SYNTHETIC_WORLD.md) are implemented locally. The four-specialist supervisor and first [React workspace integration](docs/multi-agent/WORKSPACE.md) are now implemented and locally tested. Candidate-enabled servers require `npm ci` and `npm run build:workspace`; the existing active website is not automatically switched. Real-model evaluation, deeper frontend work, data-transition hardening and other current-PDF requirements remain unfinished. Existing data is not automatically migrated or replaced.
 
 ## Historical Phase 3 checkpoint
 

@@ -1,7 +1,7 @@
 """Current demo inventory and attendance for the existing dataset cards."""
 from collections import Counter
-import json
 from app.api.schemas import Role
+from app.employees.security import FULL
 from app.security.policy import AccessDenied
 from app.live_demo.config import TZ
 from app.live_demo.store import connect, now_utc
@@ -29,15 +29,17 @@ def dataset(path,ctx,kind,offset,limit):
                              'Known store/product balances':known,'Unknown balances':len(records)-known},groups=dict(counts),
                     note='SIMULATED DEMO DATA. Signed stock movements as of '+stamp+'. Unknown opening balances are excluded from the pie, not counted as zero.',
                     chart_title='Available units by category',source='Simulated inventory ledger')
-    if ctx.role not in {Role.ADMIN,Role.HR_ADMIN,Role.HR_USER}: raise AccessDenied('Live attendance requires HR access')
+    if ctx.role not in FULL|{Role.ADMIN}: raise AccessDenied('Live attendance requires HR access')
     where='1=1';args=[]
     if ctx.role==Role.HR_USER:
         if not ctx.store_ids: raise AccessDenied('No HR stores')
         where='e.store_id IN ('+','.join('?' for _ in ctx.store_ids)+')';args=list(ctx.store_ids)
     with connect(path) as db:
-        rows=[]
-        for employee in db.execute('SELECT e.employee_id,e.store_id,e.payload FROM employees e WHERE '+where+' ORDER BY e.employee_id',args):
-            shifts=db.execute('SELECT * FROM demo_shifts WHERE employee_id=? AND business_date=?',(employee['employee_id'],str(now.astimezone(TZ).date()))).fetchall()
+        rows=[];counts=Counter()
+        fields='e.employee_id,e.store_id'
+        if ctx.role in FULL:fields+=",json_extract(e.payload,'$.full_name') AS full_name"
+        for index,employee in enumerate(db.execute('SELECT '+fields+' FROM employees e WHERE '+where+' ORDER BY e.employee_id',args)):
+            shifts=db.execute('SELECT * FROM demo_shifts WHERE employee_id=? AND store_id=? AND business_date=?',(employee['employee_id'],employee['store_id'],str(now.astimezone(TZ).date()))).fetchall()
             status='Unknown'
             for shift in shifts:
                 seen={r[0] for r in db.execute('SELECT status FROM demo_attendance WHERE shift_id=? AND occurred_at<=?',(shift['id'],stamp))}
@@ -46,10 +48,10 @@ def dataset(path,ctx,kind,offset,limit):
                 if 'absent' in seen: status='Absent'
                 elif 'clock_out' in seen: status='Finished'
                 elif stamp<shift['start_at']: status='Scheduled'
-            rows.append({'employee_id':employee['employee_id'],'store_id':employee['store_id'],
-                         'full_name':json.loads(employee['payload']).get('full_name'),'current_status':status})
-    counts=dict(Counter(r['current_status'] for r in rows))
-    return dict(live=True,title='Current staff',total=len(rows),rows=rows[offset:offset+limit],
-                metrics={'Employees':len(rows),'On duty':counts.get('On duty',0),'Unknown attendance':counts.get('Unknown',0)},
-                groups=counts,note='SIMULATED DEMO DATA. Attendance as of '+stamp+'. Employment status is not attendance; no recorded shift or attendance means unknown.',
+            counts[status]+=1
+            if ctx.role in FULL and offset<=index<offset+limit:
+                rows.append({**dict(employee),'current_status':status})
+    return dict(live=True,title='Current staff',total=counts.total(),rows=rows,
+                metrics={'Employees':counts.total(),'On duty':counts.get('On duty',0),'Unknown attendance':counts.get('Unknown',0)},
+                groups=dict(counts),note='SIMULATED DEMO DATA. Attendance as of '+stamp+'. Employment status is not attendance; no recorded shift or attendance means unknown.',
                 chart_title='Current recorded attendance',source='Simulated shifts and attendance')

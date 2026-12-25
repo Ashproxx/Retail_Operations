@@ -4,10 +4,9 @@ from difflib import SequenceMatcher
 import re
 from statistics import mean
 from sqlalchemy import select
-from app.api.schemas import Role
 from app.security.policy import AccessDenied
 from app.employees.data import Employee,Staffing,name_key
-from app.employees.security import scope,profile,audit,FULL
+from app.employees.security import scope,profile,audit,FULL,AGGREGATE_ONLY,MIN_GROUP_SIZE
 
 DIMENSIONS=['city','department','designation','employment_type','employment_status','shift']
 SECTIONS={'Profile':['full_name','age','gender','education','languages','date_of_birth'],
@@ -47,7 +46,7 @@ class EmployeeService:
 
     def options(self,ctx):
         rows=self.rows(ctx)
-        return {'source':'POC Navi Mumbai Employee Dataset','synthetic':True,'can_view_profiles':ctx.role!=Role.ANALYST,
+        return {'source':'POC Navi Mumbai Employee Dataset','synthetic':True,'can_view_profiles':ctx.role not in AGGREGATE_ONLY,
             'can_view_compensation':ctx.role in FULL,'dimensions':{k:sorted({r[k] for r in rows if r.get(k)}) for k in DIMENSIONS}}
 
     def search(self,text,ctx):
@@ -70,10 +69,15 @@ class EmployeeService:
             stats['Recorded monthly gross payroll (INR)']=sum(salary) if salary else None
             stats['Average gross salary (INR)']=round(mean(salary),2) if salary else None
         counts={k:dict(Counter(r.get(k) or 'Not recorded' for r in rows)) for k in ['department','employment_type','city','employment_status']}
-        if ctx.role==Role.ANALYST and len(rows)<5:
+        suppressed=ctx.role in AGGREGATE_ONLY and len(rows)<MIN_GROUP_SIZE
+        if suppressed:
             stats={'Privacy':'Fewer than five matching employees; detailed statistics are suppressed.'};counts={}
-        with self.db.session() as s:staffing=[r.payload for r in s.scalars(scope(select(Staffing),Staffing,ctx))]
-        stores={r['store_id'] for r in rows};staffing=[r for r in staffing if r['store_id'] in stores]
+        staffing=[]
+        if not suppressed:
+            stores=Counter(r['store_id'] for r in rows)
+            visible=[sid for sid,count in stores.items() if ctx.role not in AGGREGATE_ONLY or count>=MIN_GROUP_SIZE]
+            with self.db.session() as s:
+                staffing=[r.payload for r in s.scalars(scope(select(Staffing).where(Staffing.store_id.in_(visible)),Staffing,ctx))]
         public=[]
         for r in staffing:
             fields=['city','headcount','active_headcount','permanent','contract','part_time','avg_tenure_years','staff_per_1000_sqft']
@@ -100,7 +104,7 @@ class EmployeeService:
         if re.search(r'\b(fire|fired|firing|dismiss|terminate|demote|promote|hire|hiring|discipline|punish)\b|who deserves|cut (?:pay|salary)',text):
             return done({'status':'human_review','summary':'Employee 360 provides recorded HR information. It does not recommend or execute hiring, firing, promotion, discipline or compensation decisions. An authorized human must handle those decisions.'})
         if re.search(r'\b(sales|revenue|inventory|competitor|delivery orders)\b',text):
-            if re.search(r'\b(her|his|their|employee|she|he|they)\b',text) or candidates(turn.message,all_rows)[0]:return done({'status':'unavailable','summary':'Sales transactions do not identify individual employees. Store-level sales cannot be attributed to a person.'})
+            if re.search(r'\b(her|his|their|employee|she|he|they)\b',text) or (ctx.role not in AGGREGATE_ONLY and candidates(turn.message,all_rows)[0]):return done({'status':'unavailable','summary':'Sales transactions do not identify individual employees. Store-level sales cannot be attributed to a person.'})
             return done({'status':'route','summary':'That question belongs to Retail Operations. Open that workspace to continue.','workspace':'/retail'})
         if re.search(r'\b(policy|policies|handbook|rules)\b',text):return done({'status':'unavailable','summary':'HR policy documents have not been supplied. No leave, benefits or employment policy is inferred from employee records. The existing signed RAG service is retained for authorized documents.'})
         selected={}
@@ -113,10 +117,10 @@ class EmployeeService:
             return done({'status':'success','summary':'Staffing overview for your authorized stores.',**result},fields=result['metrics'])
         private=re.search(r'\b(salary|payroll|compensation|incentive|birth|dob|benefits|pf|esic)\b',text)
         if private and ctx.role not in FULL:return done({'status':'denied','summary':'Your role cannot access individual compensation, birth details or benefits.'})
-        if ctx.role==Role.ANALYST:
+        if ctx.role in AGGREGATE_ONLY:
             if selected or re.search(r'\b(headcount|staffing|how many|average|statistics|mix)\b',text):
                 result=self.overview(ctx,selected);return done({'status':'success','summary':'Anonymized staffing statistics for your authorized scope.',**result},fields=result['metrics'])
-            return done({'status':'denied','summary':'Analysts can access aggregate HR statistics, not individual employee profiles or names.'})
+            return done({'status':'denied','summary':'Your role allows aggregate staffing statistics only.'})
         found,fuzzy=candidates(turn.message,all_rows)
         if turn.action=='select':
             found=[r for r in all_rows if r['employee_id']==turn.value];fuzzy=False

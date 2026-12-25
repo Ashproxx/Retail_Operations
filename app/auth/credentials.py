@@ -27,6 +27,7 @@ CHALLENGE_SECONDS = 300
 LOCK_SECONDS = 900
 FAILURE_LIMIT = 5
 HANDOFF_SECONDS = 900
+LOCAL_OPERATOR = "local-operator"
 
 
 @dataclass(frozen=True)
@@ -223,11 +224,14 @@ class Credentials:
         )
         return PasswordProof(SecretStr(token), purpose, expires)
 
-    def issue_handoff(self, admin: RequestContext, *, email: str, purpose: str) -> PasswordProof:
-        """Issue or replace an invitation/reset. Existing role and scope are never changed."""
-        expected = {"invite": "invited", "reset": "active"}.get(purpose)
+    def issue_handoff(
+        self, admin: RequestContext, *, email: str, purpose: str, identity_verified: bool = False
+    ) -> PasswordProof:
+        """Issue an invitation or reset. Only a verified local operator may retire both factors."""
+        expected = {"invite": "invited", "reset": "active", "reenroll": "active"}.get(purpose)
         if not expected:
             raise ValueError("Invalid handoff purpose.")
+        verified_operator = admin.principal_id == LOCAL_OPERATOR and identity_verified is True
         result = None
         with self._transaction() as (session, state, now):
             account = None
@@ -238,7 +242,20 @@ class Credentials:
                     )
                 )
             if account and account.status == expected and account.locked_until <= now:
-                result = self._new_proof(session, account, now, purpose, HANDOFF_SECONDS)
+                if purpose == "reenroll":
+                    if verified_operator and account.totp_cipher:
+                        self._revoke_all(session, account)
+                        session.execute(delete(RecoveryCode).where(RecoveryCode.account_id == account.id))
+                        account.password_hash = self.secrets.hash_password(secrets.token_urlsafe(32))
+                        account.totp_cipher = account.pending_totp_cipher = None
+                        account.last_totp_step = -1
+                        account.failures = account.locked_until = 0
+                        account.status = "invited"
+                        result = self._new_proof(session, account, now, "invite", HANDOFF_SECONDS)
+                # Only a never-activated invitation has version 1. Replacements after
+                # recovery require the same independent verification as the original.
+                elif purpose == "reset" or account.version == 1 or verified_operator:
+                    result = self._new_proof(session, account, now, purpose, HANDOFF_SECONDS)
             self._audit(
                 session,
                 state,

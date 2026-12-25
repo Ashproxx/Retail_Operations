@@ -19,13 +19,20 @@ IDLE_SECONDS = 1800
 SESSION_SECONDS = 28800
 ISSUER = "retailops-local"
 AUDIENCE = "retailops-web"
+# Only completed actions and explicit security incidents belong in the account feed.
 ALERTS = {
+    ("invite_issue", "success"): "An operator issued an invitation to your account.",
+    ("invite_redeem", "success"): "Your invitation was accepted and a password was set.",
+    ("totp_confirm", "success"): "An authenticator was enrolled and recovery codes were issued.",
+    ("totp_verify", "success"): "An authenticator code was used to sign in.",
     ("account_lock", "locked"): "Sign-in was locked after repeated failures.",
+    ("session_revoke", "success"): "A session was signed out.",
     ("session_refresh", "replay_revoked"): "A reused refresh token caused a session to be revoked.",
     ("recovery_verify", "success"): "A recovery code was used to sign in.",
     ("recovery_rotate", "success"): "Recovery codes were replaced.",
     ("reset_issue", "success"): "An operator issued a password reset code.",
     ("reset_redeem", "success"): "Your password was reset and previous sessions were closed.",
+    ("reenroll_issue", "success"): "An operator reset your sign-in methods and closed previous sessions.",
 }
 
 
@@ -229,8 +236,8 @@ class Sessions:
             account = self._owner(session, claims, now)
             return [
                 {"at": row.at, "message": ALERTS[row.action, row.outcome]}
-                for row in session.scalars(
-                    select(AuthEvent)
+                for row in session.execute(
+                    select(AuthEvent.at, AuthEvent.action, AuthEvent.outcome)
                     .where(
                         AuthEvent.account_id == account.id,
                         tuple_(AuthEvent.action, AuthEvent.outcome).in_(list(ALERTS)),

@@ -265,6 +265,7 @@ def test_api_totals_staff_scope_cursor_export_and_unknown(client):
     assert data['source']=='all' and data['worker']=='worker-stopped'
     assert client.get('/api/demo/summary',headers=headers('HR_ADMIN')).status_code==403
     assert client.get('/api/demo/staff',headers=headers('ANALYST')).status_code==403
+    assert client.get('/api/demo/staff',headers=headers('ADMIN')).status_code==403
     assert client.get('/api/demo/staff',headers=headers('HR_ADMIN')).json()['rows']
     assert client.get('/api/demo/summary',headers=headers('STORE_MANAGER')).json()['totals']['units'] is None
     assert client.get('/api/demo/summary?store=DEMO1',headers=headers('STORE_MANAGER')).status_code==403
@@ -330,6 +331,8 @@ def test_landing_inventory_uses_movements_and_hr_attendance(client,demo,monkeypa
     midday=instant(DAY,12)
     monkeypatch.setattr('app.live_demo.datasets.now_utc',lambda:midday)
     staff=client.get('/api/datasets/employees',headers=headers('HR_USER')).json()
+    summary=client.get('/api/datasets/employees',headers=headers('ADMIN')).json()
+    assert summary['rows']==[] and summary['metrics']['Employees']>0 and 'full_name' not in str(summary)
     with connect(demo) as db:
         expected=db.execute("SELECT COUNT(*) FROM demo_attendance a JOIN demo_shifts s ON s.id=a.shift_id WHERE s.business_date=? AND a.status='clock_in' AND a.occurred_at<=?",(str(DAY),midday.isoformat())).fetchone()[0]
     assert staff['metrics']['On duty']==expected

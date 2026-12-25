@@ -5,7 +5,7 @@ from fastapi.responses import FileResponse,JSONResponse
 from fastapi.staticfiles import StaticFiles
 from app.integration.routes import context,audit_operation
 from app.enterprise.contracts import WorkspaceTurn
-from app.employees.security import audit
+from app.employees.security import AGGREGATE_ONLY, audit
 from typing import Literal
 from collections import Counter
 from sqlalchemy import select
@@ -62,15 +62,16 @@ def dataset(request:Request,kind:Literal['products','employees'],offset:int=Quer
         else:
             service=request.app.state.employees
             overview=service.overview(ctx)
-            records=service.rows(ctx,detail=True) if ctx.role!=Role.ANALYST else []
+            aggregate_only=ctx.role in AGGREGATE_ONLY
+            records=[] if aggregate_only else service.rows(ctx,detail=True)
             page=records[offset:offset+limit]
-            fields=['full_name','store_location','city','department','designation','shift','employment_status']
+            fields=['full_name','store_location','city','department','designation','shift','employment_status'] if page else []
             subjects=[r['employee_id'] for r in page]
-            result={'total':len(records) if ctx.role!=Role.ANALYST else None,
+            result={'total':None if aggregate_only else len(records),
                     'metrics':{k:v for k,v in overview['metrics'].items() if k in ['Employees','Active employees','Privacy']},
                     'groups':overview['groups'].get('employment_status',{}),
                     'rows':[{k:r.get(k) for k in fields} for r in page],
-                    'note':'Recorded employment status from the supplied HR snapshot, not live attendance or who is on duty.' + (' Your role allows aggregates only.' if ctx.role==Role.ANALYST else ''),
+                    'note':'Recorded employment status from the supplied HR snapshot, not live attendance or who is on duty.' + (' Your role allows aggregates only.' if aggregate_only else ''),
                     'chart_title':'Staff by recorded employment status','source':'POC Navi Mumbai Employee Dataset'}
         status='success'
         return JSONResponse({**result,'offset':offset,'limit':limit,'synthetic':True},headers={'Cache-Control':'no-store'})

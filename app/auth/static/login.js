@@ -52,12 +52,16 @@
     challenge = proof.challenge; enrolling = proof.purpose === 'enroll';
     if (enrolling) $('setup-key').textContent = (await api('setup',{challenge})).setup_key;
     $('setup').hidden = !enrolling; $('recovery-label').hidden = enrolling;
+    $('lost-factors').hidden = enrolling;
     $('password-form').hidden = true; $('factor-form').hidden = false;
     $('status').textContent = 'Enter your code within five minutes.'; $('code').focus();
   }); });
   $('factor-form').addEventListener('submit', event => { event.preventDefault(); run(async () => {
-    const result = await api(enrolling ? 'enroll' : 'complete', {challenge,code:$('code').value,recovery:!enrolling && $('recovery').checked});
-    challenge = ''; $('code').value = ''; $('setup-key').textContent = ''; $('factor-form').hidden = true;
+    let result;
+    try {
+      result = await api(enrolling ? 'enroll' : 'complete', {challenge,code:$('code').value,recovery:!enrolling && $('recovery').checked});
+    } finally { $('code').value = ''; }
+    challenge = ''; $('setup-key').textContent = ''; $('factor-form').hidden = true;
     if (enrolling) showCodes(result);
     else location.assign('/models');
   }); });

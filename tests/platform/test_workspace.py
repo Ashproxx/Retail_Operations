@@ -17,21 +17,23 @@ from tests.platform.test_supervisor import setup as setup
 
 
 @pytest.mark.parametrize(
-    "role,agents,inbox",
+    "role,label,agents,inbox",
     [
-        (Role.ADMIN, {"inventory", "employees", "projects", "clients"}, True),
-        (Role.MANAGEMENT, {"employees", "projects", "clients"}, True),
-        (Role.HR_ADMIN, {"employees", "projects"}, False),
-        (Role.HR_USER, {"employees", "projects"}, False),
-        (Role.ANALYST, {"projects", "clients"}, True),
-        (Role.STORE_MANAGER, {"inventory"}, False),
-        (Role.INVENTORY_MANAGER, {"inventory"}, False),
-        (Role.SUPPORT_AGENT, {"clients"}, True),
+        (Role.ADMIN, "Admin", {"inventory", "employees", "projects", "clients"}, True),
+        (Role.MANAGEMENT, "Manager", {"employees", "projects", "clients"}, True),
+        (Role.HR_ADMIN, "HR", {"employees", "projects"}, False),
+        (Role.HR_USER, "HR", {"employees", "projects"}, False),
+        (Role.ANALYST, "Viewer", {"projects", "clients"}, True),
+        (Role.STORE_MANAGER, "Manager", {"inventory"}, False),
+        (Role.INVENTORY_MANAGER, "Manager", {"inventory"}, False),
+        (Role.SUPPORT_AGENT, "Viewer", {"clients"}, True),
     ],
 )
-def test_discovery_tool_scopes_and_private_exclusion(setup, role, agents, inbox):
+def test_discovery_tool_scopes_and_private_exclusion(setup, role, label, agents, inbox):
     supervisor, _ = setup
     result = options(supervisor.registry, ctx(role), inbox_enabled=True)
+    assert result["role"] == role.value
+    assert result["target_role"] == label
     assert {c["id"] for c in result["clients"]} == (
         {"client-1", "client-2", "client-3"} if role == Role.ADMIN else {"client-1"}
     )
@@ -58,15 +60,19 @@ def test_discovery_tool_scopes_and_private_exclusion(setup, role, agents, inbox)
 
 def test_discovery_revocation_and_no_client_grants(setup):
     supervisor, _ = setup
-    assert (
-        options(supervisor.registry, ctx(Role.MANAGEMENT, principal="unassigned"), inbox_enabled=False)[
-            "clients"
-        ]
-        == []
+    unassigned = options(
+        supervisor.registry, ctx(Role.MANAGEMENT, principal="unassigned"), inbox_enabled=True
     )
+    assert unassigned["clients"] == []
+    assert not any(unassigned["inbox"].values())
+    assert not any(options(supervisor.registry, ctx(Role.MANAGEMENT), inbox_enabled=False)["inbox"].values())
+    supervisor.registry._owners["clients"].grants["manager"] = []
+    restricted = options(supervisor.registry, ctx(Role.MANAGEMENT), inbox_enabled=True)
+    assert restricted["projects"]
+    assert not any(restricted["inbox"].values())
     for reader in supervisor.registry._owners.values():
         reader.grants["manager"] = []
-    result = options(supervisor.registry, ctx(Role.MANAGEMENT), inbox_enabled=False)
+    result = options(supervisor.registry, ctx(Role.MANAGEMENT), inbox_enabled=True)
     assert result["clients"] == result["projects"] == result["locations"] == result["skus"] == []
     assert not any(result["inbox"].values())
 

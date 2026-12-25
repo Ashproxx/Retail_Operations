@@ -1,16 +1,18 @@
-"""Server-side HR field and store authorization, including aggregate-only analysts."""
+"""Server-side HR field and store authorization. Global scope does not grant private fields."""
 from app.api.schemas import Role, AuditEvent
 from app.security.policy import AccessDenied
 
 GLOBAL={Role.ADMIN,Role.HR_ADMIN}
-FULL=GLOBAL|{Role.HR_USER}
-ROLES=FULL|{Role.STORE_MANAGER,Role.ANALYST}
+FULL={Role.HR_ADMIN,Role.HR_USER}
+AGGREGATE_ONLY={Role.ADMIN,Role.ANALYST}
+MIN_GROUP_SIZE=5
+ROLES=FULL|AGGREGATE_ONLY|{Role.STORE_MANAGER}
 SENSITIVE={'date_of_birth','age','gender','education','languages','monthly_gross_salary_inr','avg_monthly_incentive_inr','pf_applicable','esic_applicable'}
 MANAGER_FIELDS={'full_name','store_location','city','zone','department','designation','grade','employment_type','confirmation_status','hire_date','tenure_years','reports_to_name','shift','weekly_off','weekly_hours','performance_rating','attendance_pct_last_90d','employment_status','last_working_date'}
 
 
 def scope(query,model,ctx,*,detail=False):
-    if ctx.role not in ROLES or detail and ctx.role==Role.ANALYST:raise AccessDenied('HR access is not permitted')
+    if ctx.role not in ROLES or detail and ctx.role in AGGREGATE_ONLY:raise AccessDenied('HR access is not permitted')
     if ctx.role not in GLOBAL:
         if not ctx.store_ids:raise AccessDenied('No authorized HR stores')
         query=query.where(model.store_id.in_(ctx.store_ids))

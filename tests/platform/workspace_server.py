@@ -3,10 +3,12 @@
 import hashlib
 import json
 import os
+import stat
 import sys
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Thread
 
 import uvicorn
 from fastapi import HTTPException, Request
@@ -17,6 +19,42 @@ from app.data_gen.seed import seed
 from app.integration.config import RuntimeSettings
 from app.main import create_app
 from app.specialists.inbox import initialize
+
+
+def serve_handoffs(app, admin):
+    """Handle private parent-process requests only after the server is ready."""
+    from app.auth.credentials import LOCAL_OPERATOR
+    from app.auth.roles import resolve_role
+
+    for stream in (sys.stdin, sys.stdout):
+        mode = os.fstat(stream.fileno()).st_mode
+        if not (stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode)):
+            raise RuntimeError("Browser handoffs require private process pipes.")
+    for line in sys.stdin:
+        command = line.strip()
+        credentials = app.state.password_auth.credentials
+        if command == "invite":
+            proof = credentials.invite(
+                admin,
+                email="viewer@example.test",
+                principal_id="viewer",
+                role=resolve_role("viewer"),
+                store_ids=["location-2"],
+            )
+        elif command == "reset":
+            proof = credentials.issue_handoff(admin, email="author@example.test", purpose="reset")
+        elif command == "reenroll":
+            proof = credentials.issue_handoff(
+                admin.model_copy(update={"principal_id": LOCAL_OPERATOR}),
+                email="author@example.test",
+                purpose="reenroll",
+                identity_verified=True,
+            )
+        else:
+            raise ValueError("Unexpected browser fixture command.")
+        sys.stdout.write(command + "=" + proof.token.get_secret_value() + "\n")
+        sys.stdout.flush()
+
 
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="retailops-workspace-") as directory:
@@ -41,7 +79,6 @@ if __name__ == "__main__":
         if password:
             from app.api.schemas import RequestContext, Role
             from app.auth.credentials import Credentials
-            from app.auth.roles import resolve_role
             from app.db.migrate import upgrade
             from app.services.database_service import Database
 
@@ -60,15 +97,6 @@ if __name__ == "__main__":
                     role=Role.MANAGEMENT,
                     store_ids=["location-2"],
                 )
-                if "--invite-pipe" in sys.argv and sys.stdin.readline().strip() == "invite":
-                    invitation = credentials.invite(
-                        admin,
-                        email="viewer@example.test",
-                        principal_id="viewer",
-                        role=resolve_role("viewer"),
-                        store_ids=["location-2"],
-                    )
-                    print("invite=" + invitation.token.get_secret_value(), flush=True)
             finally:
                 database.close()
             auth_settings.update(
@@ -108,4 +136,6 @@ if __name__ == "__main__":
             server.should_exit = True
             return {"stopping": True}
 
+        if password and "--handoff-pipe" in sys.argv:
+            Thread(target=serve_handoffs, args=(app, admin), daemon=True).start()
         server.run()

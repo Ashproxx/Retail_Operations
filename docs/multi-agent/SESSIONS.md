@@ -28,13 +28,41 @@ Enable `RETAILOPS_PASSWORD_LOGIN=true`, disable `RETAILOPS_EMAIL_LOGIN`, and set
 - Mutating authenticated APIs and logout/refresh require the stored session's CSRF value. Responses use no-store, CSP, no-referrer, nosniff and frame denial; HTTPS responses add HSTS. The existing shell loads the CSRF/refresh wrapper before its API clients.
 - Login/refresh/revocation events join the hash-linked, append-only credential audit transaction. Core application actions retain their existing audit path; this does not claim all legacy audit storage is migrated.
 
-## Recovery and limits
+## Issuing invitations and resets
 
-Back up the migrated database consistently, plus its private key in a separate secure location. Restore into a new path, run `python -m app.db check` with that database URL, and verify the credential audit using a previously saved external anchor if rollback detection is needed. Never delete session/audit records to repair access. Lost password plus lost recovery material needs an explicit administrator recovery workflow; password reset, authenticator replacement, recovery-code rotation and invitations are not implemented yet.
+Use a private interactive terminal on the trusted local host with the same credential database and key as the website. The CLI runs with local operator authority. Restrict access to that host and key. No public route can issue a handoff. The addresses below are synthetic.
 
-This is a single-process local development provider. Distributed throttling, login anomaly detection/notifications, reverse-proxy acceptance, production HTTPS/browser acceptance and live PostgreSQL concurrency remain open. Existing salary/HR payload encryption has not been migrated; only the new credential and synthetic-candidate private fields are encrypted. There is no claim of complete Phase 2 or production readiness.
+```powershell
+.venv/Scripts/python.exe -m app.auth viewer@example.test --action invite --role Viewer --store S1
+.venv/Scripts/python.exe -m app.auth --action reinvite
+.venv/Scripts/python.exe -m app.auth viewer@example.test --action reset
+```
 
-Browser acceptance on 1 December 2026 used an isolated loopback database and synthetic account: password step, TOTP sign-in, unified Home, account session list, and revocation returning to login all succeeded; no console errors were observed. The development-only HTTP exception was explicit. The temporary server was stopped afterward. Secure-cookie/CSRF/origin/expiry/replay behavior is separately exercised by HTTP/service tests. The mechanical design detector returned no findings but could not resolve routed CSS paths, so that scan is not a complete contrast/accessibility audit.
+- For a new user, verify the intended role and scope first. Give the invitation code privately to the verified recipient. At **Accept an invitation**, they set their password, sign in and enroll an authenticator. Reissuing a pending invitation invalidates the earlier code.
+- For a forgotten password on an active account, use **Forgot your password?** with a reset code, a new password and an unused authenticator or recovery code. Success closes all sessions. Sign in again using another code. A password reset keeps the enrolled authenticator.
+- Codes issued by the operator expire in 15 minutes. Each works once. Deliver them through a previously verified private channel. Keep them out of URLs, logs, tickets, screenshots and shared terminals. Starting another sign-in can supersede a pending reset.
+- To replace backup codes, open **Account security → Replace recovery codes**. Provide the current password and a fresh authenticator code. Save all ten new codes privately. Unused old codes stop working immediately.
 
+## Lost authenticator and recovery codes
 
-Final checkpoint verification: 475 full-suite tests passed, with three unrelated optional/live-runtime skips. Six dedicated session tests cover replay-family revocation, invalid signatures/algorithms, ownership, account scope changes/disable, idle/absolute expiry, HTTP cookies/CSRF/origin/logout, rejected extra fields/large bodies, configuration and throttling. The browser wrapper's separate Node test covers concurrent refresh, retry bodies and preventing CSRF leakage to another origin. See the status ledger for exact environments and logs.
+An ordinary password reset cannot replace a missing second factor. Follow this procedure for an active account whose authenticator is unavailable and cannot be replaced through normal sign-in.
+
+1. Independently verify the owner against an existing trusted record, for example in person with a designated administrator. Get a second review for privileged accounts. A message from an unfamiliar address or possession of a session is insufficient. If verification fails, stop. Keep a separate restricted record of the review and operator, excluding passwords, keys and codes.
+2. Notify the owner via a known channel about the planned change. Verify the target account carefully. This operation immediately invalidates previous access and cannot be undone by cancelling delivery.
+3. In a private terminal, run `.venv/Scripts/python.exe -m app.auth --action reenroll`. Enter the account address at the prompt and confirm with `VERIFIED` only after the checks above. The operator attests to identity verification. The software cannot perform that external check. Wait for any temporary lockout to expire. Disabled accounts remain disabled.
+4. Deliver the single-use invitation to the verified owner. If it expires while the account is invited, repeat verification and use `--action reinvite`. Do not edit the database or change grants. The old password, authenticator, recovery codes, pending challenges and previous sessions cannot restore access.
+5. The owner uses **Accept an invitation**, chooses a new password, signs in, sets up a fresh authenticator and confirms it before entering the workspace. Save the new recovery codes and review recent security alerts and active sessions. Report unexpected activity to the operator immediately.
+
+The application shows recent events under **Account security**. External identity checks, private delivery and out-of-band notifications remain the operator's responsibility. There is no automated email or SMS service. See [OWASP guidance on recovering MFA access](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html#resetting-mfa).
+
+## Role verification
+
+Admin, HR, Manager and Viewer provision as `ADMIN`, `HR_ADMIN`, `MANAGEMENT` and `ANALYST`, respectively. Existing grants remain distinct. For example, a scoped `HR_USER` keeps its scope when displayed as HR. A label never grants a client, store or permission. Review both the exact grant and assigned scope before provisioning.
+
+For a closed, checkpointed SQLite credential database, run `.venv/Scripts/python.exe -m app.auth.role_audit path/to/auth.db`. It reports aggregate counts by grant, display label and enrollment state. Unknown grants or states fail the audit. It does not modify accounts or determine whether a person's assignment is appropriate.
+
+## Operational limits
+
+Back up the migrated database and private key separately. Restore into a new path, run `python -m app.db check` against that database and verify the credential audit with an external anchor. Never delete session or audit records to repair access.
+
+The loopback browser tests exercise a local development provider. Distributed throttling, reverse-proxy and production HTTPS acceptance require separate deployment testing. See [CREDENTIALS.md](CREDENTIALS.md) for encryption coverage and key-loss limitations.

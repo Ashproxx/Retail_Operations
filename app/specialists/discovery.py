@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy import select
 
 from app.api.schemas import RequestContext, Role
+from app.auth.roles import target_role
 from app.specialists.entities import authorized_clients
 
 if TYPE_CHECKING:
@@ -16,6 +17,7 @@ def options(registry: "Registry", ctx: RequestContext, *, inbox_enabled: bool) -
     from app.specialists.clients import APPROVAL_ROLES, CLIENT_ROLES, DRAFT_ROLES
 
     allowed = authorized_clients(registry, ctx)
+    inbox_enabled = inbox_enabled and any("clients" in agents for agents in allowed.values())
     owner = registry._owners["projects"]
     table = WorldRecord.__table__
     clients, projects, locations, skus = [], [], [], []
@@ -45,6 +47,7 @@ def options(registry: "Registry", ctx: RequestContext, *, inbox_enabled: bool) -
     return {
         "principal_id": ctx.principal_id,
         "role": ctx.role.value,
+        "target_role": target_role(ctx.role).value,
         "source": "SYNTHETIC",
         "as_of": owner.as_of.isoformat(),
         "clients": clients,

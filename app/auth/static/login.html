@@ -49,6 +49,7 @@
       <input id="confirm-password" type="password" minlength="15" maxlength="128" autocomplete="new-password" required>
       <div id="reset-factor" hidden>
         <p>Resetting your password signs you out of all sessions. You still need your authenticator or an unused recovery code.</p>
+        <p>If you lost both, ask your local administrator to verify your identity and arrange a new invitation. You will need to set up a new authenticator.</p>
         <label for="reset-code">Authenticator or recovery code for password reset</label>
         <input id="reset-code" autocomplete="one-time-code" minlength="6" maxlength="24" disabled required>
         <label><input id="reset-recovery" type="checkbox">Use a recovery code for password reset</label>
@@ -65,6 +66,7 @@
       <label for="code">Authenticator or recovery code</label>
       <input id="code" autocomplete="one-time-code" maxlength="24" required>
       <label id="recovery-label"><input id="recovery" type="checkbox">Use a recovery code</label>
+      <p id="lost-factors">Lost both your authenticator and recovery codes? Contact your local administrator for identity verification and a new invitation.</p>
       <button class="primary">Verify and sign in</button>
       <button type="button" id="restart">Start again</button>
     </form>
