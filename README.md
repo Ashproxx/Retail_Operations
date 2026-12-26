@@ -194,7 +194,9 @@ The last two commands need Ollama listening on port 11434 with `smollm2:135m` in
 
 ## Development branches
 
-- `phase-1` preserves the foundation at `07f9283`. Only this branch guide and the CI triggers change at the checkpoint.
+- `phase-1` preserves the application code from foundation checkpoint `07f9283` and includes CI configuration and branch validation tests.
 - `phase-2` builds on that foundation with authentication, account recovery, role checks and browser tests. Use this branch for ongoing Phase 2 work.
 
 Pushes to either branch run **Multi-agent foundation** and **Integration candidate QA**. Check [GitHub Actions](https://github.com/Ashproxx/Retail_Operations/actions) for the results of a specific commit.
+
+Run `python scripts/check_branch_scope.py --ci` from a clean checkout with full Git history to reproduce the integration check. The check explicitly accepts `phase-1` and `phase-2` and verifies the pinned source files, reviewed amendments and archived records on both. New phase branches need explicit approval in the scope check and workflow triggers. Run `python -m pytest tests/platform/test_branch_scope.py -q` to check that similar branch names and unreviewed source edits are rejected.
