@@ -1,14 +1,16 @@
 """Real disposable Git histories verify exact source pins and archive protection."""
 
 import hashlib
+import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from app.api.schemas import Role
 from app.security.policy import AccessDenied, Grant, TokenAuthenticator, authorize
-from scripts.check_branch_scope import verify_sources
+from scripts.check_branch_scope import main, verify_sources
 
 RECORDS = (
     "BRANCH_README.md",
@@ -66,6 +68,24 @@ def manifest(tmp_path, monkeypatch):
             }
         ],
     }
+
+
+@pytest.mark.parametrize("branch", ["phase-1", "phase-2"])
+def test_phase_ci_checks_the_pinned_sources(manifest, monkeypatch, branch):
+    git("branch", "-m", branch)
+    write("docs/integration/APPROVED_SOURCES.json", json.dumps(manifest))
+    monkeypatch.setattr(sys, "argv", ["check_branch_scope.py", "--ci"])
+    main()
+    write("app/tools.py", "unreviewed change\n")
+    with pytest.raises(SystemExit, match="source implementation changed"):
+        main()
+
+
+def test_ci_rejects_unapproved_phase_name(manifest, monkeypatch):
+    git("branch", "-m", "phase-10")
+    monkeypatch.setattr(sys, "argv", ["check_branch_scope.py", "--ci"])
+    with pytest.raises(SystemExit, match="approved integration candidate only"):
+        main()
 
 
 def test_reviewed_ancestor_allows_only_its_exact_file(manifest):
