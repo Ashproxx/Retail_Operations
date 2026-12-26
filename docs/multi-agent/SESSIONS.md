@@ -55,6 +55,16 @@ An ordinary password reset cannot replace a missing second factor. Follow this p
 
 The application shows recent events under **Account security**. External identity checks, private delivery and out-of-band notifications remain the operator's responsibility. There is no automated email or SMS service. See [OWASP guidance on recovering MFA access](https://cheatsheetseries.owasp.org/cheatsheets/Multifactor_Authentication_Cheat_Sheet.html#resetting-mfa).
 
+### Operator acceptance drill
+
+Use a disposable workspace. Have the designated administrator and a second tester act as operator and account owner. Never use a live account for a rehearsal.
+
+1. Verify that the test owner has signed in, then cancel the operator prompt. The current session should remain valid.
+2. Follow the identity review and re-enrollment procedure above. Confirm the original session ends and the old sign-in methods fail. Sign in using the replacement invitation, new password and newly enrolled authenticator.
+3. Compare the new session's role and scope with the original ones. Check the owner's security alerts. Record the reviewer, time, application revision and outcome in a restricted operational log. Do not include setup keys, invitations or screenshots.
+
+The automated drill in `tests/platform/test_operator_drill.py` checks application behavior using synthetic identities. It cannot attest that a human verified an owner's identity or delivered the invitation privately.
+
 ## Role verification
 
 Admin, HR, Manager and Viewer provision as `ADMIN`, `HR_ADMIN`, `MANAGEMENT` and `ANALYST`, respectively. Existing grants remain distinct. For example, a scoped `HR_USER` keeps its scope when displayed as HR. A label never grants a client, store or permission. Review both the exact grant and assigned scope before provisioning.

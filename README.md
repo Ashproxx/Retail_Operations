@@ -30,6 +30,8 @@ python -m app.auth.role_audit .retailops/local-workspace/auth.db --workspace-key
 
 **Verification.** The [session browser suite](scripts/check_workspace_sessions.cjs) uses disposable accounts and the built workspace to check sign-in, invitations, resets, backup-code replacement, re-enrollment and alerts. The [role tests](tests/platform/test_role_access.py) cover the four specialists, supervisor, draft approvals, scope changes and retained application modules. See [credential storage and test limits](docs/multi-agent/CREDENTIALS.md).
 
+Run `python -m pytest tests/platform/test_operator_drill.py tests/platform/test_reenrollment.py -q` to rehearse a cancelled and a confirmed recovery using disposable accounts. The Linux CI run also exercises the interactive operator command in a private terminal. A designated administrator still needs to verify the owner independently before a real recovery.
+
 The [legacy browser check](scripts/check_phase3.cjs) uses separate Admin and HR sessions to verify aggregate-only Admin access and authorized HR search, attendance and compensation. It waits for the session and both dataset cards to load, then checks mobile page width after the charts resize. The [workspace browser suite](scripts/check_workspace.cjs) checks the built interface against the running local APIs. These browser runs use synthetic data and loopback HTTP.
 
 ## Earlier assessment website
