@@ -22,6 +22,8 @@ Check a closed, checkpointed SQLite account database with `python -m app.auth.ro
 
 New local workspaces include Admin, HR, Manager and Viewer. The Viewer can read authorized project and client data for client 1 and cannot create or approve drafts. Existing workspaces keep their current accounts.
 
+The [enrollment and restart test](tests/platform/test_workspace_enrollment.py) provisions the four demo accounts in temporary storage and checks their sign-in and permissions after the application reopens the database. Enroll your own authenticator privately. Running the test leaves your local enrollment state unchanged.
+
 For a stricter check, stop the local workspace and run the following from the repository root. The audit compares the identities, grants and stores against the demo configuration. It prints only aggregate results. Use `--legacy-three-account` with `--workspace-key` only for a workspace created before the Viewer was added.
 
 ```powershell
