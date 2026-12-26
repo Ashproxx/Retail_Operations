@@ -1,6 +1,7 @@
-"""Count trusted grants and their workspace labels in an offline SQLite auth database."""
+"""Count offline SQLite grants and optionally verify the local demo workspace assignments."""
 
 import argparse
+import hmac
 import json
 import sqlite3
 import sys
@@ -16,14 +17,68 @@ _COUNTS = """
     GROUP BY role COLLATE BINARY, status COLLATE BINARY
     ORDER BY role, status
 """
+_ASSIGNMENTS = """
+    SELECT id, email_lookup, principal_cipher, role, store_ids, status
+    FROM auth_accounts
+"""
 
 
 class RoleAuditError(Exception):
     """Safe to display without revealing database values."""
 
 
-def audit_roles(database: Path) -> dict:
+def _verify_workspace(db: sqlite3.Connection, key_file: Path, legacy_three_account: bool) -> None:
+    # Keep the default count-only command independent of the demo and auth dependencies.
+    from app.auth.crypto import Secrets, email_key
+    from app.local_workspace import ACCOUNTS
+
+    try:
+        secrets = Secrets(bytes.fromhex(key_file.read_text(encoding="ascii").strip()))
+    except (OSError, ValueError):
+        raise RoleAuditError("Cannot read a valid local workspace key.") from None
+
+    # Credentials would start write transactions. Check the existing key binding read-only.
+    binding = db.execute("SELECT key_check FROM auth_state WHERE id = 1").fetchone()
+    if (
+        not binding
+        or not isinstance(binding[0], str)
+        or not binding[0].isascii()
+        or not hmac.compare_digest(binding[0], secrets.digest("key-binding", "credential-storage-v1"))
+    ):
+        raise RoleAuditError("Workspace key does not match the credential database.")
+
+    expected = {
+        secrets.digest("email", email_key(f"{principal}@example.test")): (principal, role.value)
+        for principal, role in ACCOUNTS.items()
+        if not (legacy_three_account and principal == "viewer")
+    }
+    mismatch = "Account assignments do not match the selected workspace template."
+    if len(expected) != (3 if legacy_three_account else 4):
+        raise RoleAuditError(mismatch)
+    try:
+        for account, lookup, cipher, grant, stores, status in db.execute(_ASSIGNMENTS):
+            if (
+                lookup not in expected
+                or status not in {"pending", "active"}
+                or not isinstance(account, str)
+                or not isinstance(cipher, str)
+                or not isinstance(stores, str)
+                or json.loads(stores) != ["location-2", "location-3"]
+                or (secrets.open(account, "principal", cipher), grant) != expected.pop(lookup)
+            ):
+                raise RoleAuditError(mismatch)
+    except (ValueError, RecursionError):
+        raise RoleAuditError(mismatch) from None
+    if expected:
+        raise RoleAuditError(mismatch)
+
+
+def audit_roles(
+    database: Path, *, workspace_key: Path | None = None, legacy_three_account: bool = False
+) -> dict:
     """Keep scoped grants distinct even when they share a display label."""
+    if legacy_three_account and workspace_key is None:
+        raise RoleAuditError("--legacy-three-account requires --workspace-key.")
     totals = {label.value: 0 for label in TargetRole}
     groups = []
     try:
@@ -42,17 +97,32 @@ def audit_roles(database: Path) -> dict:
                     raise RoleAuditError("Unknown account status.")
                 totals[label] += count
                 groups.append({"role": role.value, "target_role": label, "status": status, "count": count})
+            if workspace_key is not None:
+                _verify_workspace(db, workspace_key, legacy_three_account)
     except (OSError, sqlite3.Error):
         raise RoleAuditError("Cannot read account role counts from the SQLite database.") from None
-    return {"total": sum(totals.values()), "by_target": totals, "groups": groups}
+    report = {"total": sum(totals.values()), "by_target": totals, "groups": groups}
+    if workspace_key is not None:
+        report["workspace_assignments_verified"] = True
+    return report
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("database", type=Path, help="Closed SQLite auth database")
+    parser.add_argument(
+        "--workspace-key", type=Path, metavar="PATH", help="Verify all four demo assignments using auth.key"
+    )
+    parser.add_argument(
+        "--legacy-three-account",
+        action="store_true",
+        help="With --workspace-key, require the original three demo accounts only",
+    )
     args = parser.parse_args(argv)
     try:
-        report = audit_roles(args.database)
+        report = audit_roles(
+            args.database, workspace_key=args.workspace_key, legacy_three_account=args.legacy_three_account
+        )
     except RoleAuditError as error:
         print(error, file=sys.stderr)
         return 1

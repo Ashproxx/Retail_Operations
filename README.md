@@ -20,6 +20,14 @@ The workspace shows Admin, HR, Manager or Viewer alongside the exact grant when 
 
 Check a closed, checkpointed SQLite account database with `python -m app.auth.role_audit path/to/auth.db`. The report counts accounts by grant, display role and enrollment status without changing accounts or printing identities.
 
+New local workspaces include Admin, HR, Manager and Viewer. The Viewer can read authorized project and client data for client 1 and cannot create or approve drafts. Existing workspaces keep their current accounts.
+
+For a stricter check, stop the local workspace and run the following from the repository root. The audit compares the identities, grants and stores against the demo configuration. It prints only aggregate results. Use `--legacy-three-account` with `--workspace-key` only for a workspace created before the Viewer was added.
+
+```powershell
+python -m app.auth.role_audit .retailops/local-workspace/auth.db --workspace-key secrets/local-workspace/auth.key
+```
+
 **Verification.** The [session browser suite](scripts/check_workspace_sessions.cjs) uses disposable accounts and the built workspace to check sign-in, invitations, resets, backup-code replacement, re-enrollment and alerts. The [role tests](tests/platform/test_role_access.py) cover the four specialists, supervisor, draft approvals, scope changes and retained application modules. See [credential storage and test limits](docs/multi-agent/CREDENTIALS.md).
 
 The [legacy browser check](scripts/check_phase3.cjs) uses separate Admin and HR sessions to verify aggregate-only Admin access and authorized HR search, attendance and compensation. It waits for the session and both dataset cards to load, then checks mobile page width after the charts resize. The [workspace browser suite](scripts/check_workspace.cjs) checks the built interface against the running local APIs. These browser runs use synthetic data and loopback HTTP.

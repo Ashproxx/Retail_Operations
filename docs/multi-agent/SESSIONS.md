@@ -61,6 +61,10 @@ Admin, HR, Manager and Viewer provision as `ADMIN`, `HR_ADMIN`, `MANAGEMENT` and
 
 For a closed, checkpointed SQLite credential database, run `.venv/Scripts/python.exe -m app.auth.role_audit path/to/auth.db`. It reports aggregate counts by grant, display label and enrollment state. Unknown grants or states fail the audit. It does not modify accounts or determine whether a person's assignment is appropriate.
 
+### Local demo assignments
+
+Run `python -m app.auth.role_audit .retailops/local-workspace/auth.db --workspace-key secrets/local-workspace/auth.key` with the database offline. The standard template contains Admin, HR, Manager and Viewer. For an original three-account installation, use the additional `--legacy-three-account` switch. Both templates require exact matches. A mismatch needs a review of the intended grants. The audit leaves the database unchanged.
+
 ## Operational limits
 
 Back up the migrated database and private key separately. Restore into a new path, run `python -m app.db check` against that database and verify the credential audit with an external anchor. Never delete session or audit records to repair access.

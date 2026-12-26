@@ -34,7 +34,7 @@ from app.specialists.clients import Clients
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / ".retailops" / "local-workspace"
 PRIVATE = ROOT / "secrets" / "local-workspace"
-ACCOUNTS = {"admin": Role.ADMIN, "reviewer": Role.MANAGEMENT, "hr": Role.HR_ADMIN}
+ACCOUNTS = {"admin": Role.ADMIN, "reviewer": Role.MANAGEMENT, "hr": Role.HR_ADMIN, "viewer": Role.ANALYST}
 DEFAULT_PORT = 8005
 
 
@@ -197,6 +197,7 @@ def settings(data: Path, private: Path, port: int) -> RuntimeSettings:
         candidate_client_grants={
             "reviewer": ["client-1", "client-2", "client-3"],
             "hr": ["client-1"],
+            "viewer": ["client-1"],
         },
     )
 
