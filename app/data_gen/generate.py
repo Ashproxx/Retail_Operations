@@ -20,18 +20,23 @@ class Config:
     as_of: date
     seed: int = 2026
     months: int = 18
+    operations_evidence: bool = False
+    sales_anchor: date | None = None
 
     def __post_init__(self):
         if not 12 <= self.months <= 24 or not 0 <= self.seed <= 2**32 - 1:
             raise ValueError("Use 12–24 months and an unsigned 32-bit seed.")
         if not date(2020, 1, 1) <= self.as_of <= date(2100, 12, 31):
             raise ValueError("Use an as-of date between 2020 and 2100.")
+        if self.sales_anchor is not None and not date(2020, 1, 1) <= self.sales_anchor <= self.as_of:
+            raise ValueError("Sales anchor must be on or before the observation date.")
 
     @property
     def start(self) -> date:
-        index = self.as_of.year * 12 + self.as_of.month - 1 - self.months
+        anchor = self.sales_anchor or self.as_of
+        index = anchor.year * 12 + anchor.month - 1 - self.months
         year, month = divmod(index, 12)
-        return date(year, month + 1, min(self.as_of.day, calendar.monthrange(year, month + 1)[1]))
+        return date(year, month + 1, min(anchor.day, calendar.monthrange(year, month + 1)[1]))
 
     def manifest(self) -> dict:
         return {
@@ -43,6 +48,8 @@ class Config:
             "as_of": self.as_of.isoformat(),
             "currency": "INR",
             "sales_end_exclusive": True,
+            **({"operations_evidence": True} if self.operations_evidence else {}),
+            **({"sales_anchor": self.sales_anchor.isoformat()} if self.sales_anchor else {}),
             "locations": "One shared synthetic warehouse and two multibrand stores",
             "limitations": [
                 "No real people, clients or retail source files",
@@ -65,6 +72,10 @@ class World:
         self.links: list[dict] = []
         self.skus: list[dict] = []
         self._structure()
+        if config.operations_evidence:
+            from app.data_gen.operations_evidence import add_operations_evidence
+
+            add_operations_evidence(self)
 
     def add(self, key: str, kind: str, data: dict, client: str | None = None) -> dict:
         row = {
@@ -380,6 +391,8 @@ class World:
         """One home-store series per SKU; returns restock same-day sold units."""
         cfg = self.config
         days = (cfg.as_of - cfg.start).days
+        # Keep the original demonstration events and RNG streams fixed during catch-up.
+        initial_days = ((cfg.sales_anchor or cfg.as_of) - cfg.start).days
         for n, sku in enumerate(self.skus):
             rng = random.Random(f"{cfg.seed}:{sku['id']}:sales")
             on_hand = 200
@@ -405,18 +418,20 @@ class World:
                         * rng.uniform(0.5, 1.5)
                     ),
                 )
-                if n == 2 and index >= days - 120:
+                if n == 2 and index >= initial_days - 120:
                     demand = 0
                 opening = on_hand
                 received = pending.pop(index, 0)
                 # Explicit planted ending stock: record the receipt, never overwrite a balance.
-                if n in (0, 1) and index == days - 1:
+                planted = n in (0, 1) and index == initial_days - 1
+                if planted:
                     received = max(0, demand + 2 - opening)
                     demand = max(demand, opening + received - 2)
                 sold = min(demand, opening + received)
-                returns = 0 if n < 2 and index == days - 1 else (1 if sold > 0 and rng.random() < 0.04 else 0)
+                returns = 0 if planted else (1 if sold > 0 and rng.random() < 0.04 else 0)
                 on_hand = opening + received - sold + returns
-                if on_hand < 100 and not pending and not (n in (0, 1) and index >= days - 21):
+                delayed = n in (0, 1) and initial_days - 21 <= index < initial_days
+                if on_hand < 100 and not pending and not delayed:
                     lead = sku["data"]["quoted_lead_days"]
                     pending[index + lead] = 200
                 price = sku["data"]["price_cents"] * (85 if promo else 100) // 100

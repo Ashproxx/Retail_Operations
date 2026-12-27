@@ -40,7 +40,7 @@ def main():
     # SHARED DELTA (M15): recognize the seven isolated AIML extension branches.
     ml_branches={'codex/live-seasonal-dataset','docs/ml-methodology','platform/ml-core','platform/realtime-data','ml/forecasting-models','ml/auxiliary-models','ui/ml-dashboard','integration/ml-realtime-candidate'}
     integration_branches = {
-        'phase-1', 'phase-2', 'omer', 'codex/black-silver-ui',
+        'phase-1', 'phase-2', 'phase-3', 'omer', 'codex/black-silver-ui',
         'integration/release-candidate', 'integration/conversational-retailops', 'integration/dual-model-retailops',
     }
     if branch not in ml_branches | integration_branches and not (args.ci and branch==''):

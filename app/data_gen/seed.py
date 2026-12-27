@@ -88,6 +88,8 @@ def validate(path: Path, key: bytes) -> dict:
                 date.fromisoformat(run["config"]["as_of"]),
             )
             days = (as_of - start).days
+            anchor = date.fromisoformat(run["config"].get("sales_anchor", as_of.isoformat()))
+            stockout = []
             histories, last, sales_count, promo_count = Counter(), {}, 0, 0
             for row in connection.execute(
                 select(WorldSale.__table__).order_by(WorldSale.sku_id, WorldSale.day)
@@ -111,6 +113,12 @@ def validate(path: Path, key: bytes) -> dict:
                 ):
                     raise ValueError("Dead-stock evidence missing.")
                 last[row["sku_id"]] = row
+                if (
+                    row["sku_id"] in ("sku-001", "sku-002")
+                    and row["day"] == anchor - timedelta(days=1)
+                    and row["closing"] <= 2
+                ):
+                    stockout.append(row["sku_id"])
                 histories[row["sku_id"]] += 1
                 sales_count += 1
                 promo_count += int(row["promotion"])
@@ -122,7 +130,6 @@ def validate(path: Path, key: bytes) -> dict:
                 stock = records[f"stock-{sku}-{row['location_id']}"]["data"]
                 if stock["on_hand"] != row["closing"] or stock["as_of"] != as_of.isoformat():
                     raise ValueError("Current stock disagrees with history.")
-            stockout = [sku for sku in ("sku-001", "sku-002") if last[sku]["closing"] <= 2]
             dead_stock = last["sku-003"]["closing"] > 0
             sprints = sorted(
                 [
@@ -194,6 +201,7 @@ def validate(path: Path, key: bytes) -> dict:
                 "promotion_rows": promo_count,
                 "scenarios": {
                     "stockout_skus": stockout,
+                    "stockout_as_of": anchor.isoformat(),
                     "dead_stock_units": last["sku-003"]["closing"],
                     "project_1_available_hours_week": available,
                     "project_1_required_hours_week": 160,

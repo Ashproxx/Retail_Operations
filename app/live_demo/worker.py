@@ -45,6 +45,12 @@ def process_slot(db,slot,config,catalog,run,received):
                 'SELECT 1 FROM demo_orders WHERE store_id=? AND sku_id=? AND delivered_at IS NULL',(store,sku)).fetchone():
             db.execute('INSERT INTO demo_orders VALUES(?,?,?,?,?,?,NULL)',
                        (digest([key,'replenishment']),store,sku,slot.isoformat(),instant(day+timedelta(days=config.lead_days),10).isoformat(),config.delivery_units))
+    record_shifts(db,slot,config,received)
+    return count
+
+
+def record_shifts(db,slot,config,received):
+    day=slot.astimezone(TZ).date()
     for employee in db.execute('SELECT employee_id,store_id FROM employees ORDER BY employee_id').fetchall():
         eid,store=employee;shift_id=digest([config.scenario,eid,day.isoformat()])
         if day.weekday()==rng(config,eid,'weekly-off').randrange(7): continue
@@ -58,7 +64,6 @@ def process_slot(db,slot,config,catalog,run,received):
             if at<=received:
                 db.execute('INSERT OR IGNORE INTO demo_attendance VALUES(?,?,?,?,?)',
                            (digest([shift_id,status]),shift_id,status,at.isoformat(),received.isoformat()))
-    return count
 
 
 def run_once(path,*,through=None,now=None,max_slots=100,crash_after=None):

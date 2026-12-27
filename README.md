@@ -1,5 +1,11 @@
 # RetailOps AI
 
+## Phase 3 · Daily data consistency
+
+The `phase-3` branch starts from the verified Phase 2 application. Both GitHub Actions workflows cover this branch. The local website reads the daily ledger and the specialist snapshot from the same verified generation. The separate assessment website and its scheduled worker are unchanged.
+
+For an existing local demo, stop the website and back up both `.retailops/local-workspace` and `secrets/local-workspace` separately. Run `python -m app.local_workspace catch-up` before `python -m app.local_workspace serve`. The launcher stages an offline revision, checks previously published sales and reconciles inventory and daily sales before switching to the new revision. Preserve the previous revision for recovery. No scheduler is required.
+
 RetailOps brings **Retail Operations, HR, Teams & Projects, and Business & Clients** into one development workspace with a role-scoped previous-day briefing and reviewable decisions.
 
 **[Run the Phase 6 workspace with local Qwen](docs/multi-agent/LOCAL_WORKSPACE.md)** on `omer`. The new launcher creates a separate synthetic demo with password and authenticator sign-in. After setup, run `python -m app.local_workspace serve` and open [RetailOps](http://127.0.0.1:8005/models).

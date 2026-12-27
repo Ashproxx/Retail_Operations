@@ -70,7 +70,7 @@ def manifest(tmp_path, monkeypatch):
     }
 
 
-@pytest.mark.parametrize("branch", ["phase-1", "phase-2"])
+@pytest.mark.parametrize("branch", ["phase-1", "phase-2", "phase-3"])
 def test_phase_ci_checks_the_pinned_sources(manifest, monkeypatch, branch):
     git("branch", "-m", branch)
     write("docs/integration/APPROVED_SOURCES.json", json.dumps(manifest))

@@ -8,6 +8,8 @@ import sqlite3
 import uuid
 from app.live_demo.config import UTC, TZ, Config, digest, instant
 
+APPAREL_LEDGER = 'apparel-ledger-v1'
+
 
 def now_utc(): return datetime.now(UTC)
 
@@ -38,6 +40,9 @@ def set_state(db,key,value):
 
 
 def new_run(db,source,checksum,now):
+    # Keep all independent writers, including the standalone JSON import, off a shared ledger.
+    if source not in {'bootstrap', 'bootstrap-failed', APPAREL_LEDGER} and state(db,'config')['version'] == APPAREL_LEDGER:
+        raise ValueError('Use app.local_workspace catch-up for the shared apparel ledger.')
     identity=uuid.uuid4().hex
     db.execute('INSERT INTO demo_runs(id,source,checksum,started_at,status) VALUES(?,?,?,?,?)',
                (identity,source,checksum,now.isoformat(),'running'))
@@ -59,7 +64,9 @@ def append(db,*,run_id,source,identity,store,sku,kind,quantity,unit=0,discount=0
     if stock is not None and type(stock) is not int: raise ValueError('Invalid stock movement')
     if kind not in {'opening','delivery','sale','return','damaged_return','adjustment','reversal','lost','imported'}:
         raise ValueError('Unknown event kind')
-    if kind in {'opening','delivery','sale','lost'} and quantity<=0: raise ValueError('Positive quantity required')
+    # The first shared daily row can explicitly open at zero after a stockout.
+    known_zero = kind == 'opening' and quantity == 0 and source == APPAREL_LEDGER and synthetic == 1
+    if kind in {'opening','delivery','sale','lost'} and quantity<=0 and not known_zero: raise ValueError('Positive quantity required')
     if kind in {'delivery','adjustment'} and (stock!=quantity or net!=0): raise ValueError('Movement does not reconcile')
     if kind=='adjustment' and (not reason or not actor): raise ValueError('Adjustment requires a reason and actor')
     body=dict(source=source,source_record_id=identity,store_id=store,sku_id=sku,kind=kind,order_id=order,
