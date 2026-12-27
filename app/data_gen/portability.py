@@ -163,8 +163,11 @@ def _verify(connection: Connection, tables: dict, answers: dict, fingerprint: st
     connection.exec_driver_sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
     if _measure(connection) != tables:
         raise ValueError("Candidate counts or contents differ.")
-    if _specialists(PostgresSnapshot(connection, fingerprint), fingerprint) != answers:
-        raise ValueError("Scoped specialist results differ.")
+    actual = _specialists(PostgresSnapshot(connection, fingerprint), fingerprint)
+    for agent, reference in answers.items():
+        if actual.get(agent) != reference:
+            fields = [k for k in reference if actual.get(agent, {}).get(k) != reference[k]]
+            raise ValueError(f"Scoped specialist results differ for {agent}: {fields}.")
 
 
 def rehearse(database: Path, sha256: str, key: bytes, postgres_url: str) -> dict:
