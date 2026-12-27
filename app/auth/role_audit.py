@@ -27,7 +27,9 @@ class RoleAuditError(Exception):
     """Safe to display without revealing database values."""
 
 
-def _verify_workspace(db: sqlite3.Connection, key_file: Path, legacy_three_account: bool) -> None:
+def _verify_workspace(
+    db: sqlite3.Connection, key_file: Path, legacy_three_account: bool, require_enrolled: bool
+) -> None:
     # Keep the default count-only command independent of the demo and auth dependencies.
     from app.auth.crypto import Secrets, email_key
     from app.local_workspace import ACCOUNTS
@@ -71,14 +73,29 @@ def _verify_workspace(db: sqlite3.Connection, key_file: Path, legacy_three_accou
         raise RoleAuditError(mismatch) from None
     if expected:
         raise RoleAuditError(mismatch)
+    if require_enrolled:
+        for account, status, cipher in db.execute("SELECT id, status, totp_cipher FROM auth_accounts"):
+            if status != "active" or not isinstance(cipher, str):
+                raise RoleAuditError("Workspace enrollment is incomplete.")
+            try:
+                if not secrets.open(account, "totp", cipher):
+                    raise ValueError
+            except ValueError:
+                raise RoleAuditError("Cannot verify workspace enrollment.") from None
 
 
 def audit_roles(
-    database: Path, *, workspace_key: Path | None = None, legacy_three_account: bool = False
+    database: Path,
+    *,
+    workspace_key: Path | None = None,
+    legacy_three_account: bool = False,
+    require_enrolled: bool = False,
 ) -> dict:
     """Keep scoped grants distinct even when they share a display label."""
     if legacy_three_account and workspace_key is None:
         raise RoleAuditError("--legacy-three-account requires --workspace-key.")
+    if require_enrolled and workspace_key is None:
+        raise RoleAuditError("--require-enrolled requires --workspace-key.")
     totals = {label.value: 0 for label in TargetRole}
     groups = []
     try:
@@ -98,12 +115,14 @@ def audit_roles(
                 totals[label] += count
                 groups.append({"role": role.value, "target_role": label, "status": status, "count": count})
             if workspace_key is not None:
-                _verify_workspace(db, workspace_key, legacy_three_account)
+                _verify_workspace(db, workspace_key, legacy_three_account, require_enrolled)
     except (OSError, sqlite3.Error):
         raise RoleAuditError("Cannot read account role counts from the SQLite database.") from None
     report = {"total": sum(totals.values()), "by_target": totals, "groups": groups}
     if workspace_key is not None:
         report["workspace_assignments_verified"] = True
+    if require_enrolled:
+        report["workspace_enrollment_verified"] = True
     return report
 
 
@@ -118,10 +137,18 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="With --workspace-key, require the original three demo accounts only",
     )
+    parser.add_argument(
+        "--require-enrolled",
+        action="store_true",
+        help="With --workspace-key, require active accounts and readable account-bound TOTP secrets.",
+    )
     args = parser.parse_args(argv)
     try:
         report = audit_roles(
-            args.database, workspace_key=args.workspace_key, legacy_three_account=args.legacy_three_account
+            args.database,
+            workspace_key=args.workspace_key,
+            legacy_three_account=args.legacy_three_account,
+            require_enrolled=args.require_enrolled,
         )
     except RoleAuditError as error:
         print(error, file=sys.stderr)

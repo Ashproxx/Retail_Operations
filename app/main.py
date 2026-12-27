@@ -84,7 +84,7 @@ def create_app(settings: Settings | None = None, runtime_factory=None) -> FastAP
             if api.state.candidate_inventory is not None:
                 api.state.candidate_inventory.close()
             if api.state.password_auth is not None:
-                api.state.password_auth.database.close()
+                api.state.password_auth.close()
             database.close()
 
     api = FastAPI(title=config.app_name, version="0.1.0", lifespan=lifespan)

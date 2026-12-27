@@ -8,6 +8,8 @@ RetailOps brings **Retail Operations, HR, Teams & Projects, and Business & Clien
 
 For the local password workspace, follow the [operator setup and recovery guide](docs/multi-agent/SESSIONS.md). Invitations and reset codes are issued in a private terminal, expire in 15 minutes and work once. The operator delivers them privately. The app does not send email or SMS alerts.
 
+Password requests share a rolling 60-second quota of 30 per address and 120 overall within one process by default. For multiple workers, set `RETAILOPS_AUTH_RATE_LIMIT_URL` on each worker to the same [dedicated SQLite or PostgreSQL store](docs/multi-agent/SESSIONS.md#shared-password-limits).
+
 | When you need to… | What to do |
 | --- | --- |
 | Activate an account | Choose **Accept an invitation**, set a password, enroll an authenticator and save the ten backup codes. |
@@ -18,11 +20,13 @@ For the local password workspace, follow the [operator setup and recovery guide]
 
 The workspace shows Admin, HR, Manager or Viewer alongside the exact grant when it differs. Each API checks the authoritative grant and client or store scope. The inbox disappears on the next workspace load if client access is revoked. Admin gets aggregate staffing information. Private compensation and individual live attendance require HR access.
 
+The synthetic candidate encrypts names, email addresses and monthly salaries for scoped `HR_ADMIN` access. The legacy employee importer still stores plaintext profiles and a name index. See [HR storage, key recovery and migration requirements](docs/multi-agent/CREDENTIALS.md#hr-privacy-and-storage).
+
 Check a closed, checkpointed SQLite account database with `python -m app.auth.role_audit path/to/auth.db`. The report counts accounts by grant, display role and enrollment status without changing accounts or printing identities.
 
 New local workspaces include Admin, HR, Manager and Viewer. The Viewer can read authorized project and client data for client 1 and cannot create or approve drafts. Existing workspaces keep their current accounts.
 
-The [enrollment and restart test](tests/platform/test_workspace_enrollment.py) provisions the four demo accounts in temporary storage and checks their sign-in and permissions after the application reopens the database. Enroll your own authenticator privately. Running the test leaves your local enrollment state unchanged.
+The [enrollment and restore test](tests/platform/test_workspace_enrollment.py) enrolls all four demo roles in temporary storage. It exercises a normal restart and a separate SQLite backup restored to a fresh path. Both paths verify the audit anchor, HTTPS response controls, sign-in and scoped access. Run `python -m pytest tests/platform/test_workspace_enrollment.py -q` without touching the live accounts. Each owner must enroll privately. The test uses an in-process HTTPS client and cannot verify a deployed proxy or certificate.
 
 For a stricter check, stop the local workspace and run the following from the repository root. The audit compares the identities, grants and stores against the demo configuration. It prints only aggregate results. Use `--legacy-three-account` with `--workspace-key` only for a workspace created before the Viewer was added.
 
@@ -30,7 +34,11 @@ For a stricter check, stop the local workspace and run the following from the re
 python -m app.auth.role_audit .retailops/local-workspace/auth.db --workspace-key secrets/local-workspace/auth.key
 ```
 
+After each owner enrolls privately, repeat the offline check with `--require-enrolled`. It requires every expected account to be active with a readable, account-bound authenticator secret. It prints aggregate status only and exits unsuccessfully if any enrollment is pending or invalid. Keep `--legacy-three-account` for an original three-account workspace. An administrator must still verify the owner's identity and private delivery during a recovery rehearsal.
+
 **Verification.** The [session browser suite](scripts/check_workspace_sessions.cjs) uses disposable accounts and the built workspace to check sign-in, invitations, resets, backup-code replacement, re-enrollment and alerts. The [role tests](tests/platform/test_role_access.py) cover the four specialists, supervisor, draft approvals, scope changes and retained application modules. See [credential storage and test limits](docs/multi-agent/CREDENTIALS.md).
+
+Run `python -m pytest tests/platform/test_route_authentication.py -qs` to enumerate registered FastAPI operations under password login. The check separates public setup, login and health routes from disabled email routes and verifies anonymous denial or sign-in redirects for protected operations. Static files and FastAPI's generated documentation are outside this inventory. New operations must pass the same check with a valid request shape.
 
 Run `python -m pytest tests/platform/test_operator_drill.py tests/platform/test_reenrollment.py -q` to rehearse a cancelled and a confirmed recovery using disposable accounts. The Linux CI run also exercises the interactive operator command in a private terminal. A designated administrator still needs to verify the owner independently before a real recovery.
 

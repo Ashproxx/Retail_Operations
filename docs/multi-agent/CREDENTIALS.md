@@ -23,11 +23,32 @@ Password and MFA failures share one persistent account counter. Five failures lo
 
 The private root key derives separate AES-256-GCM and HMAC keys through HKDF. Encrypted email, principal and pending/active TOTP values use a fresh 96-bit nonce and associated data binding the version, account ID and field name. Ciphertext from another account/field or another key cannot be substituted. The database stores a keyed binding on first initialization and refuses reopening with a different root key; it does not silently create duplicate identities under a changed lookup key.
 
-Existing HR salary/PII payloads are **not migrated or encrypted by this change**. The encryption primitive can support that later migration, but its actual coverage is limited to the new credential fields. Scope grants and account IDs remain metadata. ASCII email addresses are normalized by trimming/lowercasing; international-address handling remains unsupported.
+Scope grants and account IDs remain metadata. ASCII email addresses are normalized by trimming/lowercasing. International addresses remain unsupported. Employee data has a separate storage and access policy below.
 
 All credential changes, failure counters, challenge/code consumption and audit events share one transaction. SQLite uses `BEGIN IMMEDIATE`; PostgreSQL uses a locked singleton audit-state row. This serializes credential writes across service instances. It favors predictable correctness for the local foundation and is not a scalable authentication-throughput claim. Failure to append audit rolls back successful credential changes/consumption.
 
 `auth_events` stores account IDs, keyed actor digests, action/outcome, UTC epoch timestamp and a hash-linked sequence. It stores no password, email, OTP, provisioning URI, recovery code, authorization header or raw query. Database triggers reject UPDATE/DELETE; PostgreSQL also rejects TRUNCATE. `verify_audit()` checks the retained chain/state, and an independently retained `{sequence, head}` anchor can detect rollback. A database owner can remove triggers or rewrite a complete chain; local append restrictions are not immutable external storage. Keep trusted anchors outside the database when using it operationally. Audit retention/archival is still to be designed.
+
+## HR privacy and storage
+
+| Data source | Stored fields and access |
+| --- | --- |
+| Synthetic candidate | The generator seals `display_name`, `email` and `salary_cents_month` together in `world_records.data.private_cipher`. AES-256-GCM authenticates the version, employee ID and `world-pii` purpose. Employee IDs, manager links, skills, capacity, onboarding, assignments, attendance and leave remain readable in the database. |
+| Retained employee import | `employees.payload` holds plaintext JSON including names, birth dates, salaries, incentives and benefits. `employees.search_name` indexes normalized names in plaintext. `store_staffing.payload` contains plaintext payroll aggregates. Application role checks do not encrypt the database, original workbooks or backups. |
+
+The [candidate specialist](OPERATIONS_SPECIALISTS.md) decrypts only for `HR_ADMIN` with a client grant and an employee assigned within the requested scope. Even `ADMIN` and `HR_USER` cannot use private mode. The retained employee service separately permits full profiles to global `HR_ADMIN` and store-scoped `HR_USER`. Store managers can see operational details including names and attendance. Keep the legacy importer restricted to synthetic fixtures.
+
+Use an independent 32-byte random world key. The local launcher stores it in `world.key`. For manual setup, supply the matching 64 hex characters as `RETAILOPS_WORLD_KEY` to seed or validate and `RETAILOPS_CANDIDATE_PRIVATE_KEY` to the reader. Keep keys out of Git, logs and command arguments. Back up keys separately under restricted access. A missing or incorrect reader key prevents private reads. Restore the matching key and verified snapshot together. No automatic rotation exists. The fictional values follow a reproducible generator, so this test cannot demonstrate secrecy of real employee data.
+
+### Before migrating retained employee data
+
+No migration runs during account setup or candidate generation. A future migration must cover the importer, profile and aggregate readers, normalized search index, exports and backups.
+
+1. Pause imports and writes. Take a consistent protected snapshot, record the application and schema versions and rehearse restoration in isolation.
+2. Build a separate encrypted copy with its own managed, versioned key and authenticated record bindings. Replace plaintext search indexes. Reconcile counts, links, authorized field values and payroll totals. Check for residual plaintext and verify denied reads, key loss handling and audit redaction before switching.
+3. Keep writes paused through cutover checks. On failure, restore the previous application and snapshot together under the original restrictions. If writes resumed, reconcile changes before rollback. Restrict and retire plaintext copies, journals and old backups under the retention policy.
+
+Run `python -m pytest tests/platform/test_operations_specialists.py -k "private_fields_at_rest or only_hr_admin or private_fields_require" -q` for the disposable SQLite check. It compares all 48 stored employees against generated values, verifies employee and purpose binding, checks the file hash and observes which requests trigger decryption. It never opens a configured employee database.
 
 ## Migration and recovery
 

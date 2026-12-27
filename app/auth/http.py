@@ -9,8 +9,11 @@ from urllib.parse import urlsplit
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
+from sqlalchemy.exc import SQLAlchemyError
+from starlette.concurrency import run_in_threadpool
 
 from app.auth.credentials import Credentials
+from app.auth.limits import GLOBAL, PER_ADDRESS, WINDOW, SharedLimits
 from app.auth.sessions import Sessions, Tokens
 from app.security.policy import AuthenticationFailed
 from app.services.database_service import Database
@@ -89,6 +92,7 @@ class PasswordAuth:
         try:
             self.credentials = Credentials(self.database, key)
             self.sessions = Sessions(self.credentials, key)
+            self.shared_limits = SharedLimits(config) if config.auth_rate_limit_url else None
         except Exception:
             self.database.close()
             raise
@@ -96,17 +100,24 @@ class PasswordAuth:
         self.attempts = defaultdict(deque)
         self.global_attempts = deque()
 
+    def close(self):
+        if self.shared_limits:
+            self.shared_limits.engine.dispose()
+        self.database.close()
+
     def limit(self, address: str) -> bool:
-        now = time.monotonic()
+        if self.shared_limits:
+            return self.shared_limits.allow(self.credentials.secrets.digest("rate-limit-address", address))
         with self.lock:
+            now = time.monotonic()
             for queue in [self.global_attempts, self.attempts[address]]:
-                while queue and queue[0] <= now - 60:
+                while queue and queue[0] <= now - WINDOW:
                     queue.popleft()
             if len(self.attempts) > 2048:
                 self.attempts = defaultdict(
-                    deque, {k: v for k, v in self.attempts.items() if v and v[-1] > now - 60}
+                    deque, {k: v for k, v in self.attempts.items() if v and v[-1] > now - WINDOW}
                 )
-            if len(self.global_attempts) >= 120 or len(self.attempts[address]) >= 30:
+            if len(self.global_attempts) >= GLOBAL or len(self.attempts[address]) >= PER_ADDRESS:
                 return False
             self.global_attempts.append(now)
             self.attempts[address].append(now)
@@ -161,11 +172,20 @@ class PasswordAuth:
                 return JSONResponse(
                     {"detail": "Authentication request too large or missing length."}, status_code=413
                 )
-            if not self.limit(request.client.host if request.client else "unknown"):
+            address = request.client.host if request.client else "unknown"
+            try:
+                allowed = (
+                    await run_in_threadpool(self.limit, address)
+                    if self.shared_limits
+                    else self.limit(address)
+                )
+            except SQLAlchemyError:
+                return JSONResponse({"detail": "Authentication temporarily unavailable."}, status_code=503)
+            if not allowed:
                 return JSONResponse(
                     {"detail": "Too many attempts. Try again shortly."},
                     status_code=429,
-                    headers={"Retry-After": "60"},
+                    headers={"Retry-After": str(WINDOW)},
                 )
             body = bytearray()
             async for chunk in request.stream():

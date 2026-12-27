@@ -18,6 +18,7 @@ class RuntimeSettings(Settings):
     email_login: bool = False
     password_login: bool = False
     auth_database_url: SecretStr | None = None
+    auth_rate_limit_url: SecretStr | None = None
     auth_key: SecretStr | None = None
     auth_origin: str = 'https://localhost'
     auth_allow_local_http: bool = False

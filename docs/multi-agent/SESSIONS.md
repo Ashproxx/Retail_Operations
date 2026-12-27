@@ -24,9 +24,20 @@ Enable `RETAILOPS_PASSWORD_LOGIN=true`, disable `RETAILOPS_EMAIL_LOGIN`, and set
 - Access JWTs expire after 15 minutes and contain opaque account/session IDs, no email or salary. The refresh cookie is opaque and stored only as a keyed digest. Access and refresh cookies are HttpOnly; all three cookies use SameSite=Strict and production Secure. The CSRF cookie is intentionally readable by the same-origin browser code.
 - Refresh tokens rotate once. Reusing a consumed token with valid CSRF revokes its whole session family. Parallel refresh calls from one page share one request. Cross-tab refresh races fail closed and can require signing in again; this is not claimed as a distributed single-flight solution.
 - Sessions expire after 30 minutes without authenticated requests or eight hours total. Background polling counts as request activity; this is not a measurement of human keyboard inactivity. Refresh never extends the absolute deadline. At most ten non-revoked families are retained per account. Logout and account disable invalidate access immediately. Account access in the workspace lists start/last-seen/expiry metadata and permits revoking only the caller's own sessions. It is a session list, not browser fingerprinting or a verified device identity.
-- Unsafe requests must have the exact configured Origin. Authentication POSTs also require a same-origin custom header, JSON, an explicit length and a body no larger than 8 KiB. Auth traffic is limited to 30 attempts per address/minute and 120 globally/minute within one process. Password/MFA failure lockout persists in SQL independently of that limiter. No cross-origin CORS permission is enabled.
+- Unsafe requests must have the exact configured Origin. Authentication POSTs also require a same-origin custom header, JSON, an explicit length and a body no larger than 8 KiB. Password/MFA failure lockout persists in SQL independently of the request limits below. No cross-origin CORS permission is enabled.
 - Mutating authenticated APIs and logout/refresh require the stored session's CSRF value. Responses use no-store, CSP, no-referrer, nosniff and frame denial; HTTPS responses add HSTS. The existing shell loads the CSRF/refresh wrapper before its API clients.
 - Login/refresh/revocation events join the hash-linked, append-only credential audit transaction. Core application actions retain their existing audit path; this does not claim all legacy audit storage is migrated.
+
+## Shared password limits
+
+All POSTs under `/api/password/` that pass header and length checks share a rolling 60-second window. Each process admits up to 30 requests per client address and 120 in total by default. Excess requests receive HTTP 429 with `Retry-After: 60`. The guard uses the ASGI client address and ignores forwarding headers. Disable proxy header processing on the server unless you have separately configured trusted proxies.
+
+For multiple workers, set `RETAILOPS_AUTH_RATE_LIMIT_URL` to the same dedicated database on every worker and use the same credential key. Leave it unset for the single-process demo.
+
+- On one host use a private local file, for example `sqlite+pysqlite:///./.retailops/password-limits.db`. Ensure all workers resolve the same path. Avoid network filesystems.
+- Across hosts provision an empty PostgreSQL database and use a private `postgresql+psycopg://` URL. Grant the service access to create and maintain its table. Keep application and credential stores separate.
+
+Startup creates the limiter table. Each accepted request stores a time and a keyed address digest. The next check removes expired rows. The table holds at most 120 active entries. An unavailable store prevents startup or returns HTTP 503 during requests. Restore access to the same store before retrying. Workers never switch to local quotas on a store error.
 
 ## Issuing invitations and resets
 
@@ -79,4 +90,4 @@ Run `python -m app.auth.role_audit .retailops/local-workspace/auth.db --workspac
 
 Back up the migrated database and private key separately. Restore into a new path, run `python -m app.db check` against that database and verify the credential audit with an external anchor. Never delete session or audit records to repair access.
 
-The loopback browser tests exercise a local development provider. Distributed throttling, reverse-proxy and production HTTPS acceptance require separate deployment testing. See [CREDENTIALS.md](CREDENTIALS.md) for encryption coverage and key-loss limitations.
+The loopback browser tests exercise a local development provider. Verify shared limits, reverse-proxy configuration and HTTPS in the target deployment. See [CREDENTIALS.md](CREDENTIALS.md) for encryption coverage and key-loss limitations.

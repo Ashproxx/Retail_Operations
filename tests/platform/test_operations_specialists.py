@@ -8,9 +8,12 @@ import sqlite3
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import SecretStr, ValidationError
+from sqlalchemy import select
 
 from app.api.schemas import RequestContext, Role
-from app.auth.crypto import Secrets
+from app.auth.crypto import SecretCorrupted, Secrets
+from app.data_gen.generate import Config, World
+from app.data_gen.models import WorldRecord
 from app.integration.config import RuntimeSettings
 from app.main import create_app
 from app.security.policy import AccessDenied, Grant, TokenAuthenticator
@@ -140,10 +143,54 @@ def test_direct_tools_enforce_roles_and_client_project_scope(operations, who, se
         getattr(operations, method)(who, selection)
 
 
-@pytest.mark.parametrize("role", [Role.ADMIN, Role.HR_USER, Role.MANAGEMENT, Role.ANALYST])
-def test_only_hr_admin_can_read_individual_private_fields(operations, role):
+def test_private_fields_at_rest_and_bound_to_each_employee(operations, candidate):
+    """Compare every stored employee to the original fictional generator, without editing the snapshot."""
+    original = World(Config(operations.as_of, seed=2026, months=12))
+    expected = {row["id"]: row["data"] for row in original.records if row["kind"] == "employee"}
+    with operations.engine.connect() as db:
+        assert db.exec_driver_sql("PRAGMA query_only").scalar_one() == 1
+        rows = db.execute(
+            select(WorldRecord.id, WorldRecord.data).where(WorldRecord.kind == "employee")
+        ).all()
+    assert len(rows) == len(expected) == 48
+    cipher = Secrets(b"t" * 32)
+    private = {"display_name", "email", "salary_cents_month"}
+    for employee_id, stored in rows:
+        sealed = stored.pop("private_cipher")
+        source = expected[employee_id]
+        assert stored == {k: v for k, v in source.items() if k not in private}
+        assert json.loads(cipher.open(employee_id, "world-pii", sealed)) == {k: source[k] for k in private}
+        other = "employee-002" if employee_id == "employee-001" else "employee-001"
+        with pytest.raises(SecretCorrupted):
+            cipher.open(other, "world-pii", sealed)
+        with pytest.raises(SecretCorrupted):
+            cipher.open(employee_id, "email", sealed)
+    raw = candidate[0].read_bytes()
+    assert all(f'"{field}":'.encode() not in raw for field in private)
+    assert b"Synthetic consultant " not in raw and b"@example.test" not in raw
+    assert hashlib.sha256(raw).hexdigest() == candidate[1]
+
+
+def test_only_hr_admin_can_read_individual_private_fields(operations, monkeypatch):
+    opened = []
+    decrypt = Secrets.open
+
+    def record_open(self, account, field, value):
+        opened.append((account, field))
+        return decrypt(self, account, field, value)
+
+    monkeypatch.setattr(Secrets, "open", record_open)
+    query = workforce(mode="private", employee_id="employee-005")
+    for role in set(Role) - {Role.HR_ADMIN}:
+        with pytest.raises(AccessDenied):
+            operations.employees(context(role, "hr"), query)
     with pytest.raises(AccessDenied):
-        operations.employees(context(role, "hr"), workforce(mode="private", employee_id="employee-005"))
+        operations.employees(context(Role.HR_ADMIN, "ungranted"), query)
+    hr = context(Role.HR_ADMIN, "hr")
+    operations.employees(hr, workforce())
+    assert opened == []
+    operations.employees(hr, query)
+    assert opened == [("employee-005", "world-pii")]
 
 
 def test_private_fields_require_scoped_hr_and_valid_key(operations, candidate):
