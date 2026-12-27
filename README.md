@@ -2,6 +2,8 @@
 
 ## Phase 3 · Daily data consistency
 
+Each generation includes a `coverage.json` check against the expected SKU, location and date grid. Explicit zeros count as observations. Missing dates, empty tables, incorrect keys and stale snapshots block publication. The website rechecks coverage on startup and requires a current Kolkata business date. Ticket states and leave dates are checked against the deterministic synthetic source. Each revision retains prior observations in `operations-history.jsonl`, with the file digest stored alongside the private snapshot pin. This history covers published snapshots, without inventing intermediate events.
+
 The `phase-3` branch starts from the verified Phase 2 application. Both GitHub Actions workflows cover this branch. The local website reads the daily ledger and the specialist snapshot from the same verified generation. The separate assessment website and its scheduled worker are unchanged.
 
 For an existing local demo, stop the website and back up both `.retailops/local-workspace` and `secrets/local-workspace` separately. Run `python -m app.local_workspace catch-up` before `python -m app.local_workspace serve`. The launcher stages an offline revision, checks previously published sales and reconciles inventory and daily sales before switching to the new revision. Preserve the previous revision for recovery. No scheduler is required.

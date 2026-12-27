@@ -19,7 +19,8 @@ from pydantic import SecretStr
 from app.api.schemas import RequestContext, Role
 from app.auth.credentials import Credentials
 from app.business import store as planning
-from app.data_gen import ledger
+from app.data_gen import ledger, reconciliation
+from app.data_gen.completeness import validate_coverage
 from app.data_gen.generate import Config
 from app.data_gen.seed import seed, validate
 from app.db.migrate import upgrade
@@ -105,6 +106,12 @@ def active_dataset(data: Path, private: Path) -> tuple[Path, str]:
             raise FileNotFoundError(f"Missing {relative}. Initialize a new workspace or restore your backup.")
     if file_hash(folder / "apparel.db") != digest:
         raise ValueError("Apparel snapshot changed. Restore the verified original.")
+    history = folder / reconciliation.HISTORY
+    pin = private / "history.sha256"
+    expected = selected.get("history_sha256") if pointer.exists() else (pin.read_text().strip() if pin.exists() else None)
+    if expected or history.exists():
+        if not history.is_file() or file_hash(history) != expected:
+            raise ValueError("Operation history changed. Restore the verified generation.")
     return folder, digest
 
 
@@ -141,7 +148,8 @@ def catch_up(data: Path, private: Path = PRIVATE) -> dict:
         aligned = ledger.is_aligned(daily)
         if aligned:
             report = ledger.reconcile(world, daily)
-            if previous == today and manifest.get("operations_evidence"):
+            if previous == today and manifest.get("operations_evidence") and (current/reconciliation.HISTORY).exists():
+                report["coverage"]=validate_coverage(world,reconciliation.configuration(world))
                 return {"status": "current", **report}
         elif current != data or scenario["version"] != "seasonal-v1" or manifest.get("operations_evidence"):
             raise ValueError("Unrecognized or inconsistent daily ledger.")
@@ -159,7 +167,7 @@ def catch_up(data: Path, private: Path = PRIVATE) -> dict:
         # A failure before replacement leaves the old generation and its digest usable.
         with TemporaryDirectory(dir=private) as stage:
             pointer = Path(stage) / "active.json"
-            private_write(pointer, json.dumps({"revision": revision, "sha256": digest}))
+            private_write(pointer, json.dumps({"revision": revision, "sha256": digest, "history_sha256":file_hash(revisions/revision/reconciliation.HISTORY)}))
             pointer.replace(private / "active.json")
         return {"status": "extended" if aligned else "transitioned", "revision": revision, **report}
 
@@ -205,6 +213,7 @@ def _populate(data: Path, private: Path) -> None:
         private / "accounts.txt", "".join(f"{email}  {value}\n" for email, value in passwords.items())
     )
     private_write(private / "snapshot.sha256", digest)
+    private_write(private / "history.sha256", file_hash(data/reconciliation.HISTORY))
 
 
 def _dataset(
@@ -212,6 +221,9 @@ def _dataset(
 ) -> tuple[str, dict]:
     world, daily = data / "apparel.db", data / "daily.db"
     seed(world, config, key)
+    coverage=validate_coverage(world,config)
+    (data/"coverage.json").write_text(json.dumps(coverage,sort_keys=True),encoding="utf-8")
+    reconciliation.project(data,config,previous)
     if previous:
         ledger.check_history(previous / "apparel.db", world)
     digest = file_hash(world)
@@ -238,6 +250,7 @@ def _dataset(
         for component in (actions, lifecycle, shopper_history, shopper_models):
             component.migrate(daily)
     report = ledger.project(world, daily, store.now_utc())
+    report["coverage"]=coverage
     return digest, report
 
 
@@ -249,6 +262,10 @@ def settings(data: Path, private: Path, port: int) -> RuntimeSettings:
     if not ledger.is_aligned(active / "daily.db"):
         raise ValueError("This local demo has independent sales. Run app.local_workspace catch-up first.")
     ledger.reconcile(active / "apparel.db", active / "daily.db")
+    config = reconciliation.configuration(active / "apparel.db")
+    if config.as_of != store.now_utc().astimezone(TZ).date() or not (active/reconciliation.HISTORY).exists():
+        raise ValueError("Run app.local_workspace catch-up before opening the website.")
+    validate_coverage(active / "apparel.db",config)
     return RuntimeSettings(
         _env_file=ROOT / ".env",
         schema_mode="legacy",

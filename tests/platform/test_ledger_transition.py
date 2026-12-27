@@ -1,11 +1,15 @@
 """An existing independent demo can switch without overwriting accounts or old ledgers."""
 
+import json
+import sqlite3
+from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from app import local_workspace as workspace
-from app.data_gen import ledger
+from app.data_gen import ledger, reconciliation
+from app.data_gen.completeness import coverage_manifest
 from app.data_gen.generate import Config
 from app.data_gen.seed import seed
 from app.live_demo import store
@@ -54,6 +58,39 @@ def test_verified_transition_extension_and_failure_preserve_history(tmp_path, mo
     result = workspace.catch_up(data, private)
     assert result["status"] == "extended" and result["checked_rows"] == 192 * 11
     active, digest = workspace.active_dataset(data, private)
+    history = (active / reconciliation.HISTORY).read_bytes()
+    assert history.startswith((selected / reconciliation.HISTORY).read_bytes())
+    assert len(history.splitlines()) == 3
+    assert result["coverage"]["sales"]["zero_rows"] > 0
+    assert result["coverage"]["inventory"]["missing_rows"] == 0
+    assert json.loads((active / "coverage.json").read_text()) == result["coverage"]
+    with closing(sqlite3.connect(tmp_path / "fixture.db")) as db:
+        with ledger.read_only(active / "apparel.db") as source:
+            source.backup(db)
+        copy = tmp_path / "fixture.db"
+        cfg = reconciliation.configuration(copy)
+        for kind, field in [("ticket", "status"), ("leave", "start")]:
+            db.execute(
+                "UPDATE world_records SET data=json_set(data, ?, 'changed') WHERE kind=?",
+                ("$." + field, kind),
+            )
+            db.commit()
+            with pytest.raises(ValueError, match="Ticket status"):
+                reconciliation.observation(copy, cfg)
+            with ledger.read_only(active / "apparel.db") as source:
+                source.backup(db)
+        assert (
+            coverage_manifest(
+                copy, Config(cfg.as_of + timedelta(days=1), cfg.seed, cfg.months, sales_anchor=anchor)
+            )["sales"]["status"]
+            == "outdated"
+        )
+        db.execute("DELETE FROM world_sales WHERE sku_id='sku-001'")
+        db.commit()
+        assert coverage_manifest(copy, cfg)["sales"]["status"] == "partial"
+        db.execute("DELETE FROM world_sales")
+        db.commit()
+        assert coverage_manifest(copy, cfg)["sales"]["status"] == "empty"
     assert active != selected
     ledger.check_history(selected / "apparel.db", active / "apparel.db")
     assert ledger.reconcile(selected / "apparel.db", selected / "daily.db")["days"] == 10
