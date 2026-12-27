@@ -2,6 +2,8 @@
 
 ## Phase 3 · Daily data consistency
 
+The [PostgreSQL rehearsal](docs/multi-agent/PORTABILITY.md) compares a synthetic SQLite candidate with a disposable PostgreSQL import and restored copy. It leaves the active website on SQLite. Run `python -m pytest tests/platform/test_ledger_transition.py tests/platform/test_local_workspace.py -q` for local refresh checks. Website acceptance still requires scoped SQL, briefing and assistant comparisons before switching a live workspace.
+
 Each generation includes a `coverage.json` check against the expected SKU, location and date grid. Explicit zeros count as observations. Missing dates, empty tables, incorrect keys and stale snapshots block publication. The website rechecks coverage on startup and requires a current Kolkata business date. Ticket states and leave dates are checked against the deterministic synthetic source. Each revision retains prior observations in `operations-history.jsonl`, with the file digest stored alongside the private snapshot pin. This history covers published snapshots, without inventing intermediate events.
 
 The `phase-3` branch starts from the verified Phase 2 application. Both GitHub Actions workflows cover this branch. The local website reads the daily ledger and the specialist snapshot from the same verified generation. The separate assessment website and its scheduled worker are unchanged.
