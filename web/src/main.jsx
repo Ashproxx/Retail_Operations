@@ -9,7 +9,7 @@ import './style.css';
 
 function Briefing({api}) {
   useEffect(() => {window.dailyBriefing.start(api).catch(()=>{}); return () => window.dailyBriefing.stop();}, [api]);
-  return <section><h2>Yesterday, at a glance</h2><p className="muted">The daily ledger and the assistant’s apparel snapshot are separate simulations. Their dates and totals can differ.</p><div id="daily-briefing"/></section>;
+  return <section><h2>Yesterday, at a glance</h2><p className="muted">Sales cover the previous business day in India. Compare the same stores, clients and date when checking the assistant’s figures.</p><div id="daily-briefing"/></section>;
 }
 
 function Analysis({api, options, client}) {

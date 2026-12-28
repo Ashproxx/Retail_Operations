@@ -1,18 +1,24 @@
-"""Verify real password sessions, the daily ledger and scoped specialists together."""
+"""Verify real password sessions, daily briefings and cited supervisor answers together."""
+
+from datetime import date, timedelta
 
 import pyotp
 from fastapi.testclient import TestClient
 
 from app import local_workspace
 from app.data_gen.ledger import read_only
+from app.live_demo import store
 from app.live_demo.routes import install
 from app.main import create_app
 
+CHAT = "/api/supervisor/chat"
+SALES = "What were yesterday's net sales and how much stock is on hand?"
+CLIENTS = {"client-1", "client-2", "client-3"}
 ROLES = {
-    "admin": ("Admin", {"inventory", "projects", "clients", "employees"}, 3),
-    "reviewer": ("Manager", {"projects", "clients", "employees"}, 3),
-    "hr": ("HR", {"employees", "projects"}, 1),
-    "viewer": ("Viewer", {"projects", "clients"}, 1),
+    "admin": ("Admin", {"inventory", "projects", "clients", "employees"}, CLIENTS),
+    "reviewer": ("Manager", {"projects", "clients", "employees"}, CLIENTS),
+    "hr": ("HR", {"employees", "projects"}, {"client-1"}),
+    "viewer": ("Viewer", {"projects", "clients"}, {"client-1"}),
 }
 
 
@@ -30,37 +36,116 @@ def sign_in(client, email, password):
     client.headers["X-CSRF-Token"] = client.cookies["retailops_csrf"]
 
 
-def reconcile_briefing(client, data):
+def chat(client, message, **selection):
+    response = client.post(CHAT, json={"message": message, **selection})
+    assert response.status_code == 200
+    answer = response.json()
+    assert answer["routing"] == "local_rules"
+    assert answer["selection"] == selection
+    assert not answer["operational_write_performed"]
+    return answer
+
+
+def assert_denied(answer):
+    assert answer["status"] == "denied"
+    assert not answer["results"] and not answer["claims"] and not answer["sources"]
+    assert not any(step["cached"] for step in answer["steps"])
+
+
+def check_inventory(client, selection, as_of, day, sales, stocks):
+    answer = chat(client, SALES, **selection)
+    assert answer["status"] == "success", answer["answer"]
+    assert answer["plan"] == ["inventory"]
+    result = answer["results"]["inventory"]
+    assert result["as_of"] == as_of and as_of in answer["answer"]
+    assert sales and stocks
+    expected = {
+        "previous_day_date": day,
+        "previous_day_sold_units": sum(row["units"] for row in sales.values()),
+        "previous_day_revenue_cents": sum(row["revenue_cents"] for row in sales.values()),
+        "on_hand": sum(row["on_hand"] for row in stocks.values()),
+    }
+    claims = {claim["id"]: claim for claim in answer["claims"]}
+    for key, value in expected.items():
+        claim = claims[f"inventory.{key}"]
+        assert result["metrics"][key]["value"] == claim["value"] == value
+        source = "inventory/stock" if key == "on_hand" else "inventory/previous_day"
+        assert source in claim["sources"]
+        assert str(value) in claim["text"]
+        assert claim["text"] + " [" + ", ".join(claim["sources"]) + "]" in answer["answer"]
+    sources = answer["sources"]
+    assert sorted(sources["inventory/previous_day"]["record_ids"]) == sorted(
+        f"sale:{sku}:{location}:{day}" for sku, location in sales
+    )
+    assert sorted(sources["inventory/stock"]["record_ids"]) == sorted(row["id"] for row in stocks.values())
+    return result
+
+
+def reconcile_briefing(client, data, as_of):
     response = client.get("/api/demo/briefing")
     assert response.status_code == 200
     briefing = response.json()
     assert briefing["coverage"] == "complete"
+    day = (date.fromisoformat(as_of) - timedelta(days=1)).isoformat()
     unified = client.get("/api/briefing").json()
-    assert unified["date"] == briefing["date"]
-    assert unified["retail"]["net_paise"] == briefing["net_paise"]
+    assert unified["date"] == briefing["date"] == day
+    assert unified["retail"] == briefing
+    with read_only(data / "daily.db") as db:
+        balances = {
+            (sku, location): balance
+            for sku, location, balance in db.execute(
+                "SELECT sku_id, store_id, sum(stock_delta) FROM demo_events "
+                "WHERE business_date <= ? GROUP BY sku_id, store_id",
+                (day,),
+            )
+        }
+        threshold = store.state(db, "config")["reorder_at"]
+    assert briefing["known_stock_pairs"] == len(balances)
+    assert {(row["sku"], row["store"]): row["units"] for row in briefing["low_stock"]} == {
+        pair: units for pair, units in balances.items() if units <= threshold
+    }
     units = revenue = 0
-    for number in (1, 2, 3):
-        payload = {"client_id": f"client-{number}", "mode": "portfolio"}
-        response = client.post("/api/specialists/inventory", json=payload)
-        assert response.status_code == 200
-        metrics = response.json()["metrics"]
-        assert metrics["previous_day_date"]["value"] == briefing["date"]
+    closing = {}
+    for client_id in sorted(CLIENTS):
+        selection = {"client_id": client_id}
         with read_only(data / "apparel.db") as db:
-            expected = db.execute(
-                "SELECT sum(quantity-returns), sum(revenue_cents) FROM world_sales s JOIN world_records r ON s.sku_id=r.id WHERE r.client_id=? AND s.day=?",
-                (payload["client_id"], briefing["date"]),
-            ).fetchone()
-            stock = db.execute(
-                "SELECT sum(json_extract(data,'$.on_hand')) FROM world_records WHERE kind='stock' AND client_id=?",
-                (payload["client_id"],),
-            ).fetchone()[0]
-        assert metrics["on_hand"]["value"] == stock
-        assert tuple(expected) == (
-            metrics["previous_day_sold_units"]["value"],
-            metrics["previous_day_revenue_cents"]["value"],
-        )
-        units += metrics["previous_day_sold_units"]["value"]
-        revenue += metrics["previous_day_revenue_cents"]["value"]
+            sales = {
+                (row["sku_id"], row["location_id"]): row
+                for row in db.execute(
+                    "SELECT sku_id, location_id, quantity-returns AS units, revenue_cents, closing "
+                    "FROM world_sales s JOIN world_records r ON s.sku_id=r.id "
+                    "WHERE r.kind='sku' AND r.client_id=? AND s.day=? "
+                    "AND s.location_id=json_extract(r.data,'$.home_location')",
+                    (client_id, day),
+                )
+            }
+            stocks = {
+                (row["sku_id"], row["location_id"]): row
+                for row in db.execute(
+                    "SELECT id, json_extract(data,'$.sku_id') AS sku_id, "
+                    "json_extract(data,'$.location_id') AS location_id, json_extract(data,'$.on_hand') AS on_hand "
+                    "FROM world_records WHERE kind='stock' AND client_id=? AND json_extract(data,'$.as_of')=?",
+                    (client_id, as_of),
+                )
+            }
+        # Only home stores have a movement ledger. Portfolio stock also includes opening-only locations.
+        for pair, row in sales.items():
+            assert row["closing"] == stocks[pair]["on_hand"]
+            closing[pair] = row["closing"]
+        result = check_inventory(client, selection, as_of, day, sales, stocks)
+        response = client.post("/api/specialists/inventory", json={**selection, "mode": "portfolio"})
+        assert response.status_code == 200
+        assert response.json() == result
+        units += result["metrics"]["previous_day_sold_units"]["value"]
+        revenue += result["metrics"]["previous_day_revenue_cents"]["value"]
+        if client_id == "client-1":
+            pair = max(sales, key=lambda key: sales[key]["units"])
+            item = {"sku_id": pair[0], "location_id": pair[1]}
+            check_inventory(
+                client, {**selection, **item}, as_of, day, {pair: sales[pair]}, {pair: stocks[pair]}
+            )
+            assert_denied(chat(client, SALES, client_id="client-2", **item))
+    assert closing == balances
     assert (units, revenue) == (briefing["net_units"], briefing["net_paise"])
 
 
@@ -68,6 +153,9 @@ def test_new_workspace_real_sessions_and_daily_evidence(tmp_path, monkeypatch):
     # A disposable world with its own secrets and no inherited local .env or network inference.
     monkeypatch.setattr(local_workspace, "ROOT", tmp_path)
     monkeypatch.setenv("RETAILOPS_SUPERVISOR_PROVIDER", "rules")
+    now = store.now_utc()
+    for module in ("app.live_demo.store", "app.live_demo.routes", "app.enterprise.briefing"):
+        monkeypatch.setattr(f"{module}.now_utc", lambda: now)
     data, private = tmp_path / "data", tmp_path / "private"
     local_workspace.initialize(data, private)
     settings = local_workspace.settings(data, private, 8005)
@@ -78,21 +166,32 @@ def test_new_workspace_real_sessions_and_daily_evidence(tmp_path, monkeypatch):
     headers = {"Origin": origin, "X-RetailOps-Request": "1"}
     with TestClient(app, base_url=origin, headers=headers) as client:
         assert client.get("/api/supervisor/options").status_code == 401
-        for principal, (label, agents, count) in ROLES.items():
+        assert client.post(CHAT, json={"message": SALES, "client_id": "client-1"}).status_code == 401
+        for principal, (label, agents, grants) in ROLES.items():
             email = principal + "@example.test"
             sign_in(client, email, passwords[email])
             response = client.get("/api/supervisor/options")
             assert response.status_code == 200
             choices = response.json()
             assert choices["target_role"] == label and choices["principal_id"] == principal
-            assert len(choices["clients"]) == count
-            assert all(set(row["agents"]) == agents for row in choices["clients"])
+            assert {row["id"]: set(row["agents"]) for row in choices["clients"]} == dict.fromkeys(
+                grants, agents
+            )
             if principal == "admin":
-                reconcile_briefing(client, data)
+                reconcile_briefing(client, data, choices["as_of"])
             else:
+                assert not choices["skus"] and not choices["locations"]
+                assert_denied(chat(client, SALES, client_id="client-1"))
                 assert (
                     client.post(
                         "/api/specialists/inventory", json={"client_id": "client-1", "mode": "portfolio"}
                     ).status_code
                     == 403
                 )
+                projects = chat(client, "Show projects", client_id="client-1")
+                assert projects["status"] == "success"
+                assert set(projects["sources"]["projects/portfolio"]["record_ids"]) == {
+                    row["id"] for row in choices["projects"] if row["client_id"] == "client-1"
+                }
+                for other in CLIENTS - grants:
+                    assert_denied(chat(client, "Show projects", client_id=other))

@@ -22,6 +22,7 @@ def configuration(path: Path) -> Config:
         raw["months"],
         raw.get("operations_evidence", False),
         date.fromisoformat(raw["sales_anchor"]) if "sales_anchor" in raw else None,
+        date.fromisoformat(raw["operations_anchor"]) if "operations_anchor" in raw else None,
     )
 
 

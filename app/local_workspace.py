@@ -108,8 +108,12 @@ def active_dataset(data: Path, private: Path) -> tuple[Path, str]:
         raise ValueError("Apparel snapshot changed. Restore the verified original.")
     history = folder / reconciliation.HISTORY
     pin = private / "history.sha256"
-    expected = selected.get("history_sha256") if pointer.exists() else (pin.read_text().strip() if pin.exists() else None)
-    if expected or history.exists():
+    expected = (
+        selected.get("history_sha256")
+        if pointer.exists()
+        else (pin.read_text().strip() if pin.exists() else None)
+    )
+    if expected or history.exists() or folder != data or ledger.is_aligned(folder / "daily.db"):
         if not history.is_file() or file_hash(history) != expected:
             raise ValueError("Operation history changed. Restore the verified generation.")
     return folder, digest
@@ -139,6 +143,8 @@ def catch_up(data: Path, private: Path = PRIVATE) -> dict:
             raise ValueError("Unexpected daily simulation.")
         key = bytes.fromhex((private / "world.key").read_text().strip())
         validate(world, key)
+        previous_config = reconciliation.configuration(world)
+        coverage = validate_coverage(world, previous_config)
         manifest = ledger.manifest(world)
         previous = date.fromisoformat(manifest["as_of"])
         anchor = date.fromisoformat(manifest.get("sales_anchor", manifest["as_of"]))
@@ -148,13 +154,22 @@ def catch_up(data: Path, private: Path = PRIVATE) -> dict:
         aligned = ledger.is_aligned(daily)
         if aligned:
             report = ledger.reconcile(world, daily)
-            if previous == today and manifest.get("operations_evidence") and (current/reconciliation.HISTORY).exists():
-                report["coverage"]=validate_coverage(world,reconciliation.configuration(world))
+            if (
+                previous == today
+                and manifest.get("operations_evidence")
+                and (current / reconciliation.HISTORY).exists()
+            ):
+                report["coverage"] = coverage
                 return {"status": "current", **report}
         elif current != data or scenario["version"] != "seasonal-v1" or manifest.get("operations_evidence"):
             raise ValueError("Unrecognized or inconsistent daily ledger.")
         config = Config(
-            today, manifest["seed"], manifest["months"], operations_evidence=True, sales_anchor=anchor
+            today,
+            manifest["seed"],
+            manifest["months"],
+            operations_evidence=True,
+            sales_anchor=anchor,
+            operations_anchor=previous_config.operations_anchor or previous,
         )
         revisions = data / "revisions"
         revisions.mkdir(exist_ok=True)
@@ -167,7 +182,16 @@ def catch_up(data: Path, private: Path = PRIVATE) -> dict:
         # A failure before replacement leaves the old generation and its digest usable.
         with TemporaryDirectory(dir=private) as stage:
             pointer = Path(stage) / "active.json"
-            private_write(pointer, json.dumps({"revision": revision, "sha256": digest, "history_sha256":file_hash(revisions/revision/reconciliation.HISTORY)}))
+            private_write(
+                pointer,
+                json.dumps(
+                    {
+                        "revision": revision,
+                        "sha256": digest,
+                        "history_sha256": file_hash(revisions / revision / reconciliation.HISTORY),
+                    }
+                ),
+            )
             pointer.replace(private / "active.json")
         return {"status": "extended" if aligned else "transitioned", "revision": revision, **report}
 
@@ -213,7 +237,7 @@ def _populate(data: Path, private: Path) -> None:
         private / "accounts.txt", "".join(f"{email}  {value}\n" for email, value in passwords.items())
     )
     private_write(private / "snapshot.sha256", digest)
-    private_write(private / "history.sha256", file_hash(data/reconciliation.HISTORY))
+    private_write(private / "history.sha256", file_hash(data / reconciliation.HISTORY))
 
 
 def _dataset(
@@ -221,9 +245,9 @@ def _dataset(
 ) -> tuple[str, dict]:
     world, daily = data / "apparel.db", data / "daily.db"
     seed(world, config, key)
-    coverage=validate_coverage(world,config)
-    (data/"coverage.json").write_text(json.dumps(coverage,sort_keys=True),encoding="utf-8")
-    reconciliation.project(data,config,previous)
+    coverage = validate_coverage(world, config)
+    (data / "coverage.json").write_text(json.dumps(coverage, sort_keys=True), encoding="utf-8")
+    reconciliation.project(data, config, previous)
     if previous:
         ledger.check_history(previous / "apparel.db", world)
     digest = file_hash(world)
@@ -250,7 +274,7 @@ def _dataset(
         for component in (actions, lifecycle, shopper_history, shopper_models):
             component.migrate(daily)
     report = ledger.project(world, daily, store.now_utc())
-    report["coverage"]=coverage
+    report["coverage"] = coverage
     return digest, report
 
 
@@ -263,9 +287,12 @@ def settings(data: Path, private: Path, port: int) -> RuntimeSettings:
         raise ValueError("This local demo has independent sales. Run app.local_workspace catch-up first.")
     ledger.reconcile(active / "apparel.db", active / "daily.db")
     config = reconciliation.configuration(active / "apparel.db")
-    if config.as_of != store.now_utc().astimezone(TZ).date() or not (active/reconciliation.HISTORY).exists():
+    if (
+        config.as_of != store.now_utc().astimezone(TZ).date()
+        or not (active / reconciliation.HISTORY).exists()
+    ):
         raise ValueError("Run app.local_workspace catch-up before opening the website.")
-    validate_coverage(active / "apparel.db",config)
+    validate_coverage(active / "apparel.db", config)
     return RuntimeSettings(
         _env_file=ROOT / ".env",
         schema_mode="legacy",

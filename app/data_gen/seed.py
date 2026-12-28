@@ -151,19 +151,27 @@ def validate(path: Path, key: bytes) -> dict:
                     != sprint["data"]["completed_points"]
                 ):
                     raise ValueError("Sprint totals disagree with completed task evidence.")
-            leave = {
-                r["data"]["employee_id"]
-                for r in records.values()
-                if r["kind"] == "leave"
-                and r["data"]["start"] <= as_of.isoformat() <= r["data"]["end"]
-                and r["data"]["status"] == "approved"
-            }
+
+            def leave_on(day):
+                return {
+                    r["data"]["employee_id"]
+                    for r in records.values()
+                    if r["kind"] == "leave"
+                    and r["data"]["start"] <= day <= r["data"]["end"]
+                    and r["data"]["status"] == "approved"
+                }
+
             assignments = [
                 r["data"]
                 for r in records.values()
                 if r["kind"] == "assignment" and r["data"]["project_id"] == "project-1"
             ]
-            available = sum(a["hours_week"] for a in assignments if a["employee_id"] not in leave)
+
+            def capacity(day):
+                leave = leave_on(day)
+                return sum(a["hours_week"] for a in assignments if a["employee_id"] not in leave)
+
+            available = capacity(as_of.isoformat())
             complaints = [
                 r
                 for r in records.values()
@@ -183,7 +191,7 @@ def validate(path: Path, key: bytes) -> dict:
             if (
                 len(stockout) != 2
                 or not dead_stock
-                or available >= 160
+                or capacity(run["config"].get("operations_anchor", as_of.isoformat())) >= 160
                 or velocity != sorted(velocity, reverse=True)
                 or len(complaints) < 30
                 or recent_lead <= earlier_lead * 1.5

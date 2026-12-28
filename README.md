@@ -2,7 +2,11 @@
 
 ## Phase 3 · Daily data consistency
 
-Run `python -m pytest tests/platform/test_daily_parity.py -q` for the four-role website check against SQLite. The PostgreSQL rehearsal still reports an inventory citation mismatch. Keep SQLite active until all comparisons and restoration pass.
+On refresh, the launcher checks the existing coverage before building a new revision. Existing ticket and leave dates stay fixed as the reporting day advances. Capacity uses leave on the reporting date and the seeded scenario is checked against its original date.
+
+Ask the assistant about yesterday’s sales for a selected client. It checks the snapshot date against the Kolkata business day and shows the sales date, net units and revenue in paise with citations. Compare a client’s figures with the same authorized scope. The daily briefing can cover several clients.
+
+Run `python -m pytest tests/platform/test_daily_parity.py -q` for the four-role website check against SQLite. The PostgreSQL rehearsal replays the same request identities on SQLite, the migrated schema and the restored schema. This keeps request-specific citations comparable while checking the complete specialist outputs.
 
 The [PostgreSQL rehearsal](docs/multi-agent/PORTABILITY.md) compares a synthetic SQLite candidate with a disposable PostgreSQL import and restored copy. It leaves the active website on SQLite. Run `python -m pytest tests/platform/test_ledger_transition.py tests/platform/test_local_workspace.py -q` for local refresh checks. Website acceptance still requires scoped SQL, briefing and assistant comparisons before switching a live workspace.
 

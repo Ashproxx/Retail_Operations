@@ -69,6 +69,10 @@ def audited(
 
 
 class Registry:
+    @property
+    def inventory_as_of(self):
+        return self._owners["inventory"].as_of
+
     def __init__(self, inventory, operations, audit, clients=None):
         self._owners = {"inventory": inventory, "employees": operations, "projects": operations}
         self._handlers = {

@@ -121,12 +121,20 @@ def _restore(connection: Connection, directory: Path) -> None:
                     stream.write(chunk)
 
 
-def _specialists(source: Path | PostgresSnapshot, pin: str) -> dict:
-    grants = {"store": ["client-1"], "manager": ["client-1"]}
+def _contexts() -> tuple[RequestContext, RequestContext]:
+    """Replay identical inputs, including request IDs cited as assumption evidence."""
     store = RequestContext(
         principal_id="store", role=Role.STORE_MANAGER, store_ids=["location-2"], session_id="test"
     )
     manager = RequestContext(principal_id="manager", role=Role.MANAGEMENT, session_id="test")
+    return store, manager
+
+
+def _specialists(
+    source: Path | PostgresSnapshot, pin: str, contexts: tuple[RequestContext, RequestContext]
+) -> dict:
+    grants = {"store": ["client-1"], "manager": ["client-1"]}
+    store, manager = contexts
     project = {"client_id": "client-1", "project_id": "project-1"}
     with (
         closing(Inventory(source, pin, grants)) as inventory,
@@ -159,11 +167,17 @@ def _specialists(source: Path | PostgresSnapshot, pin: str) -> dict:
         return results
 
 
-def _verify(connection: Connection, tables: dict, answers: dict, fingerprint: str) -> None:
+def _verify(
+    connection: Connection,
+    tables: dict,
+    answers: dict,
+    fingerprint: str,
+    contexts: tuple[RequestContext, RequestContext],
+) -> None:
     connection.exec_driver_sql("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
     if _measure(connection) != tables:
         raise ValueError("Candidate counts or contents differ.")
-    actual = _specialists(PostgresSnapshot(connection, fingerprint), fingerprint)
+    actual = _specialists(PostgresSnapshot(connection, fingerprint), fingerprint, contexts)
     for agent, reference in answers.items():
         if actual.get(agent) != reference:
             fields = [k for k in reference if actual.get(agent, {}).get(k) != reference[k]]
@@ -180,19 +194,20 @@ def rehearse(database: Path, sha256: str, key: bytes, postgres_url: str) -> dict
         shutil.copyfile(database, candidate)
         with closing(Candidate(candidate, sha256, {})) as source:
             report = validate(candidate, key)
-            answers = _specialists(candidate, sha256)
+            contexts = _contexts()
+            answers = _specialists(candidate, sha256, contexts)
             with _schema(target) as migrated:
                 with source.engine.connect() as original, migrated.begin() as destination:
                     tables = _measure(original, destination)
                 with migrated.begin() as connection:
-                    _verify(connection, tables, answers, report["fingerprint"])
+                    _verify(connection, tables, answers, report["fingerprint"], contexts)
                     _backup(connection, directory)
         # Recover only from PostgreSQL COPY output after the first schema has gone.
         with _schema(target) as restored:
             with restored.begin() as connection:
                 _restore(connection, directory)
             with restored.begin() as connection:
-                _verify(connection, tables, answers, report["fingerprint"])
+                _verify(connection, tables, answers, report["fingerprint"], contexts)
         return {
             "source": report["source"],
             "fingerprint": report["fingerprint"],

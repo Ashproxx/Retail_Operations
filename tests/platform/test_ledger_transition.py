@@ -54,13 +54,16 @@ def test_verified_transition_extension_and_failure_preserve_history(tmp_path, mo
         store.new_run(db, "import", "fixture", current)
     with workspace.launcher_lock(private), pytest.raises(RuntimeError, match="Stop"):
         workspace.catch_up(data, private)
-    current += timedelta(days=1)
+    current += timedelta(days=5)
     result = workspace.catch_up(data, private)
-    assert result["status"] == "extended" and result["checked_rows"] == 192 * 11
+    assert result["status"] == "extended" and result["checked_rows"] == 192 * 15
     active, digest = workspace.active_dataset(data, private)
     history = (active / reconciliation.HISTORY).read_bytes()
     assert history.startswith((selected / reconciliation.HISTORY).read_bytes())
     assert len(history.splitlines()) == 3
+    observations = [json.loads(row) for row in history.splitlines()]
+    assert observations[0]["records"] == observations[-1]["records"]
+    assert observations[0]["as_of"] < observations[-1]["as_of"]
     assert result["coverage"]["sales"]["zero_rows"] > 0
     assert result["coverage"]["inventory"]["missing_rows"] == 0
     assert json.loads((active / "coverage.json").read_text()) == result["coverage"]
@@ -94,7 +97,7 @@ def test_verified_transition_extension_and_failure_preserve_history(tmp_path, mo
     assert active != selected
     ledger.check_history(selected / "apparel.db", active / "apparel.db")
     assert ledger.reconcile(selected / "apparel.db", selected / "daily.db")["days"] == 10
-    assert ledger.reconcile(active / "apparel.db", active / "daily.db")["days"] == 11
+    assert ledger.reconcile(active / "apparel.db", active / "daily.db")["days"] == 15
     current += timedelta(days=1)
 
     def fail(*args, **kwargs):

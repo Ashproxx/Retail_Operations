@@ -22,8 +22,14 @@ class Config:
     months: int = 18
     operations_evidence: bool = False
     sales_anchor: date | None = None
+    operations_anchor: date | None = None
 
     def __post_init__(self):
+        if (
+            self.operations_anchor is not None
+            and not date(2020, 1, 1) <= self.operations_anchor <= self.as_of
+        ):
+            raise ValueError("Operations anchor must be on or before the observation date.")
         if not 12 <= self.months <= 24 or not 0 <= self.seed <= 2**32 - 1:
             raise ValueError("Use 12–24 months and an unsigned 32-bit seed.")
         if not date(2020, 1, 1) <= self.as_of <= date(2100, 12, 31):
@@ -50,6 +56,7 @@ class Config:
             "sales_end_exclusive": True,
             **({"operations_evidence": True} if self.operations_evidence else {}),
             **({"sales_anchor": self.sales_anchor.isoformat()} if self.sales_anchor else {}),
+            **({"operations_anchor": self.operations_anchor.isoformat()} if self.operations_anchor else {}),
             "locations": "One shared synthetic warehouse and two multibrand stores",
             "limitations": [
                 "No real people, clients or retail source files",
@@ -94,6 +101,8 @@ class World:
 
     def _structure(self) -> None:
         cfg, rng = self.config, self.rng
+        # Existing identifiers represent dated events, even after the reporting window moves.
+        event_date = cfg.operations_anchor or cfg.as_of
         for i, name in enumerate(("Aster Thread", "Juniper Wardrobe", "Cobalt Loom"), 1):
             self.add(
                 f"client-{i}",
@@ -178,7 +187,7 @@ class World:
             if i > 4:
                 self.link(f"employee-{i:03}", f"employee-{(i - 1) % 4 + 1:03}", "manager")
             for n in range(3):
-                start = cfg.as_of - timedelta(days=90 - n * 30 - i % 12)
+                start = event_date - timedelta(days=90 - n * 30 - i % 12)
                 key = f"leave-{i:03}-{n}"
                 self.add(
                     key,
@@ -211,8 +220,8 @@ class World:
                 "leave",
                 {
                     "employee_id": f"employee-{i:03}",
-                    "start": (cfg.as_of - timedelta(days=3)).isoformat(),
-                    "end": (cfg.as_of + timedelta(days=5)).isoformat(),
+                    "start": (event_date - timedelta(days=3)).isoformat(),
+                    "end": (event_date + timedelta(days=5)).isoformat(),
                     "status": "approved",
                     "type": "annual",
                 },
@@ -327,7 +336,7 @@ class World:
         for i in range(150):
             client = f"client-{1 if i < 30 else i % 3 + 1}"
             project = f"project-{1 if i < 30 else (i % 3) + 1}"
-            created = cfg.as_of - timedelta(days=i % 35 + 1)
+            created = event_date - timedelta(days=i % 35 + 1)
             subject = (
                 "Stock mismatch in dashboard"
                 if i < 30

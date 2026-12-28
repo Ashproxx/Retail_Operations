@@ -16,6 +16,8 @@ from pydantic import ValidationError
 
 from app.api.schemas import AuditEvent, RequestContext
 from app.core.exceptions import ComponentUnavailableError
+from app.live_demo.config import TZ
+from app.live_demo.store import now_utc
 from app.llm.client import Client
 from app.security.policy import AccessDenied
 from app.specialists.contracts import SpecialistResult
@@ -125,11 +127,14 @@ class Supervisor:
         question = state["question"]
         chosen, problem = selection(question)
         refusal = boundary(question.message)
-        if not problem and re.search(r"\b(?:yesterday|previous[ -]day)\b", question.message, re.I):
-            problem = (
-                "Use the Daily briefing for previous-day questions. "
-                "This assistant reads a separate dated snapshot."
-            )
+        daily = bool(re.search(r"\b(?:yesterday|previous[ -]day)\b", question.message, re.I))
+        if daily and not problem and not refusal:
+            if not re.search(r"\b(?:sales|revenue|units sold|stock|inventory)\b", question.message, re.I) or (
+                getattr(self.registry, "inventory_as_of", None) != now_utc().astimezone(TZ).date()
+            ):
+                problem = (
+                    "Use the Daily briefing. Only a current inventory snapshot supports previous-day sales."
+                )
         prior = None
         if not problem and not refusal and self.conversation:
             prior = self.conversation.read(state["context"])
@@ -163,6 +168,11 @@ class Supervisor:
             intent_text, named = resolution.text, resolution.named
         warnings = []
         intent = local_intent(intent_text)
+        if daily and not problem and not refusal:
+            if set(intent.agents) - {"inventory"}:
+                problem = "Ask about previous-day sales separately from other topics in the Daily briefing."
+            else:
+                intent = Intent(agents=["inventory"])
         topic = None
         focus = None
         all_projects = False
@@ -266,7 +276,14 @@ class Supervisor:
                         topic = prior["topic"]
         routing = "local_rules"
         tokens = {}
-        if not problem and not refusal and not follow_up_used and not topic and self.model is not None:
+        if (
+            not daily
+            and not problem
+            and not refusal
+            and not follow_up_used
+            and not topic
+            and self.model is not None
+        ):
             try:
                 reply = await asyncio.wait_for(
                     self.model.structured(
@@ -452,6 +469,9 @@ class Supervisor:
                 lines.append(f"{name}: as of {result.as_of.isoformat()}.")
             headline_metrics = {
                 "inventory.on_hand",
+                "inventory.previous_day_date",
+                "inventory.previous_day_sold_units",
+                "inventory.previous_day_revenue_cents",
                 "inventory.reorder_point",
                 "inventory.forecast_14_days",
                 "inventory.lead_time_used",

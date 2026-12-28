@@ -58,9 +58,9 @@ With the first client selected, keep the dropdown at **Whole client** and try â€
 
 ## Data and time
 
-The daily ledger and assistant share product labels and home stores. Each simulates activity independently. The assistant keeps the original source date and checks the database digest at startup. The briefing reads yesterday in the store timezone. Planning and review history begin empty.
+The briefing and assistant share the same completed sales days, ending yesterday in Asia/Kolkata. The ledger uses each SKUâ€™s home store. Inventory portfolios may include other authorized locations, including warehouse stock. Compare sales and balances at the same SKU, store and date. Refreshes preserve original ticket and leave dates while the reporting date advances.
 
-To generate missing daily activity through yesterday, stop the local server, run `.venv\Scripts\python.exe -m app.local_workspace catch-up`, then serve again. This command only updates the demo ledger. It leaves the snapshot and existing assessment worker alone. The launcher never starts a scheduled worker.
+To generate missing days, stop the local server, back up the data and private folders separately, run `.venv\Scripts\python.exe -m app.local_workspace catch-up`, then serve after success. The command checks coverage, stages the ledger, specialist snapshot and document index, and switches the private active pointer after verification. The original stores, accounts, approvals and previous generations are retained. If publication fails, resolve the reported issue and retry before serving. No scheduled worker is started.
 
 ## Optional verification
 
