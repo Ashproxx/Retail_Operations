@@ -12,7 +12,7 @@ from app.specialists.contracts import (
     WorkforceQuery,
 )
 from app.specialists.errors import CandidateChanged, PrivateFieldsUnavailable
-from app.specialists.registry import Registry, audited
+from app.specialists.registry import audited
 
 router = APIRouter(prefix="/api/specialists")
 
@@ -40,27 +40,20 @@ def clients(body: ClientQuery, request: Request, response: Response):
 def run(name, body, request, response):
     principal = context(request, "specialist-" + name)
     state = request.app.state
-    if (
-        getattr(state, "candidate_inventory", None) is None
-        or getattr(state, "candidate_operations", None) is None
-    ):
+    registry = getattr(state, "candidate_registry", None)
+    if registry is None:
         raise HTTPException(503, "The synthetic candidate is not configured.")
     try:
         if name == "employees" and body.mode in ("private", "company"):
             result = audited(
                 principal,
                 "employees",
-                lambda: state.candidate_operations.employees(principal, body),
+                lambda: state.candidate_employees.run(principal, body),
                 state.runtime.audit.append,
                 private=body.mode == "private",
             )
         else:
-            result = Registry(
-                state.candidate_inventory,
-                state.candidate_operations,
-                state.runtime.audit.append,
-                clients=getattr(state, "candidate_clients", None),
-            ).invoke(name, principal, body.model_dump(exclude_none=True))
+            result = registry.invoke(name, principal, body.model_dump(exclude_none=True))
         response.headers["Cache-Control"] = "no-store"
         return result
     except CandidateChanged:

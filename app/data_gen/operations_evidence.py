@@ -102,6 +102,12 @@ def add_operations_evidence(world) -> None:
             data = task["data"]
             opened = date.fromisoformat(data["opened_on"])
             data["started_on"] = (opened + timedelta(days=1 + offset % 3)).isoformat()
+            # Plant dated transitions in the synthetic source, never infer them from status at read time.
+            if data["status"] == "blocked":
+                data["blocked_on"] = (opened + timedelta(days=4)).isoformat()
+            elif offset % 8 == 1:
+                data["first_closed_on"] = (opened + timedelta(days=4)).isoformat()
+                data["reopened_on"] = (opened + timedelta(days=5)).isoformat()
             data["baseline_due"] = (opened + timedelta(days=13)).isoformat()
             data["baseline_cost_cents"] = (45000 + 1000 * index) * 100
             world.link(key, task["id"], "work_package")

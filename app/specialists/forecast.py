@@ -1,9 +1,12 @@
 """Four-week sales baseline and explicit synthetic promotion scenario."""
 
 from datetime import date, timedelta
+from decimal import Decimal
+from math import ceil
 from statistics import mean
 
 from app.data_gen.generate import promotion_day
+from app.specialists.contracts import EvidenceRow
 
 
 def promotion_forecast(history, start):
@@ -44,6 +47,66 @@ def sales_comparison(history, today, metric):
             total = sum(r[key] for r in current)
             prior = sum(r[key] for r in previous)
             metric(f"{key}_change_{window}d", total - prior, f"{unit} vs preceding {window} days", "sales")
+
+    return forecast
+
+
+def inventory_days(today, history, stock, promotion, change, metric):
+    """No receipts. Accumulate demand before rounding to whole units."""
+    recent = history[-28:]
+    metric(
+        "stockout_days_28", sum(r["unmet"] > 0 for r in recent), "days with observed unmet demand", "sales"
+    )
+    metric("unmet_units_28", sum(r["unmet"] for r in recent), "units of observed unmet demand", "sales")
+    rows = [
+        EvidenceRow(
+            kind="sales_day",
+            fields={
+                "date": r["day"].isoformat(),
+                "quantity": r["quantity"],
+                "returns": r["returns"],
+                "revenue_cents": r["revenue_cents"],
+                "unmet": r["unmet"],
+                "closing": r["closing"],
+                "promotion": r["promotion"],
+            },
+            sources=["sales"],
+        )
+        for r in recent
+    ]
+    sold = sum(r["quantity"] for r in recent)
+    promotion_total = 0
+    for i, expected in enumerate(promotion, 1):
+        day = today + timedelta(days=i - 1)
+        promotion_total += expected
+        # Compute expected whole units for each horizon, avoiding 1.000...02 rounding up.
+        baseline = ceil(Decimal(sold * i) / 28)
+        promoted = ceil(round(promotion_total, 10))
+        fields = {
+            "date": day.isoformat(),
+            "promotion": promotion_day(day),
+            "baseline_closing": max(stock - baseline, 0),
+            "baseline_shortfall": max(baseline - stock, 0),
+            "promotion_closing": max(stock - promoted, 0),
+            "promotion_shortfall": max(promoted - stock, 0),
+        }
+        refs = ["sales", "stock"]
+        if change is not None:
+            scenario = ceil(Decimal(sold * i) * (1 + Decimal(str(change))) / 28)
+            fields.update(
+                scenario_closing=max(stock - scenario, 0), scenario_shortfall=max(scenario - stock, 0)
+            )
+            refs.append("assumption")
+        rows.append(EvidenceRow(kind="stock_projection", fields=fields, sources=refs))
+    for name in ("baseline", "promotion"):
+        metric(
+            name + "_shortfall_14_days",
+            rows[-1].fields[name + "_shortfall"],
+            "units short without receipts",
+            "sales",
+            "stock",
+        )
+    return rows
 
 
 def valid_delivery(data, today):

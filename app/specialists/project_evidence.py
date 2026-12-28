@@ -4,7 +4,7 @@ from datetime import date
 from statistics import mean
 
 from app.specialists.contracts import EvidenceRow
-from app.specialists.workforce import valid_day
+from app.specialists.workforce import matches_ids, valid_day
 
 
 def task_history(tasks, today, rows, metric):
@@ -19,7 +19,8 @@ def task_history(tasks, today, rows, metric):
         )
         done = t.get("status") == "done"
         if not (
-            valid_day(opened)
+            t.get("status") in {"done", "blocked", "open", "in_progress"}
+            and valid_day(opened)
             and opened <= today
             and (valid_day(closed) and opened <= closed <= today if done else closed is None)
         ):
@@ -33,6 +34,18 @@ def task_history(tasks, today, rows, metric):
                 cycle.append((date.fromisoformat(end) - date.fromisoformat(started)).days)
         elif done:
             starts_known = False
+        if "reopened_on" in t or "first_closed_on" in t:
+            first, reopened = t.get("first_closed_on"), t.get("reopened_on")
+            if not (valid_day(first) and valid_day(reopened) and events[-1][1] <= first < reopened <= end):
+                complete = False
+                continue
+            events.extend([("closed", first), ("reopened", reopened)])
+        if "blocked_on" in t:
+            blocked = t["blocked_on"]
+            if not (valid_day(blocked) and events[-1][1] <= blocked <= end):
+                complete = False
+                continue
+            events.append(("blocked", blocked))
         if done:
             events.append(("closed", closed))
             lead.append((date.fromisoformat(end) - date.fromisoformat(opened)).days)
@@ -83,7 +96,7 @@ def project_values(project, reviews, tasks, today, baseline, metric, rows):
         and review.get("currency") == "INR"
         and review.get("as_of") == today
         and tasks
-        and sorted(review.get("task_ids", [])) == sorted(r["id"] for r in tasks)
+        and matches_ids(review.get("task_ids"), tasks)
         and money(services)
         and money(platform)
         and money(project.get("actual_cost_cents"))

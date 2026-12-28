@@ -12,12 +12,12 @@ from app.security.policy import PERMISSIONS, AccessDenied
 from app.specialists.candidate import Candidate
 from app.specialists.contracts import Finding, InventoryQuery, Metric, Source, SpecialistResult
 from app.specialists.errors import CandidateChanged as CandidateChanged
-from app.specialists.forecast import sales_comparison, valid_delivery
+from app.specialists.forecast import inventory_days, sales_comparison, valid_delivery
 from app.specialists.sales import previous_day
 from app.specialists.stockout import assumption, projection
 
 
-class Inventory(Candidate):
+class InventoryAgent(Candidate):
     def valid_stock(self, row) -> bool:
         data = row["data"]
         return (
@@ -147,6 +147,14 @@ class Inventory(Candidate):
 
         on_hand = stock["data"]["on_hand"]
         metric("on_hand", on_hand, "units", "stock")
+        if on_hand == 0:
+            alerts.append(
+                Finding(
+                    code="out_of_stock",
+                    message="No units are on hand in the dated stock snapshot.",
+                    sources=["stock"],
+                )
+            )
         metric("as_of", self.as_of.isoformat(), "date", "stock")
         metric("history_days", len(history), "days", "stock")
         previous_day(self, context, query, metrics, sources)
@@ -164,7 +172,7 @@ class Inventory(Candidate):
                 summary="Stock snapshot available; this location has no daily sales history.",
                 summary_sources=["stock"],
                 metrics=metrics,
-                alerts=[],
+                alerts=alerts,
                 recommendations=[],
                 sources=sources,
                 limitations=limits,
@@ -184,7 +192,7 @@ class Inventory(Candidate):
                 summary="A complete 42-day sales window is required for this forecast and backtest.",
                 summary_sources=["sales"],
                 metrics=metrics,
-                alerts=[],
+                alerts=alerts,
                 recommendations=[],
                 sources=sources,
                 limitations=limits,
@@ -194,7 +202,11 @@ class Inventory(Candidate):
         average = mean(quantities)
         deviation = pstdev(quantities)
         lead = sku["data"]["quoted_lead_days"]
-        sales_comparison(history, self.as_of, metric)
+        promotional = sales_comparison(history, self.as_of, metric)
+        rows = inventory_days(self.as_of, history, on_hand, promotional, query.demand_change, metric)
+        limits.append(
+            "Daily projections round cumulative sales up to whole units and assume no receipts, transfers or returns."
+        )
         limits.append(
             "Promotion projections use the synthetic Jan/Jun/Nov 10-12 calendar and a fixed 1.8x multiplier. Reorder and what-if metrics retain the unadjusted baseline."
         )
@@ -409,9 +421,14 @@ class Inventory(Candidate):
             status="success",
             summary=summary,
             summary_sources=refs,
+            rows=rows,
             metrics=metrics,
             alerts=alerts,
             recommendations=recommendations,
             sources=sources,
             limitations=limits,
         )
+
+
+# Keep the existing Python import working for earlier clients.
+Inventory = InventoryAgent

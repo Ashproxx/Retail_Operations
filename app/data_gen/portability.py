@@ -24,8 +24,9 @@ from app.security.policy import AccessDenied
 from app.specialists.candidate import Candidate, PostgresSnapshot
 from app.specialists.clients import Clients
 from app.specialists.contracts import ClientQuery, InventoryQuery, ProjectQuery, WorkforceQuery
-from app.specialists.inventory import Inventory
-from app.specialists.operations import Operations
+from app.specialists.employees import EmployeeAgent
+from app.specialists.inventory import InventoryAgent
+from app.specialists.projects import ProjectAgent
 
 TABLES = tuple(model.__table__ for model in (WorldRun, WorldRecord, WorldLink, WorldSale))
 
@@ -137,8 +138,9 @@ def _specialists(
     store, manager = contexts
     project = {"client_id": "client-1", "project_id": "project-1"}
     with (
-        closing(Inventory(source, pin, grants)) as inventory,
-        closing(Operations(source, pin, grants)) as operations,
+        closing(InventoryAgent(source, pin, grants)) as inventory,
+        closing(EmployeeAgent(source, pin, grants)) as employees,
+        closing(ProjectAgent(source, pin, grants)) as projects,
         closing(Clients(source, pin, grants)) as clients,
     ):
         results = {}
@@ -148,8 +150,8 @@ def _specialists(
                 store,
                 InventoryQuery(client_id="client-1", sku_id="sku-001", location_id="location-2"),
             ),
-            (operations.employees, manager, WorkforceQuery(**project)),
-            (operations.projects, manager, ProjectQuery(**project)),
+            (employees.run, manager, WorkforceQuery(**project)),
+            (projects.run, manager, ProjectQuery(**project)),
             (clients.run, manager, ClientQuery(client_id="client-1")),
         ):
             result = run(context, query)

@@ -191,7 +191,7 @@ def test_registry_has_read_only_client_tool_and_audits_nested_project(clients):
     clients.project_tool = lambda context, q: audited(
         context, "projects", lambda: original(context, q), events.append
     )
-    registry = Registry(Unused(), Unused(), events.append, clients=clients)
+    registry = Registry(Unused(), Unused(), Unused(), events.append, clients=clients)
     assert set(registry.catalog()) == {"inventory", "employees", "projects", "clients"}
     registry.invoke(
         "clients", ctx(), query(mode="weekly_report", project_id="project-1").model_dump(exclude_none=True)

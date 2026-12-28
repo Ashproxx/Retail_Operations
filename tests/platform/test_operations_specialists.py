@@ -267,7 +267,7 @@ def test_missing_project_evidence_never_turns_green(candidate, tmp_path, missing
 def test_registry_catalog_strict_inputs_private_exclusion_and_audit(operations, candidate):
     inventory = Inventory(*candidate, GRANTS)
     events = []
-    registry = Registry(inventory, operations, events.append)
+    registry = Registry(inventory, operations.employee_agent, operations.project_agent, events.append)
     try:
         catalog = registry.catalog()
         assert set(catalog) == {"inventory", "employees", "projects"}
@@ -296,7 +296,9 @@ def test_registry_catalog_strict_inputs_private_exclusion_and_audit(operations, 
             raise OSError("audit unavailable")
 
         with pytest.raises(OSError, match="audit unavailable"):
-            Registry(inventory, operations, fail).invoke("projects", context(), project().model_dump())
+            Registry(inventory, operations.employee_agent, operations.project_agent, fail).invoke(
+                "projects", context(), project().model_dump()
+            )
         private = workforce(mode="private", employee_id="employee-005")
         audited(
             context(Role.HR_ADMIN, "hr"),
@@ -361,7 +363,7 @@ def test_http_workforce_projects_and_private_field_audit(candidate, tmp_path):
             "salary_cents_month",
         ]
         assert post("employees", {**private, "role": "HR_ADMIN"}).status_code == 422
-        client.app.state.candidate_operations._private_key = None
+        client.app.state.candidate_employees._private_key = None
         response = post("employees", private, "hr")
         assert response.status_code == 503 and "private_cipher" not in response.text
         assert events[-1].final_status == "unavailable" and events[-1].fields_accessed == []

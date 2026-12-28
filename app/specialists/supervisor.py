@@ -30,7 +30,7 @@ from app.specialists.interpretation import (
     report_topic,
     scenario_scope,
 )
-from app.specialists.merge import merge, project_velocities
+from app.specialists.merge import merge, project_velocities, requested_metrics, workforce_details
 from app.specialists.project_answers import project_details
 from app.specialists.registry import Registry, audited
 from app.specialists.routing import (
@@ -439,6 +439,8 @@ class Supervisor:
             ]
             warnings.append("Specialists returned different snapshots; all combined evidence was withheld.")
         claims, sources = merge(results, state["selected"])
+        if "employees" in results:
+            claims.extend(workforce_details(results["employees"], state["question"].message))
         if "projects" in results:
             if state["topic"] == Topic.PROJECT_VELOCITY or re.search(
                 r"\b(?:velocit(?:y|ies)|points\s+per\s+sprint)\b", state["question"].message, re.I
@@ -497,6 +499,7 @@ class Supervisor:
                 "clients.overdue_tickets",
                 "clients.project_rag",
             }
+            headline_metrics.update(requested_metrics(state["question"].message))
             for claim in claims:
                 if report and claim.id.startswith("clients.") and claim is not report:
                     continue

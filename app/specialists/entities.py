@@ -29,7 +29,6 @@ def normalize(value: str) -> str:
 
 def authorized_clients(registry: "Registry", context: RequestContext) -> dict[str, list[str]]:
     """The same server-owned scope for name resolution and UI discovery."""
-    from app.specialists.operations import PROJECT_ROLES, WORKFORCE_ROLES
 
     owner = registry._owners["projects"]
     owner._verify_file()
@@ -44,10 +43,8 @@ def authorized_clients(registry: "Registry", context: RequestContext) -> dict[st
             try:
                 if name == "inventory":
                     reader._authorize(context, InventoryQuery(client_id=client, mode="portfolio"))
-                elif name == "clients":
-                    reader.authorize(context, client)
                 else:
-                    reader._scope(context, client, PROJECT_ROLES if name == "projects" else WORKFORCE_ROLES)
+                    reader.authorize(context, client)
                 allowed.setdefault(client, []).append(name)
             except AccessDenied:
                 pass
@@ -63,7 +60,6 @@ def resolve(
     default_client: str | None = None,
 ) -> Resolution:
     from app.data_gen.models import WorldRecord
-    from app.specialists.operations import PROJECT_ROLES
 
     owner = registry._owners["projects"]
     allowed = authorized_clients(registry, context)
@@ -125,7 +121,7 @@ def resolve(
                 return result
         if client in allowed:
             try:
-                owner._scope(context, client, PROJECT_ROLES)
+                owner.authorize(context, client)
                 problem = match(
                     "project",
                     columns.where(table.c.kind == "project", table.c.client_id == client),

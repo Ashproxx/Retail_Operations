@@ -57,6 +57,8 @@ def test_metrics_backtest_citations_and_read_only_database(inventory, candidate)
     result = inventory.run(context(), query())
     assert result.status == "success" and result.confidence is None
     assert result.metrics["on_hand"].value == 2
+    assert result.metrics["stockout_days_28"].value > 0
+    assert result.metrics["unmet_units_28"].value > 0
     assert result.metrics["lead_time_used"].value == 18
     assert result.metrics["supplier_lead_ratio"].value > 1.5
     assert result.metrics["reorder_gap_units"].value == result.metrics["reorder_point"].value - 2

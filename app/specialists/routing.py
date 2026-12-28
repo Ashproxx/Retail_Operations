@@ -12,9 +12,9 @@ infer private salary or contact information, or supply roles, IDs, SQL, tool arg
 
 Route by subject. Client or project IDs alone never select a specialist.
 Choose all relevant specialists, each once, in this order.
-inventory = stock, days of cover, products, sales forecasts, reorders and suppliers
-employees = workforce, headcount, skills, capacity and leave
-projects = delivery, sprint velocity, milestones, blockers, risks and methodology
+inventory = stock, days of cover, products, sales forecasts, reorders, historical sales, promotions and suppliers
+employees = workforce, headcount, skills, attendance, allocation history, holidays, capacity and leave
+projects = delivery, sprint velocity, milestones, team allocation, costs, earned value, cycle time, blockers, risks and methodology
 clients = support, tickets, complaints, SLAs, agreements, policies and client reports
 Use all four for an overall business or executive summary. A weekly client update goes to
 clients alone, which handles its own project data. Only unrelated questions get no agents.
@@ -79,9 +79,9 @@ def local_intent(message: str) -> Intent:
     if re.search(r"\b(overall|executive|all four)\b", message, re.I):
         return Intent(agents=list(ORDER))
     terms = {
-        "inventory": r"\b(stock\w*|inventory|skus?|supplier\w*|reorder|forecast\w*|sales|demand|abc|xyz|on hand|run out|lead times?)\b",
-        "employees": r"\b(employee\w*|staff\w*|workforce|skill\w*|leave|capacity|attendance|onboarding|utili[sz]ation|bench|understaffed|people available|available hours|time off)\b",
-        "projects": r"\b(project\w*|sprint\w*|milestone\w*|blocker\w*|blocked tasks?|deadlines?|velocit(?:y|ies)|burndown|rag|scrum|kanban|methodology|sepm)\b",
+        "inventory": r"\b(stock\w*|inventory|skus?|supplier\w*|reorder|forecast\w*|sales|demand|abc|xyz|promotions?|on hand|run out|lead times?)\b",
+        "employees": r"\b(employee\w*|staff\w*|workforce|headcount|holidays?|allocation history|skill\w*|leave|capacity|attendance|onboarding|utili[sz]ation|bench|understaffed|people available|available hours|time off)\b",
+        "projects": r"\b(project\w*|sprint\w*|milestone\w*|blocker\w*|blocked tasks?|deadlines?|cycle times?|task history|task events?|earned value|planned value|actual costs?|team allocation|spi|cpi|evm|velocit(?:y|ies)|burndown|rag|scrum|kanban|methodology|sepm)\b",
         "clients": r"\b(client\w*|ticket\w*|complaint\w*|sla|contract\w*|agreement\w*|sop|policy|faq|draft|weekly report|support backlog|support requests?)\b",
     }
     # Entity IDs are selections, not evidence of the requested intent.
@@ -126,7 +126,7 @@ def scoped_continuation(text: str) -> bool:
     text = re.sub(r"\b(?:client|project|sku|location|ticket)[- ]?\d+\b", " ", text, flags=re.I)
     text = re.sub(
         r"\b(overall|executive|status|show|me|all|four|inventory|stock|sales|forecast|supplier|suppliers|"
-        r"employees|employee|staff|workforce|skills|skill|leave|capacity|attendance|projects|project|"
+        r"employees|employee|staff|workforce|headcount|holidays?|allocation history|skills|skill|leave|capacity|attendance|projects|project|"
         r"sprints|sprint|milestones|milestone|blockers|blocker|velocity|rag|clients|client|support|"
         r"tickets|ticket|complaints|complaint|sla)\b",
         " ",

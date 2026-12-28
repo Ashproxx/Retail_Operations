@@ -29,7 +29,9 @@ def create_app(settings: Settings | None = None, runtime_factory=None) -> FastAP
         api.state.email_auth = EmailAuth(config) if config.email_login else None
         api.state.password_auth = None
         api.state.candidate_inventory = None
-        api.state.candidate_operations = None
+        api.state.candidate_employees = None
+        api.state.candidate_projects = None
+        api.state.candidate_registry = None
         api.state.candidate_clients = None
         api.state.candidate_inbox = None
         api.state.candidate_supervisor = None
@@ -46,27 +48,36 @@ def create_app(settings: Settings | None = None, runtime_factory=None) -> FastAP
             from app.business.service import Service
             api.state.business = Service(config.business_database) if config.business_database else None
             if config.candidate_database:
-                from app.specialists.inventory import Inventory
-                api.state.candidate_inventory = Inventory(config.candidate_database, config.candidate_sha256, config.candidate_client_grants)
-                from app.specialists.operations import Operations
-                private_key = bytes.fromhex(config.candidate_private_key.get_secret_value()) if config.candidate_private_key else None
-                api.state.candidate_operations = Operations(config.candidate_database, config.candidate_sha256, config.candidate_client_grants, private_key)
                 from app.specialists.clients import Clients
-                from app.specialists.registry import audited
+                from app.specialists.employees import EmployeeAgent
+                from app.specialists.inventory import InventoryAgent
+                from app.specialists.projects import ProjectAgent
+                from app.specialists.registry import Registry, audited
+
+                snapshot = (config.candidate_database, config.candidate_sha256, config.candidate_client_grants)
+                private_key = bytes.fromhex(config.candidate_private_key.get_secret_value()) if config.candidate_private_key else None
+                api.state.candidate_inventory = InventoryAgent(*snapshot)
+                api.state.candidate_employees = EmployeeAgent(*snapshot, private_key=private_key)
+                api.state.candidate_projects = ProjectAgent(*snapshot)
+
+                def audit(event):
+                    api.state.runtime.audit.append(event)
+
                 def project_tool(ctx, query):
-                    return audited(ctx, 'projects', lambda: api.state.candidate_operations.projects(ctx, query), api.state.runtime.audit.append)
-                api.state.candidate_clients = Clients(config.candidate_database, config.candidate_sha256, config.candidate_client_grants,
-                    knowledge_path=config.candidate_knowledge_dir, project_tool=project_tool)
-                from app.specialists.registry import Registry
+                    return audited(ctx, 'projects', lambda: api.state.candidate_projects.run(ctx, query), audit)
+
+                api.state.candidate_clients = Clients(
+                    *snapshot, knowledge_path=config.candidate_knowledge_dir, project_tool=project_tool)
+                api.state.candidate_registry = Registry(
+                    api.state.candidate_inventory, api.state.candidate_employees, api.state.candidate_projects,
+                    audit, api.state.candidate_clients)
                 from app.specialists.supervisor import Supervisor
                 model = None
                 if config.supervisor_provider == 'ollama':
                     from app.llm.client import LocalClient
                     model = LocalClient(config.ollama_url, config.ollama_model, config.llm_timeout_seconds)
                 api.state.candidate_supervisor = Supervisor(
-                    Registry(api.state.candidate_inventory, api.state.candidate_operations,
-                             api.state.runtime.audit.append, api.state.candidate_clients),
-                    api.state.runtime.audit.append, model=model,
+                    api.state.candidate_registry, audit, model=model,
                     tool_timeout=config.supervisor_tool_timeout, model_timeout=config.llm_timeout_seconds,
                     cache_seconds=config.supervisor_cache_seconds, repository=api.state.runtime.repository)
                 if config.candidate_inbox_database:
@@ -79,8 +90,10 @@ def create_app(settings: Settings | None = None, runtime_factory=None) -> FastAP
                 api.state.candidate_supervisor.close()
             if api.state.candidate_clients is not None:
                 api.state.candidate_clients.close()
-            if api.state.candidate_operations is not None:
-                api.state.candidate_operations.close()
+            if api.state.candidate_projects is not None:
+                api.state.candidate_projects.close()
+            if api.state.candidate_employees is not None:
+                api.state.candidate_employees.close()
             if api.state.candidate_inventory is not None:
                 api.state.candidate_inventory.close()
             if api.state.password_auth is not None:

@@ -21,7 +21,7 @@ from app.specialists.sales import previous_day
 
 if TYPE_CHECKING:
     from app.specialists.inventory import Inventory
-    from app.specialists.operations import Operations
+    from app.specialists.projects import ProjectAgent
 
 
 def inventory_portfolio(
@@ -178,7 +178,9 @@ def inventory_portfolio(
     )
 
 
-def project_portfolio(owner: "Operations", context: RequestContext, query: ProjectQuery) -> SpecialistResult:
+def project_portfolio(
+    owner: "ProjectAgent", context: RequestContext, query: ProjectQuery
+) -> SpecialistResult:
     records, _, _, _ = owner._read(query.client_id, None)
     projects = sorted((r for r in records if r["kind"] == "project"), key=lambda r: r["id"])
     sources = {
@@ -211,7 +213,7 @@ def project_portfolio(owner: "Operations", context: RequestContext, query: Proje
     rows, alerts, recommendations, states = [], [], [], []
     for project in projects:
         pid = project["id"]
-        result = owner.projects(context, ProjectQuery(client_id=query.client_id, project_id=pid))
+        result = owner.run(context, ProjectQuery(client_id=query.client_id, project_id=pid))
 
         def refs(keys: list[str], prefix: str = pid) -> list[str]:
             return [prefix + "/" + key for key in keys]

@@ -14,6 +14,14 @@ def valid_day(value):
         return False
 
 
+def matches_ids(ids, rows):
+    return (
+        isinstance(ids, list)
+        and all(isinstance(v, str) for v in ids)
+        and sorted(ids) == sorted(row["id"] for row in rows)
+    )
+
+
 def hours(value):
     return type(value) in (int, float) and isfinite(value) and value >= 0
 
@@ -28,12 +36,12 @@ def calendar_days(today, assignments, staff, observations, require_calendar):
     planned = defaultdict(float)
     for row in assignments:
         data = row["data"]
-        if data["employee_id"] not in capacity or not hours(data.get("hours_week")):
+        if data.get("employee_id") not in capacity or not hours(data.get("hours_week")):
             return unknown
         planned[data["employee_id"]] += data["hours_week"]
     observed = defaultdict(list)
     for row in observations:
-        observed[row["data"]["employee_id"]].append(row)
+        observed[row["data"].get("employee_id")].append(row)
     absence = set()
     holiday = set()
     for person in capacity:
@@ -53,12 +61,14 @@ def calendar_days(today, assignments, staff, observations, require_calendar):
                 and c["end"] >= week[-1]
                 and isinstance(c.get("holidays"), list)
                 and all(map(valid_day, c["holidays"]))
-                and sorted(c.get("leave_ids", [])) == sorted(r["id"] for r in leaves)
+                and matches_ids(c.get("leave_ids"), leaves)
             ):
                 return unknown
             holiday.update((person, d) for d in weekdays.intersection(c["holidays"]))
         for row in leaves:
             leave = row["data"]
+            if leave.get("status") is None:
+                return unknown
             if leave.get("status") != "approved":
                 continue
             if (
@@ -92,14 +102,14 @@ def allocation_history(today, assignments, records):
     linked = {r["id"]: r["data"] for r in assignments}
     weeks = defaultdict(list)
     for row in records:
-        if row["kind"] == "work_week":
+        if row["kind"] == "work_week" and valid_day(row["data"].get("start")):
             weeks[row["data"].get("start")].append(row["data"])
     result = []
     for i in range(4, 0, -1):
         first = today - timedelta(weeks=i)
         end = (first + timedelta(days=6)).isoformat()
         entries = weeks[first.isoformat()]
-        if not entries or sorted(e.get("assignment_id", "") for e in entries) != sorted(linked):
+        if not entries or not matches_ids([e.get("assignment_id") for e in entries], assignments):
             continue
         if not all(
             e.get("approved") is True

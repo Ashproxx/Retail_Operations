@@ -57,7 +57,7 @@ def setup(candidate):
         GRANTS,
         project_tool=lambda c, q: audited(c, "projects", lambda: ops.projects(c, q), events.append),
     )
-    registry = Registry(inventory, ops, events.append, clients)
+    registry = Registry(inventory, ops.employee_agent, ops.project_agent, events.append, clients)
     supervisor = Supervisor(registry, events.append)
     yield supervisor, events
     supervisor.close()

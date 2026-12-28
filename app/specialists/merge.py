@@ -1,5 +1,7 @@
 """Source-preserving structured merge; no free-form model-generated numeric claims."""
 
+import re
+
 from app.specialists.contracts import Source, SpecialistResult
 from app.specialists.supervisor_contracts import Claim
 
@@ -103,3 +105,78 @@ def merge(
                 )
             )
     return claims, sources
+
+
+def requested_metrics(message: str) -> set[str]:
+    """Include the requested measures in the visible answer as well as its structured claims."""
+    measures = {
+        "inventory": {
+            "abc|xyz|classification": ("abc_class", "xyz_class"),
+            "safety stock|reorder": ("safety_stock", "reorder_gap_units"),
+            "stockouts?|shortfalls?|run out|projections?": (
+                "stockout_days_28",
+                "unmet_units_28",
+                "baseline_shortfall_14_days",
+                "promotion_shortfall_14_days",
+            ),
+            "cover": ("days_cover",),
+            "suppliers?": ("supplier_on_time", "supplier_defect_rate", "supplier_on_time_defect_free"),
+            "history|historical|compare|comparison": tuple(
+                f"{unit}_change_{days}d" for days in (7, 28, 56) for unit in ("quantity", "revenue_cents")
+            ),
+        },
+        "employees": {
+            "attendance": ("recorded_attendance_hours",),
+            "holidays?|capacity|availability": ("holiday_workdays_next_7", "next_7_day_capacity"),
+            "allocation|staffing": (
+                "scoped_weekly_allocation",
+                "unallocated_scoped_hours",
+                "allocation_history_weeks",
+            ),
+        },
+        "projects": {
+            "team allocation|staffing": ("team_size", "team_allocated_hours"),
+            "costs?|earned value|planned value|spi|cpi|evm": ("planned_value", "earned_value", "actual_cost"),
+            "risk|risks|delay|delays|milestones?|deadlines?": (
+                "highest_open_risk_score",
+                "max_delay_days",
+                "overdue_milestones",
+            ),
+            "task history|task events?|cycle time": ("task_count", "blocked_count", "mean_lead_days"),
+        },
+    }
+    return {
+        f"{agent}.{key}"
+        for agent, topics in measures.items()
+        for pattern, keys in topics.items()
+        if re.search(rf"\b(?:{pattern})\b", message, re.I)
+        for key in keys
+    }
+
+
+def workforce_details(result: SpecialistResult, message: str) -> list[Claim]:
+    claims = []
+    if re.search(r"\bskills?\b", message, re.I):
+        skills = [f"{r.fields['skill']} ({r.fields['people']})" for r in result.rows if r.kind == "skill"]
+        if skills:
+            claims.append(
+                Claim(
+                    id="employees.skills",
+                    kind="summary",
+                    text="People by recorded skill: " + ", ".join(skills) + ".",
+                    sources=["employees/staff"],
+                )
+            )
+    if re.search(r"\ballocation history\b", message, re.I):
+        for row in result.rows:
+            if row.kind == "allocation_week":
+                fields = row.fields
+                claims.append(
+                    Claim(
+                        id=f"employees.allocation.{fields['start']}",
+                        kind="summary",
+                        text=f"Week of {fields['start']}: {fields['allocated_hours']} allocated hours and {fields['billable_hours']} billable hours.",
+                        sources=["employees/" + key for key in row.sources],
+                    )
+                )
+    return claims

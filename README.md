@@ -1,12 +1,14 @@
 # RetailOps AI
 
-## Phase 4 · Inventory, employee and project specialists
+## Phase 4 · Inventory, Employee and Project agents
+
+The [Phase 4 verification guide](docs/multi-agent/PHASE_4.md) maps all 45 requirements to the implementation and tests. FastAPI creates separate [Inventory](app/specialists/inventory.py), [Employee](app/specialists/employees.py) and [Project](app/specialists/projects.py) agents. Each runs independently or through the shared LangGraph supervisor. Only the Employee agent receives the HR decryption key.
 
 The [local workspace](docs/multi-agent/LOCAL_WORKSPACE.md) generates the staffing, calendar and project review records used by Phase 4. Existing snapshots without these records retain the earlier client-scoped calculations.
 
 - **Employees** — Send `{"mode":"company"}` to `POST /api/specialists/employees` as ADMIN for company capacity including unassigned staff. Client and project queries retain their existing permissions. Four weekly allocation totals and seven daily capacity rows show how holidays and approved leave affect staffing.
-- **Projects** — `POST /api/specialists/projects` returns dated task events, cycle time, overdue work and reconciled earned-value measures. See [calculation rules](docs/multi-agent/OPERATIONS_SPECIALISTS.md).
-- **Inventory** — Item queries at `POST /api/specialists/inventory` include promotion-adjusted sales, supplier reliability and sales comparisons over consecutive 7, 28 and 56 day periods. The original forecast remains available for comparison.
+- **Projects** — `POST /api/specialists/projects` returns team allocation, dated task events including reopenings, cycle time, overdue work and reconciled earned-value measures. See [calculation rules](docs/multi-agent/OPERATIONS_SPECIALISTS.md).
+- **Inventory** — Item queries at `POST /api/specialists/inventory` include 14 daily stock projections, promotion-adjusted sales, supplier reliability and sales comparisons over consecutive 7, 28 and 56 day periods. The original forecast remains available for comparison.
 
 Run `python -m pytest tests/platform/test_phase4.py -q` for acceptance tests and `python -m app.specialists.evaluate_forecast` to reproduce the [forecast comparison](docs/multi-agent/INVENTORY_SPECIALIST.md#phase-4-forecast-comparison).
 

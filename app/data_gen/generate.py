@@ -240,8 +240,8 @@ class World:
                     "name": ("POS rollout", "Inventory migration", "E-commerce revamp", "Reporting upgrade")[
                         (i - 1) % 4
                     ],
-                    "start": (cfg.as_of - timedelta(days=150)).isoformat(),
-                    "end": (cfg.as_of + timedelta(days=60)).isoformat(),
+                    "start": (event_date - timedelta(days=150)).isoformat(),
+                    "end": (event_date + timedelta(days=60)).isoformat(),
                     "budget_cents": (2500000 + i * 100000) * 100,
                     "required_skills": ["SQL", "QA"],
                     "required_hours_week": 160,
@@ -271,7 +271,7 @@ class World:
                 key = f"sprint-{i}-{sprint}"
                 planned = 40
                 completed = [40, 35, 25, 15][sprint] if i == 1 else rng.randint(6, 8) * 5
-                start = cfg.as_of - timedelta(days=(4 - sprint) * 14)
+                start = event_date - timedelta(days=(4 - sprint) * 14)
                 self.add(
                     key,
                     "sprint",
@@ -315,7 +315,7 @@ class World:
                     {
                         "project_id": f"project-{i}",
                         "name": ("Pilot", "Rollout", "Handover")[n],
-                        "due": (cfg.as_of + timedelta(days=n * 30)).isoformat(),
+                        "due": (event_date + timedelta(days=n * 30)).isoformat(),
                         "status": "at_risk" if i == 1 else "planned",
                     },
                     client,

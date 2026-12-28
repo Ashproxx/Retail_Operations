@@ -166,7 +166,12 @@ def test_existing_session_rechecks_role_and_client_before_cached_reads(client):
     assert client.post(CHAT, json=project).json()["status"] == "success"
     assert client.post(CHAT, json=project).json()["steps"][0]["cached"]
     state = client.app.state
-    for reader in (state.candidate_inventory, state.candidate_operations, state.candidate_clients):
+    for reader in (
+        state.candidate_inventory,
+        state.candidate_employees,
+        state.candidate_projects,
+        state.candidate_clients,
+    ):
         reader.grants.pop("HR")
     assert client.get("/api/supervisor/options").json()["clients"] == []
     assert client.post(TOOLS + "projects", json=PROJECT).status_code == 403

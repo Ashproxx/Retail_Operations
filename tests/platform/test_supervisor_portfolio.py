@@ -493,7 +493,7 @@ def test_named_project_ambiguity_needs_id(candidate, tmp_path):
     inventory, operations = Inventory(*altered, GRANTS), Operations(*altered, GRANTS)
     try:
         result = resolve(
-            Registry(inventory, operations, lambda _: None),
+            Registry(inventory, operations.employee_agent, operations.project_agent, lambda _: None),
             ctx(),
             "projects POS rollout for Aster Thread",
             {},

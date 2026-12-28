@@ -73,12 +73,12 @@ class Registry:
     def inventory_as_of(self):
         return self._owners["inventory"].as_of
 
-    def __init__(self, inventory, operations, audit, clients=None):
-        self._owners = {"inventory": inventory, "employees": operations, "projects": operations}
+    def __init__(self, inventory, employees, projects, audit, clients=None):
+        self._owners = {"inventory": inventory, "employees": employees, "projects": projects}
         self._handlers = {
             "inventory": (InventoryQuery, inventory.run),
-            "employees": (AggregateWorkforceQuery, operations.employees),
-            "projects": (ProjectQuery, operations.projects),
+            "employees": (AggregateWorkforceQuery, employees.run),
+            "projects": (ProjectQuery, projects.run),
         }
         self._audit = audit
         if clients is not None:
@@ -94,20 +94,14 @@ class Registry:
         owner = self._owners[name]
         if name == "inventory":
             owner._authorize(context, query)
-        elif name == "clients":
+        else:
             owner.authorize(context, query.client_id)
-            if query.mode == "weekly_report":
-                from app.specialists.operations import PROJECT_ROLES
-
+            if name == "clients" and query.mode == "weekly_report":
                 dependency = self._owners["projects"]
-                dependency._scope(context, query.client_id, PROJECT_ROLES)
+                dependency.authorize(context, query.client_id)
                 dependency._verify_file()
                 if (dependency.fingerprint, dependency.as_of) != (owner.fingerprint, owner.as_of):
                     raise CandidateChanged("Client report and Project evidence use different snapshots.")
-        else:
-            from app.specialists.operations import PROJECT_ROLES, WORKFORCE_ROLES
-
-            owner._scope(context, query.client_id, WORKFORCE_ROLES if name == "employees" else PROJECT_ROLES)
         owner._verify_file()
         return query, (owner.sha256, owner.fingerprint, owner.as_of.isoformat())
 

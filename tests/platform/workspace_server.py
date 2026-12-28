@@ -59,7 +59,7 @@ def serve_handoffs(app, admin):
 if __name__ == "__main__":
     with TemporaryDirectory(prefix="retailops-workspace-") as directory:
         root = Path(directory)
-        seed(root / "world.db", Config(date(2026, 12, 1), 2026, 12), b"t" * 32)
+        seed(root / "world.db", Config(date(2026, 12, 1), 2026, 12, operations_evidence=True), b"t" * 32)
         initialize(root / "inbox.db")
         tokens = json.loads(os.environ["WORKSPACE_TEST_TOKENS"])
         roles = {"author": "MANAGEMENT", "reviewer": "ADMIN", "hr": "HR_ADMIN"}
