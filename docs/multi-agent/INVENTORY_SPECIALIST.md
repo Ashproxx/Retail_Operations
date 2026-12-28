@@ -34,3 +34,19 @@ Outputs are Pydantic-validated structured results with metrics, alerts, recommen
 All data and backtest results are synthetic engineering evidence, not independent forecast accuracy or business outcomes. Read-only calculations return review recommendations only. API audit failure blocks the response. The endpoint records approved source IDs; denials do not expose queried resource evidence. The allow-listed `Registry` validates arguments and audits calls, including denials and invalid requests. The future supervisor must invoke this registry, not raw reader methods. Direct internal calculations enforce authorization but do not independently append audit events. Unknown tool names are recorded as `unlisted`, without logging attacker-supplied text.
 
 Verification covers real SQL against an isolated seeded candidate: stock and forecast arithmetic, chronological holdout calculation, citation resolution, database write rejection, unchanged file hash, client/location/role/foreign-SKU denials, missing history, zero-sales missingness, what-if behavior, changed/missing candidate refusal, strict request fields, HTTP authentication, no-store responses and audit-failure handling. No new server or browser was started for this backend-only checkpoint.
+
+## Phase 4 forecast comparison
+
+The item specialist keeps the 28-day mean as a baseline. It also divides promotional observations by the simulator's 1.8 multiplier and reapplies it to January, June and November 10–12 in the next 14 days. This estimates fulfilled sales. Stockouts can suppress observed quantities. Reorder and what-if calculations continue to use the baseline.
+
+Run `python -m app.specialists.evaluate_forecast`. Each seed covers 192 SKUs and six 14-day windows beginning on the 1st and 15th of January, June and November 2026. Each prediction uses only the prior 28 days and the known calendar. WAPE divides total absolute daily error by total observed units across each seed.
+
+| Simulation seed | SKU windows | Baseline WAPE | Promotion WAPE |
+| --- | ---: | ---: | ---: |
+| 7129 | 1,152 | 34.686% | 31.675% |
+| 18181 | 1,152 | 34.627% | 31.507% |
+| 94207 | 1,152 | 35.223% | 31.945% |
+
+The simulation shares its calendar and uplift with the forecast. Real retail accuracy remains unmeasured.
+
+Supplier calculations exclude future receipts, inconsistent lead times and invalid unit counts. The P90 uses nearest rank. The on-time defect-free fraction requires delivery by the due date and zero defects. With no verified receipts the specialist falls back to the SKU quote. Historical deltas subtract the previous equal window from the latest totals for gross units and net revenue in paise.

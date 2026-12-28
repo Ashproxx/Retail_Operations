@@ -67,6 +67,7 @@ class Candidate:
                 if run["id"] != VERSION or run["config"]["source"] != "SYNTHETIC":
                     raise ValueError("Unsupported candidate provenance.")
                 self.as_of = date.fromisoformat(run["config"]["as_of"])
+                self.operations_evidence = run["config"].get("operations_evidence", False)
                 self.fingerprint = run["digest"]
                 if isinstance(path, PostgresSnapshot) and self.fingerprint != sha256:
                     raise CandidateChanged("Unexpected PostgreSQL candidate fingerprint.")

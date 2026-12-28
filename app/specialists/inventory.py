@@ -12,6 +12,7 @@ from app.security.policy import PERMISSIONS, AccessDenied
 from app.specialists.candidate import Candidate
 from app.specialists.contracts import Finding, InventoryQuery, Metric, Source, SpecialistResult
 from app.specialists.errors import CandidateChanged as CandidateChanged
+from app.specialists.forecast import sales_comparison, valid_delivery
 from app.specialists.sales import previous_day
 from app.specialists.stockout import assumption, projection
 
@@ -193,8 +194,26 @@ class Inventory(Candidate):
         average = mean(quantities)
         deviation = pstdev(quantities)
         lead = sku["data"]["quoted_lead_days"]
+        sales_comparison(history, self.as_of, metric)
+        limits.append(
+            "Promotion projections use the synthetic Jan/Jun/Nov 10-12 calendar and a fixed 1.8x multiplier. Reorder and what-if metrics retain the unadjusted baseline."
+        )
+        verified = [r for r in deliveries if valid_delivery(r["data"], self.as_of)]
+        if len(verified) != len(deliveries):
+            sources["rejected_deliveries"] = Source(
+                record_ids=sorted(r["id"] for r in deliveries if r not in verified),
+                description="Unverified supplier records",
+            )
+            alerts.append(
+                Finding(
+                    code="invalid_delivery",
+                    message="Excluded inconsistent or incomplete supplier observations.",
+                    sources=["rejected_deliveries"],
+                )
+            )
+        deliveries = verified
         if deliveries:
-            deliveries.sort(key=lambda r: r["data"]["ordered_on"])
+            deliveries.sort(key=lambda r: (r["data"]["ordered_on"], r["id"]))
             data = [r["data"] for r in deliveries]
             recent = data[-4:]
             sources["supplier"] = Source(
@@ -202,6 +221,19 @@ class Inventory(Candidate):
                 description="Shared supplier observations linked to this SKU; not client-specific performance",
             )
             lead = mean(r["actual_lead_days"] for r in recent)
+            metric("supplier_verified_deliveries", len(data), "deliveries", "supplier")
+            metric(
+                "supplier_p90_lead_days",
+                sorted(r["actual_lead_days"] for r in data)[math.ceil(0.9 * len(data)) - 1],
+                "days; nearest rank",
+                "supplier",
+            )
+            metric(
+                "supplier_on_time_defect_free",
+                sum(r["received_on"] <= r["due_on"] and r["defect_units"] == 0 for r in data) / len(data),
+                "fraction of verified deliveries",
+                "supplier",
+            )
             metric(
                 "supplier_on_time",
                 sum(r["received_on"] <= r["due_on"] for r in data) / len(data),

@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from app.integration.routes import context
 from app.specialists.contracts import (
     ClientQuery,
+    CompanyWorkforceQuery,
     InventoryQuery,
     ProjectQuery,
     SpecialistResult,
@@ -22,7 +23,7 @@ def inventory(body: InventoryQuery, request: Request, response: Response):
 
 
 @router.post("/employees", response_model=SpecialistResult)
-def employees(body: WorkforceQuery, request: Request, response: Response):
+def employees(body: WorkforceQuery | CompanyWorkforceQuery, request: Request, response: Response):
     return run("employees", body, request, response)
 
 
@@ -45,13 +46,13 @@ def run(name, body, request, response):
     ):
         raise HTTPException(503, "The synthetic candidate is not configured.")
     try:
-        if name == "employees" and body.mode == "private":
+        if name == "employees" and body.mode in ("private", "company"):
             result = audited(
                 principal,
                 "employees",
                 lambda: state.candidate_operations.employees(principal, body),
                 state.runtime.audit.append,
-                private=True,
+                private=body.mode == "private",
             )
         else:
             result = Registry(

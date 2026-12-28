@@ -1,5 +1,15 @@
 # RetailOps AI
 
+## Phase 4 · Inventory, employee and project specialists
+
+The [local workspace](docs/multi-agent/LOCAL_WORKSPACE.md) generates the staffing, calendar and project review records used by Phase 4. Existing snapshots without these records retain the earlier client-scoped calculations.
+
+- **Employees** — Send `{"mode":"company"}` to `POST /api/specialists/employees` as ADMIN for company capacity including unassigned staff. Client and project queries retain their existing permissions. Four weekly allocation totals and seven daily capacity rows show how holidays and approved leave affect staffing.
+- **Projects** — `POST /api/specialists/projects` returns dated task events, cycle time, overdue work and reconciled earned-value measures. See [calculation rules](docs/multi-agent/OPERATIONS_SPECIALISTS.md).
+- **Inventory** — Item queries at `POST /api/specialists/inventory` include promotion-adjusted sales, supplier reliability and sales comparisons over consecutive 7, 28 and 56 day periods. The original forecast remains available for comparison.
+
+Run `python -m pytest tests/platform/test_phase4.py -q` for acceptance tests and `python -m app.specialists.evaluate_forecast` to reproduce the [forecast comparison](docs/multi-agent/INVENTORY_SPECIALIST.md#phase-4-forecast-comparison).
+
 ## Phase 3 · Daily data consistency
 
 On refresh, the launcher checks the existing coverage before building a new revision. Existing ticket and leave dates stay fixed as the reporting day advances. Capacity uses leave on the reporting date and the seeded scenario is checked against its original date.

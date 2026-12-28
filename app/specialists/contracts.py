@@ -41,6 +41,10 @@ class AggregateWorkforceQuery(WorkforceScope):
     mode: Literal["aggregate"] = "aggregate"
 
 
+class CompanyWorkforceQuery(Strict):
+    mode: Literal["company"]
+
+
 class WorkforceQuery(WorkforceScope):
     mode: Literal["aggregate", "private"] = "aggregate"
     employee_id: str | None = Field(default=None, pattern=r"^employee-\d{3}$")

@@ -13,6 +13,7 @@ from app.data_gen.models import WorldRecord
 from app.security.policy import AccessDenied
 from app.specialists.candidate import Candidate
 from app.specialists.contracts import (
+    CompanyWorkforceQuery,
     EvidenceRow,
     Finding,
     Metric,
@@ -22,8 +23,10 @@ from app.specialists.contracts import (
     SpecialistResult,
     WorkforceQuery,
 )
-from app.specialists.errors import PrivateFieldsUnavailable
+from app.specialists.errors import CandidateChanged, PrivateFieldsUnavailable
 from app.specialists.planning import suggest_method
+from app.specialists.project_evidence import project_values, task_history
+from app.specialists.workforce import allocation_history, calendar_days, hours, valid_day
 
 WORKFORCE_ROLES = {Role.ADMIN, Role.HR_ADMIN, Role.HR_USER, Role.MANAGEMENT}
 PROJECT_ROLES = {Role.ADMIN, Role.MANAGEMENT, Role.HR_ADMIN, Role.HR_USER, Role.ANALYST}
@@ -58,7 +61,18 @@ class Operations(Candidate):
                 for r in db.execute(
                     select(table).where(
                         table.c.client_id == client,
-                        table.c.kind.in_(["project", "assignment", "sprint", "task", "milestone", "risk"]),
+                        table.c.kind.in_(
+                            [
+                                "project",
+                                "assignment",
+                                "sprint",
+                                "task",
+                                "milestone",
+                                "risk",
+                                "project_review",
+                                "work_week",
+                            ]
+                        ),
                     )
                 ).mappings()
             ]
@@ -81,7 +95,7 @@ class Operations(Candidate):
                 dict(r)
                 for r in db.execute(
                     select(table).where(
-                        table.c.kind.in_(["leave", "attendance"]),
+                        table.c.kind.in_(["leave", "attendance", "work_calendar"]),
                         table.c.data["employee_id"].as_string().in_(ids),
                     )
                 ).mappings()
@@ -89,36 +103,46 @@ class Operations(Candidate):
         return selected, assignments, staff, observations
 
     def _calendar(self, assignments, staff, observations):
-        observed_staff = {r["data"]["employee_id"] for r in observations}
-        if any(r["id"] not in observed_staff for r in staff):
-            return None, None, None
-        week = [self.as_of + timedelta(days=i) for i in range(7)]
-        working = [d for d in week if d.weekday() < 5]
-        planned = defaultdict(float)
-        for a in assignments:
-            planned[a["data"]["employee_id"]] += a["data"]["hours_week"]
-        absence = {
-            (r["data"]["employee_id"], day)
-            for r in observations
-            if r["kind"] == "leave" and r["data"]["status"] == "approved"
-            for day in working
-            if r["data"]["start"] <= day.isoformat() <= r["data"]["end"]
-        }
-        daily = []
-        for day in week:
-            available = [r for r in staff if day.weekday() < 5 and (r["id"], day) not in absence]
-            daily.append(
-                {
-                    "date": day.isoformat(),
-                    "working_day": day.weekday() < 5,
-                    "available_people": len(available),
-                    "capacity_hours": sum(r["data"]["capacity_hours_week"] / 5 for r in available),
-                    "assigned_capacity_hours": sum(
-                        min(r["data"]["capacity_hours_week"], planned[r["id"]]) / 5 for r in available
-                    ),
-                }
-            )
-        return daily, planned, absence
+        return calendar_days(self.as_of, assignments, staff, observations, self.operations_evidence)
+
+    def _company(self):
+        self._verify_file()
+        table = WorldRecord.__table__
+        groups = defaultdict(list)
+        with self.engine.connect() as db:
+            for row in db.execute(
+                select(table)
+                .where(
+                    table.c.kind.in_(
+                        [
+                            "staffing_plan",
+                            "employee",
+                            "assignment",
+                            "work_week",
+                            "work_calendar",
+                            "leave",
+                            "attendance",
+                        ]
+                    )
+                )
+                .order_by(table.c.id)
+            ).mappings():
+                groups[row["kind"]].append(row)
+        plans = groups["staffing_plan"]
+        plan = plans[0]["data"] if len(plans) == 1 else {}
+        if not (
+            self.operations_evidence
+            and plan.get("as_of") == self.as_of.isoformat()
+            and sorted(plan.get("employee_ids", [])) == [r["id"] for r in groups["employee"]]
+            and sorted(plan.get("assignment_ids", [])) == [r["id"] for r in groups["assignment"]]
+        ):
+            raise CandidateChanged("Company staffing evidence is incomplete.")
+        return (
+            plans + groups["work_week"],
+            groups["assignment"],
+            groups["employee"],
+            groups["work_calendar"] + groups["leave"] + groups["attendance"],
+        )
 
     @staticmethod
     def _sources(client, records, assignments, staff, observations):
@@ -146,19 +170,37 @@ class Operations(Candidate):
             )
         return sources
 
-    def employees(self, context: RequestContext, query: WorkforceQuery) -> SpecialistResult:
-        self._scope(context, query.client_id, WORKFORCE_ROLES)
+    def employees(
+        self, context: RequestContext, query: WorkforceQuery | CompanyWorkforceQuery
+    ) -> SpecialistResult:
+        company = isinstance(query, CompanyWorkforceQuery)
+        if company:
+            if context.role != Role.ADMIN:
+                raise AccessDenied("Company workforce requires organization-wide access.")
+        else:
+            self._scope(context, query.client_id, WORKFORCE_ROLES)
         if query.mode == "private" and context.role != Role.HR_ADMIN:
             raise AccessDenied("Individual private fields require the HR administrator role.")
-        records, assignments, staff, observations = self._read(query.client_id, query.project_id)
-        sources = self._sources(query.client_id, records, assignments, staff, observations)
+        records, assignments, staff, observations = (
+            self._company() if company else self._read(query.client_id, query.project_id)
+        )
+        sources = self._sources(
+            "company-staffing" if company else query.client_id, records, assignments, staff, observations
+        )
+        if company:
+            sources["client"].description = "Approved company staffing scope"
+            sources["staff"].description = "Company roster including unassigned staff"
+            sources["records"].description = "Company staffing plan and weekly work records"
         metrics = {}
         rows = []
         alerts = []
         recommendations = []
         limits = [
             "SYNTHETIC consultant data; no employment decision is executed.",
-            "Availability is limited to this client/project roster; other-client commitments and holidays are not known.",
+            "Company staffing includes unassigned employees."
+            if company
+            else "Other-client commitments are outside this scope.",
+            "Declared work calendars apply." if self.operations_evidence else "No holiday calendar supplied.",
             "Mon–Fri capacity is prorated over the next seven calendar days using approved leave. Attendance is presence, not delivery or productivity.",
             "Attrition, sustained burnout, actual utilisation and full-year leave balance lack sufficient evidence.",
         ]
@@ -215,11 +257,19 @@ class Operations(Candidate):
             "company_bench_cost",
         ):
             metric(name, None, "insufficient data", "staff", "calendar")
-        if not staff:
+        if (
+            not staff
+            or any(not hours(r["data"].get("capacity_hours_week")) for r in staff)
+            or any(
+                not hours(r["data"].get("hours_week"))
+                or r["data"].get("employee_id") not in {e["id"] for e in staff}
+                for r in assignments
+            )
+        ):
             return self.result(
                 agent="employees",
                 status="insufficient_data",
-                summary="No consultants are linked to this scoped roster.",
+                summary="Roster or capacity evidence is incomplete.",
                 summary_sources=["assignments"],
                 metrics=metrics,
                 alerts=[],
@@ -234,7 +284,7 @@ class Operations(Candidate):
             for assignment in assignments:
                 planned[assignment["data"]["employee_id"]] += assignment["data"]["hours_week"]
             limits.append(
-                "At least one scoped employee has no calendar observations; leave-adjusted capacity is unknown."
+                "A calendar or approved leave record is incomplete; leave-adjusted capacity is unknown."
             )
         capacity = sum(r["data"]["capacity_hours_week"] for r in staff)
         metric("nominal_weekly_capacity", capacity, "hours/week", "staff")
@@ -280,10 +330,46 @@ class Operations(Candidate):
             "people with recorded incomplete checklist items",
             "staff",
         )
+        history = allocation_history(self.as_of, assignments, records)
+        rows.extend(history)
+        metric(
+            "allocation_history_weeks",
+            len(history),
+            "complete approved weeks of the last four",
+            "records",
+            "assignments",
+        )
+        if company:
+            metric(
+                "next_7_day_unassigned_capacity",
+                sum(d["capacity_hours"] - d["assigned_capacity_hours"] for d in daily)
+                if calendar_known
+                else None,
+                "hours after holidays, approved leave and capped assignments",
+                "staff",
+                "calendar",
+                "assignments",
+                "client",
+            )
+            metric(
+                "unassigned_people",
+                len({r["id"] for r in staff} - {r["data"]["employee_id"] for r in assignments}),
+                "people",
+                "staff",
+                "assignments",
+            )
         attendance = [r for r in observations if r["kind"] == "attendance"]
+        expected = {
+            (p["id"], (self.as_of - timedelta(days=i)).isoformat()) for p in staff for i in range(1, 31)
+        }
+        observed = {(r["data"]["employee_id"], r["data"].get("date")) for r in attendance}
         metric(
             "recorded_attendance_hours",
-            sum(r["data"]["hours"] for r in attendance) if attendance else None,
+            sum(r["data"]["hours"] for r in attendance)
+            if observed == expected
+            and len(attendance) == len(expected)
+            and all(hours(r["data"].get("hours")) for r in attendance)
+            else None,
             "hours in recorded attendance window",
             "calendar",
         )
@@ -312,7 +398,7 @@ class Operations(Candidate):
             EvidenceRow(kind="capacity_day", fields=day, sources=["staff", "assignments", "calendar"])
             for day in daily or []
         )
-        if query.project_id:
+        if not company and query.project_id:
             project = next(r for r in records if r["id"] == query.project_id)
             required = set(project["data"]["required_skills"])
             matched = sum(required <= set(r["data"]["skills"]) for r in staff)
@@ -374,10 +460,18 @@ class Operations(Candidate):
             metrics[name] = Metric(value=value, unit=unit, sources=list(refs))
 
         tasks = by_kind["task"]
-        sprints = sorted(by_kind["sprint"], key=lambda r: r["data"]["start"])
+        sprint_dates_known = all(
+            valid_day(r["data"].get("start"))
+            and valid_day(r["data"].get("end"))
+            and r["data"]["start"] <= r["data"]["end"]
+            for r in by_kind["sprint"]
+        )
+        sprints = sorted(by_kind["sprint"], key=lambda r: r["data"]["start"]) if sprint_dates_known else []
+        if not sprint_dates_known:
+            limits.append("Sprint dates are incomplete. Velocity and burndown are unavailable.")
         risks = by_kind["risk"]
         blocked = [r for r in tasks if r["data"]["status"] == "blocked"]
-        completed = [r for r in tasks if r["data"]["status"] == "done" and r["data"].get("closed_on")]
+
         metric("task_count", len(tasks), "tasks", "records")
         metric("blocked_count", len(blocked), "tasks", "records")
         metric(
@@ -386,39 +480,24 @@ class Operations(Candidate):
             "points per recorded sprint",
             "records",
         )
-        metric(
-            "mean_lead_days",
-            mean(
-                [
-                    (
-                        date.fromisoformat(r["data"]["closed_on"])
-                        - date.fromisoformat(r["data"]["opened_on"])
-                    ).days
-                    for r in completed
-                ]
-            )
-            if completed
-            else None,
-            "calendar days from opening to closing; completed tasks only",
-            "records",
+        timeline, baseline, overdue = task_history(tasks, self.as_of.isoformat(), rows, metric)
+        project_values(
+            project,
+            by_kind["project_review"],
+            tasks,
+            self.as_of.isoformat(),
+            timeline and baseline,
+            metric,
+            rows,
         )
-        started = [r for r in completed if r["data"].get("started_on")]
-        metric(
-            "mean_cycle_days",
-            mean(
-                [
-                    (
-                        date.fromisoformat(r["data"]["closed_on"])
-                        - date.fromisoformat(r["data"]["started_on"])
-                    ).days
-                    for r in started
-                ]
+        if overdue:
+            alerts.append(
+                Finding(
+                    code="schedule_delay",
+                    message=f"{overdue} open tasks are past their baseline due dates.",
+                    sources=["records"],
+                )
             )
-            if started and len(started) == len(completed)
-            else None,
-            "calendar days from work start to closing; requires started_on for every completed task",
-            "records",
-        )
         planned_points = sum(r["data"]["planned_points"] for r in sprints)
         metric(
             "scope_added_fraction",
@@ -429,11 +508,6 @@ class Operations(Candidate):
             "records",
         )
         for name in (
-            "planned_value",
-            "earned_value",
-            "actual_cost",
-            "spi",
-            "cpi",
             "cocomo_ii",
             "defect_density",
         ):
@@ -466,6 +540,8 @@ class Operations(Candidate):
         short = available is not None and required is not None and available < required
         complete = bool(
             tasks
+            and timeline
+            and (baseline or not self.operations_evidence)
             and sprints
             and risks
             and staff
@@ -475,11 +551,11 @@ class Operations(Candidate):
         )
         rag = None
         if complete:
-            rag = "red" if risk_max >= 3 else "amber" if risk_max >= 1.5 or short else "green"
+            rag = "red" if risk_max >= 3 else "amber" if risk_max >= 1.5 or short or overdue else "green"
         metric(
             "rag",
             rag,
-            "rule: red ≥3; amber ≥1.5 or capacity shortfall",
+            "rule: red ≥3; amber ≥1.5 or capacity shortfall or overdue work",
             "project",
             "records",
             "assignments",
@@ -573,8 +649,8 @@ class Operations(Candidate):
                     "id": query.project_id,
                     "name": project["name"],
                     "methodology": project["methodology"],
-                    "start": project["start"],
-                    "end": project["end"],
+                    "start": project.get("start"),
+                    "end": project.get("end"),
                 },
                 sources=["project"],
             )
@@ -600,7 +676,7 @@ class Operations(Candidate):
             )
         for r in risks:
             rows.append(EvidenceRow(kind="risk", fields={"id": r["id"], **r["data"]}, sources=["records"]))
-        if sprints and any(t["data"]["sprint_id"] == sprints[-1]["id"] for t in tasks):
+        if timeline and sprints and any(t["data"]["sprint_id"] == sprints[-1]["id"] for t in tasks):
             latest = sprints[-1]
             selected = [t["data"] for t in tasks if t["data"]["sprint_id"] == latest["id"]]
             start = date.fromisoformat(latest["data"]["start"])
@@ -610,7 +686,7 @@ class Operations(Candidate):
                 remaining = sum(
                     t["points"]
                     for t in selected
-                    if t["opened_on"] <= day and (not t["closed_on"] or t["closed_on"] > day)
+                    if t["opened_on"] <= day and (not t.get("closed_on") or t["closed_on"] > day)
                 )
                 rows.append(
                     EvidenceRow(

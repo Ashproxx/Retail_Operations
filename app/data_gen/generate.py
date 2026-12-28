@@ -71,6 +71,10 @@ def canonical(value: object) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), default=str).encode()
 
 
+def promotion_day(day: date) -> bool:
+    return day.day in (10, 11, 12) and day.month in (1, 6, 11)
+
+
 class World:
     def __init__(self, config: Config):
         self.config = config
@@ -414,7 +418,7 @@ class World:
                     else 1.0
                 )
                 festive = 1.6 if sku["data"]["category"] == "Ethnic wear" and day.month in (10, 11) else 1.0
-                promo = day.day in (10, 11, 12) and day.month in (1, 6, 11)
+                promo = promotion_day(day)
                 base = 6 + n % 5
                 demand = max(
                     0,
