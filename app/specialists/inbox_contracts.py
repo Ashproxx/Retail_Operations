@@ -14,8 +14,8 @@ class CreateDraft(Strict):
 
     @model_validator(mode="after")
     def outbound_mode(self):
-        if self.query.mode == "faq":
-            raise ValueError("FAQ evidence is not an outbound draft.")
+        if self.query.mode not in {"overview", "ticket", "weekly_report"}:
+            raise ValueError("Read-only evidence is not an outbound draft.")
         return self
 
 

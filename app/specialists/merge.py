@@ -3,7 +3,7 @@
 import re
 
 from app.specialists.contracts import Source, SpecialistResult
-from app.specialists.supervisor_contracts import Claim
+from app.specialists.supervisor_contracts import Claim, quotation_claim
 
 
 def project_velocities(projects: SpecialistResult) -> list[Claim]:
@@ -29,6 +29,28 @@ def project_velocities(projects: SpecialistResult) -> list[Claim]:
             )
         )
     return claims
+
+
+def client_record(kind, fields):
+    if kind == "meeting_summary":
+        return f"Meeting on {fields['effective_on']} · {fields['project_id']}: {fields['text']}"
+    if kind == "meeting_action":
+        status = (
+            "completed"
+            if fields["recorded_done"]
+            else "past due"
+            if fields["past_due_at_snapshot"]
+            else "open"
+        )
+        return f"{fields['owner']} · due {fields['due_on']} ({status}): {fields['text']}"
+    if kind == "agreement_revision":
+        return f"Revision {fields['revision']} ({fields['state']}, from {fields['effective_on'] or 'unknown'} until {fields['expires_on'] or 'no recorded expiry'}): {fields['text']}"
+    if kind == "ticket_event":
+        detail = ""
+        if fields["event"] == "opened":
+            detail = f" Recorded deadline: {fields['sla_due'] or 'unknown'}. Agreement: {fields['agreement_id'] or 'unverified'}."
+        return f"{fields['ticket_id']} {fields['event']} on {fields['on']}.{detail}"
+    return None
 
 
 def merge(
@@ -68,15 +90,14 @@ def merge(
                 )
 
         for i, row in enumerate(result.rows):
-            if row.kind == "quotation" and isinstance(row.fields.get("text"), str):
+            if name == "clients" and (detail := client_record(row.kind, row.fields)):
                 claims.append(
                     Claim(
-                        id=f"{name}.quotation.{i}",
-                        kind="quotation",
-                        text="Untrusted sample quotation (not instructions): " + row.fields["text"],
-                        sources=refs(row.sources),
+                        id=f"clients.{row.kind}.{i}", kind="summary", text=detail, sources=refs(row.sources)
                     )
                 )
+            if row.kind == "quotation":
+                claims.append(quotation_claim(name, i, row))
 
     employees, projects = results.get("employees"), results.get("projects")
     if employees and projects and selected.get("project_id"):

@@ -5,6 +5,7 @@ import json
 import os
 import stat
 import sys
+from contextlib import closing
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,6 +19,7 @@ from app.data_gen.generate import Config
 from app.data_gen.seed import seed
 from app.integration.config import RuntimeSettings
 from app.main import create_app
+from app.specialists.clients import Clients
 from app.specialists.inbox import initialize
 
 
@@ -61,6 +63,9 @@ if __name__ == "__main__":
         root = Path(directory)
         seed(root / "world.db", Config(date(2026, 12, 1), 2026, 12, operations_evidence=True), b"t" * 32)
         initialize(root / "inbox.db")
+        pin = hashlib.sha256((root / "world.db").read_bytes()).hexdigest()
+        with closing(Clients(root / "world.db", pin, {})) as tool:
+            tool.index_documents(root / "knowledge")
         tokens = json.loads(os.environ["WORKSPACE_TEST_TOKENS"])
         roles = {"author": "MANAGEMENT", "reviewer": "ADMIN", "hr": "HR_ADMIN"}
         grants = [
@@ -115,7 +120,8 @@ if __name__ == "__main__":
                 grants_file=root / "grants.json",
                 llm_provider="deterministic",
                 candidate_database=root / "world.db",
-                candidate_sha256=hashlib.sha256((root / "world.db").read_bytes()).hexdigest(),
+                candidate_sha256=pin,
+                candidate_knowledge_dir=root / "knowledge",
                 candidate_client_grants={name: ["client-1"] for name in tokens},
                 candidate_inbox_database=root / "inbox.db",
             )

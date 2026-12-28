@@ -23,6 +23,7 @@ from app.security.policy import AccessDenied
 from app.specialists.contracts import SpecialistResult
 from app.specialists.interpretation import (
     Topic,
+    client_history_topic,
     faq_topic,
     parse_demand,
     project_topic,
@@ -194,9 +195,14 @@ class Supervisor:
                     if continuing_report:
                         follow_up = True
                 else:
-                    topic = faq_topic(intent_text)
+                    topic = faq_topic(intent_text) or client_history_topic(intent_text)
                     if topic:
-                        intent = Intent(agents=["clients"], client_mode="faq")
+                        mode = {
+                            Topic.MEETINGS: "meetings",
+                            Topic.AGREEMENTS: "agreement_history",
+                            Topic.TICKET_HISTORY: "ticket_history",
+                        }.get(topic, "faq")
+                        intent = Intent(agents=["clients"], client_mode=mode)
             if not topic and continuing_project and repeat_for_portfolio(intent_text):
                 all_projects = follow_up = True
                 intent, topic = prior["intent"], prior["topic"]

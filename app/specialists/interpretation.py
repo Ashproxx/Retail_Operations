@@ -9,6 +9,11 @@ class Topic(StrEnum):
     SUPPORT_TARGET = "high priority support target"
     TRIAGE = "stock mismatch support triage"
     APPROVAL = "outbound updates require human approval"
+    RETENTION = "ticket retention period"
+    ESCALATION = "overdue ticket escalation"
+    MEETINGS = "meeting minutes"
+    TICKET_HISTORY = "ticket history"
+    AGREEMENTS = "agreement history"
     DEMAND = "demand scenario"
     REPORT = "weekly report"
     REPORT_STATUS = "weekly report status"
@@ -119,6 +124,18 @@ def faq_topic(text: str) -> Topic | None:
     text = re.sub(r"^(?:and |what about |how about )", "", text)
     text = re.sub(r" (?:for|at|under|in)(?: the)?(?: contract| agreement| sop)?$", "", text)
     if re.fullmatch(
+        r"(?:(?:what is (?:the )?|show (?:me )?(?:the )?)?(?:support )?ticket retention (?:policy|period)"
+        r"|how long (?:do|should|must) we (?:keep|retain) (?:support )?tickets)",
+        text,
+    ):
+        return Topic.RETENTION
+    if re.fullmatch(
+        r"(?:(?:what is (?:the )?)?overdue ticket escalation(?: policy)?"
+        r"|(?:where|to whom|how) (?:do|should) we escalate (?:an )?overdue tickets?)",
+        text,
+    ):
+        return Topic.ESCALATION
+    if re.fullmatch(
         r"(?:(?:(?:what(?: is| s)?|show me|tell me) )?(?:the )?(?:contract )?high priority "
         r"(?:support |ticket )?(?:response time|response target|support target|target|sla)(?: is recorded)?"
         r"|how (?:fast|quickly|soon) (?:must|should|do) we respond to (?:a )?high priority (?:tickets?|requests?)"
@@ -222,3 +239,21 @@ def scenario_scope(text: str) -> bool:
             "Specify one client, one SKU and location or 'all SKUs', and one 14-day demand scenario."
         )
     return portfolio
+
+
+def client_history_topic(text: str) -> Topic | None:
+    text = without_selectors(re.sub(r"\bticket[- ]?\d{3}\b", "ticket", text))
+    text = re.sub(r" (?:for|at|under|in)$", "", text)
+    text = re.sub(
+        r"^(?:show (?:me )?|list |summarize |what are )?(?:the )?(?:latest )?(?:client )?", "", text
+    )
+    if re.fullmatch(
+        r"(?:meetings?|meeting (?:summary|summaries|notes|minutes|actions?|action items?)|action items)(?: and (?:actions?|action items))?",
+        text,
+    ):
+        return Topic.MEETINGS
+    if re.fullmatch(r"(?:ticket (?:history|events|timeline)|(?:history|timeline) (?:for|of) ticket)", text):
+        return Topic.TICKET_HISTORY
+    if re.fullmatch(r"(?:contract|agreement) (?:history|versions|revisions)", text):
+        return Topic.AGREEMENTS
+    return None

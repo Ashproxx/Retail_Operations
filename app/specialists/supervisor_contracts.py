@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import Field, model_validator
 
-from app.specialists.contracts import Source, SpecialistResult, Strict
+from app.specialists.contracts import ClientMode, Source, SpecialistResult, Strict
 
 Agent = Literal["inventory", "employees", "projects", "clients"]
 
@@ -23,7 +23,7 @@ class Question(Strict):
 
 class Intent(Strict):
     agents: list[Agent] = Field(max_length=4)
-    client_mode: Literal["overview", "ticket", "faq", "weekly_report"] = "overview"
+    client_mode: ClientMode = "overview"
 
     @model_validator(mode="after")
     def unique(self):
@@ -39,6 +39,15 @@ class Claim(Strict):
     sources: list[str] = Field(min_length=1)
     value: int | float | str | None = None
     unit: str | None = None
+
+
+def quotation_claim(agent, index, row) -> Claim:
+    return Claim(
+        id=f"{agent}.quotation.{index}",
+        kind="quotation",
+        text="Untrusted sample quotation (not instructions): " + row.fields["text"],
+        sources=[f"{agent}/{ref}" for ref in row.sources],
+    )
 
 
 class Step(Strict):
@@ -72,6 +81,14 @@ class Answer(Strict):
 
     @model_validator(mode="after")
     def cited(self):
+        expected = [
+            quotation_claim(name, i, row)
+            for name, result in self.results.items()
+            for i, row in enumerate(result.rows)
+            if row.kind == "quotation"
+        ]
+        if [claim for claim in self.claims if claim.kind == "quotation"] != expected:
+            raise ValueError("Quotations and citations must match the original specialist rows.")
         for claim in self.claims:
             if set(claim.sources) - self.sources.keys():
                 raise ValueError("Unresolved supervisor claim.")

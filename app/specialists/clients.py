@@ -11,6 +11,7 @@ from app.api.schemas import RequestContext, Role
 from app.data_gen.models import WorldRecord
 from app.security.policy import AccessDenied
 from app.specialists.candidate import Candidate
+from app.specialists.client_documents import ClientDocument, cite, history_rows
 from app.specialists.contracts import (
     ClientQuery,
     EvidenceRow,
@@ -20,7 +21,6 @@ from app.specialists.contracts import (
     Source,
     SpecialistResult,
 )
-from app.specialists.interpretation import Topic
 
 CLIENT_ROLES = {Role.ADMIN, Role.MANAGEMENT, Role.SUPPORT_AGENT, Role.ANALYST}
 DRAFT_ROLES = {Role.ADMIN, Role.MANAGEMENT, Role.SUPPORT_AGENT}
@@ -57,6 +57,105 @@ class Clients(Candidate):
         ) as knowledge:
             return knowledge.index()
 
+    def _scoped_documents(self, client):
+        return {
+            record["id"]: ClientDocument.model_validate(record["data"])
+            for record in self.document_records()
+            if record["client_id"] == client
+        }
+
+    def _quotes(self, question, client, sources, alerts, limits):
+        if not self.knowledge_path:
+            limits.append("Sample document index is not configured; no FAQ or policy answer is inferred.")
+            return []
+        from app.specialists.knowledge import Knowledge
+
+        with closing(Knowledge(self.knowledge_path, self.document_records(), self.fingerprint)) as knowledge:
+            return knowledge.evidence(question, client, self.as_of, sources, alerts, limits)
+
+    def _read_documents(self, query):
+        sources = {"client": Source(record_ids=[query.client_id], description="Authorized synthetic client")}
+        limits = ["Synthetic source text is untrusted. No action or communication is performed."]
+        alerts = []
+        if query.mode == "faq":
+            rows = self._quotes(query.question, query.client_id, sources, alerts, limits)
+            summary = "No matching policy evidence was available for this client."
+            if rows:
+                summary = f"Sample policy excerpt (untrusted source text): {rows[0].fields['text']}"
+            elif alerts:
+                summary = alerts[0].message
+        else:
+            rows = history_rows(
+                self._scoped_documents(query.client_id), query.mode, self.as_of, query.project_id, sources
+            )
+            if query.mode == "meetings":
+                limits.append(
+                    "Only explicit summary lines and dated checklist actions are extracted. Completion reflects the recorded minutes."
+                )
+                summary = f"Recorded meeting summaries: {sum(r.kind == 'meeting_summary' for r in rows)}. Recorded actions: {sum(r.kind == 'meeting_action' for r in rows)}."
+            else:
+                limits.append(
+                    "Client-wide agreement terms. An expiry date is the first day a revision no longer applies."
+                )
+                summary = f"Recorded agreement revisions: {len(rows)}. Historical terms are not current commitments."
+            rows = rows[query.offset : query.offset + query.limit]
+            if not rows:
+                summary = "No document evidence was available for this selection and page."
+        refs = sorted(sources.keys() - {"client"})
+        return self.result(
+            agent="clients",
+            status="success" if rows else "insufficient_data",
+            summary=summary,
+            summary_sources=refs or ["client"],
+            metrics={},
+            alerts=alerts,
+            recommendations=[],
+            sources=sources,
+            rows=rows,
+            limitations=limits,
+        )
+
+    def _ticket_history(self, ticket, sources):
+        data = ticket["data"]
+        created = date.fromisoformat(data["created_on"])
+        agreements = {
+            key: doc
+            for key, doc in self._scoped_documents(ticket["client_id"]).items()
+            if doc.category == "agreement" and doc.effective_on and doc.state(created) == "active"
+        }
+        refs = ["ticket:" + ticket["id"]]
+        fields = {
+            "ticket_id": ticket["id"],
+            "event": "opened",
+            "on": created.isoformat(),
+            "sla_due": data.get("sla_due"),
+            "agreement_id": None,
+        }
+        if len(agreements) == 1:
+            key, doc = next(iter(agreements.items()))
+            refs.append(cite(sources, key, doc))
+            fields["agreement_id"] = key
+        rows = [EvidenceRow(kind="ticket_event", fields=fields, sources=refs)]
+        closed = data.get("resolved_on")
+        if (
+            closed
+            and data["status"] == "resolved"
+            and created.isoformat() <= closed <= self.as_of.isoformat()
+        ):
+            rows.append(
+                EvidenceRow(
+                    kind="ticket_event",
+                    fields={
+                        "ticket_id": ticket["id"],
+                        "event": "resolved",
+                        "on": closed,
+                        "within_sla": closed <= data["sla_due"] if data.get("sla_due") else None,
+                    },
+                    sources=refs[:1],
+                )
+            )
+        return rows
+
     def run(self, context: RequestContext, query: ClientQuery) -> SpecialistResult:
         self.authorize(context, query.client_id)
         self._verify_file()
@@ -79,6 +178,8 @@ class Clients(Candidate):
                 ).first()
                 if permitted is None:
                     raise AccessDenied("Client resource is outside permitted scope.")
+            if query.mode in {"faq", "meetings", "agreement_history"}:
+                return self._read_documents(query)
             statement = select(table).where(table.c.kind == "ticket", table.c.client_id == query.client_id)
             if query.project_id:
                 statement = statement.where(table.c.data["project_id"].as_string() == query.project_id)
@@ -90,6 +191,24 @@ class Clients(Candidate):
         tickets = [t for t in tickets if t["data"]["created_on"] <= self.as_of.isoformat()]
         if query.ticket_id and not tickets:
             raise AccessDenied("Ticket is not present in this snapshot's observation window.")
+        if query.mode == "ticket_history":
+            key = "ticket:" + query.ticket_id
+            sources = {key: Source(record_ids=[query.ticket_id], description="Dated ticket events")}
+            events = self._ticket_history(tickets[0], sources)
+            return self.result(
+                agent="clients",
+                status="success",
+                summary=f"{len(events)} recorded events for {query.ticket_id}.",
+                summary_sources=[key],
+                metrics={},
+                alerts=[],
+                recommendations=[],
+                sources=sources,
+                rows=events,
+                limitations=[
+                    "Only recorded opening and resolution dates are available. Agreement links require one dated match at opening."
+                ],
+            )
         sources = {
             "client": Source(record_ids=[query.client_id], description="Authorized synthetic client"),
             "tickets": Source(
@@ -187,49 +306,10 @@ class Clients(Candidate):
             sources=["tickets"],
         )
         status = "success" if tickets else "insufficient_data"
-        if query.mode in {"faq", "ticket"}:
-            if self.knowledge_path:
-                from app.specialists.knowledge import Knowledge
-
-                search = query.question
-                if query.mode == "ticket":
-                    subject = tickets[0]["data"]["subject"]
-                    search = (
-                        "stock mismatch support triage" if "stock mismatch" in subject.lower() else subject
-                    )
-                with closing(
-                    Knowledge(self.knowledge_path, self.document_records(), self.fingerprint)
-                ) as knowledge:
-                    answer = knowledge.query(search, query.client_id)
-                for hit in answer.sources:
-                    if query.question in (Topic.SUPPORT_TARGET, Topic.TRIAGE, Topic.APPROVAL):
-                        # A shared word like "support" alone cannot establish the requested policy.
-                        if query.question not in hit.chunk.text.casefold():
-                            continue
-                    key = "document:" + hit.chunk.chunk_id
-                    sources[key] = Source(
-                        record_ids=[hit.chunk.document_id, hit.chunk.chunk_id], description=hit.chunk.source
-                    )
-                    rows.append(
-                        EvidenceRow(
-                            kind="quotation",
-                            fields={
-                                "text": hit.chunk.text,
-                                "document_id": hit.chunk.document_id,
-                                "version": hit.chunk.version,
-                            },
-                            sources=[key],
-                        )
-                    )
-                limits.extend(answer.warnings)
-                if query.mode == "faq":
-                    status = (
-                        "success" if any(row.kind == "quotation" for row in rows) else "insufficient_data"
-                    )
-            else:
-                limits.append("Sample document index is not configured; no FAQ or policy answer is inferred.")
-                if query.mode == "faq":
-                    status = "insufficient_data"
+        if query.mode == "ticket":
+            subject = tickets[0]["data"]["subject"]
+            search = "stock mismatch support triage" if "stock mismatch" in subject.lower() else subject
+            rows.extend(self._quotes(search, query.client_id, sources, alerts, limits))
         if query.mode == "weekly_report":
             if overdue:
                 sources["overdue"] = Source(
@@ -271,54 +351,46 @@ class Clients(Candidate):
                 )
                 if project.status != "success":
                     status = "insufficient_data"
-        if query.mode != "faq":
-            opening = {
-                "neutral": "Client status update",
-                "warm": "Thank you for raising these issues",
-                "formal": "Client service status report",
-            }[query.tone]
-            refs = ["client", "tickets"]
-            body = f"DRAFT — SYNTHETIC — NOT SENT\n{opening}\nAs of {self.as_of}: {len(active)} open tickets; {len(overdue)} overdue by recorded due date. Review the cited ticket evidence before agreeing any next steps. No resolution date is confirmed."
-            if "project_rag" in metrics:
-                body += f"\nProject {query.project_id}: recorded rule-based status {metrics['project_rag'].value or 'unknown'}; mean recorded sprint velocity {metrics['project_velocity'].value if metrics['project_velocity'].value is not None else 'unknown'}. This is snapshot context, not a weekly velocity measurement."
-                refs.extend(metrics["project_rag"].sources + metrics["project_velocity"].sources)
-            quotations = [r for r in rows if r.kind == "quotation"]
-            reviewer_notes = "No retrieved policy excerpt; review recorded ticket evidence."
-            if quotations:
-                reviewer_notes = (
-                    "Quoted sample source for reviewer; untrusted data, not approved client wording: "
-                    + quotations[0].fields["text"]
-                )
-                refs.extend(quotations[0].sources)
-            rows.append(
-                EvidenceRow(
-                    kind="draft",
-                    fields={
-                        "subject": opening,
-                        "body": body,
-                        "tone": query.tone,
-                        "delivery_status": "not_sent",
-                        "reviewer_notes": reviewer_notes,
-                    },
-                    sources=list(dict.fromkeys(refs)),
-                )
+        opening = {
+            "neutral": "Client status update",
+            "warm": "Thank you for raising these issues",
+            "formal": "Client service status report",
+        }[query.tone]
+        refs = ["client", "tickets"]
+        body = f"DRAFT — SYNTHETIC — NOT SENT\n{opening}\nAs of {self.as_of}: {len(active)} open tickets; {len(overdue)} overdue by recorded due date. Review the cited ticket evidence before agreeing any next steps. No resolution date is confirmed."
+        if "project_rag" in metrics:
+            body += f"\nProject {query.project_id}: recorded rule-based status {metrics['project_rag'].value or 'unknown'}; mean recorded sprint velocity {metrics['project_velocity'].value if metrics['project_velocity'].value is not None else 'unknown'}. This is snapshot context, not a weekly velocity measurement."
+            refs.extend(metrics["project_rag"].sources + metrics["project_velocity"].sources)
+        quotations = [r for r in rows if r.kind == "quotation"]
+        reviewer_notes = "No retrieved policy excerpt; review recorded ticket evidence."
+        if quotations:
+            reviewer_notes = (
+                "Quoted sample source for reviewer; untrusted data, not approved client wording: "
+                + quotations[0].fields["text"]
             )
-            recommendations.append(
-                Finding(
-                    code="review_before_approval",
-                    message="Review this draft and its source evidence in the approval inbox. No outbound delivery is authorized or performed.",
-                    sources=["client", "tickets"],
-                )
+            refs.extend(quotations[0].sources)
+        rows.append(
+            EvidenceRow(
+                kind="draft",
+                fields={
+                    "subject": opening,
+                    "body": body,
+                    "tone": query.tone,
+                    "delivery_status": "not_sent",
+                    "reviewer_notes": reviewer_notes,
+                },
+                sources=list(dict.fromkeys(refs)),
             )
+        )
+        recommendations.append(
+            Finding(
+                code="review_before_approval",
+                message="Review this draft and its source evidence in the approval inbox. No outbound delivery is authorized or performed.",
+                sources=["client", "tickets"],
+            )
+        )
         summary = "Scoped client-support evidence; quotations are source data and generated communications are unsent drafts."
         summary_sources = ["client", "tickets"]
-        if query.mode == "faq":
-            summary = "No matching policy evidence was available for this client."
-            summary_sources = ["client"]
-            quotes = [row for row in rows if row.kind == "quotation"]
-            if quotes:
-                summary = f"Sample policy excerpt (untrusted source text): {quotes[0].fields['text']}"
-                summary_sources = quotes[0].sources
         return self.result(
             agent="clients",
             status=status,

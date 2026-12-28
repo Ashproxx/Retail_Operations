@@ -1,7 +1,7 @@
 name: Multi-agent foundation
 on:
   push:
-    branches: [codex/black-silver-ui, omer, phase-1, phase-2, phase-3, phase-4]
+    branches: [codex/black-silver-ui, omer, phase-1, phase-2, phase-3, phase-4, phase-5]
   pull_request:
 permissions:
   contents: read
@@ -94,7 +94,7 @@ jobs:
       - run: node --test tests/*/*.test.*js
       - run: npm run build:workspace
       - run: python -m scripts.check_workspace_assets
-      - run: python -m pytest tests/platform/test_workspace.py tests/platform/test_client_relations.py -q
+      - run: python -m pytest tests/platform/test_workspace.py tests/platform/test_client_relations.py tests/platform/test_phase5.py -q
       - name: Install isolated browser test tooling
         run: |
           npm install --prefix "$RUNNER_TEMP/workspace-browser" playwright@1.62.1 --no-audit --no-fund

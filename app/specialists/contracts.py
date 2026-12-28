@@ -74,8 +74,13 @@ class ProjectQuery(Strict):
         return self
 
 
+ClientMode = Literal[
+    "overview", "ticket", "faq", "weekly_report", "meetings", "agreement_history", "ticket_history"
+]
+
+
 class ClientQuery(WorkforceScope):
-    mode: Literal["overview", "ticket", "faq", "weekly_report"] = "overview"
+    mode: ClientMode = "overview"
     ticket_id: str | None = Field(default=None, pattern=r"^ticket-\d{3}$")
     question: str | None = Field(default=None, min_length=1, max_length=2000)
     tone: Literal["neutral", "warm", "formal"] = "neutral"
@@ -84,7 +89,7 @@ class ClientQuery(WorkforceScope):
 
     @model_validator(mode="after")
     def selection(self):
-        if (self.mode == "ticket") != (self.ticket_id is not None):
+        if (self.mode in {"ticket", "ticket_history"}) != (self.ticket_id is not None):
             raise ValueError("Ticket mode requires one ticket selection.")
         if (self.mode == "faq") != (self.question is not None):
             raise ValueError("FAQ mode requires one question.")

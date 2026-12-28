@@ -1,5 +1,13 @@
 # RetailOps AI
 
+## Phase 5 · Client Relations and RAG
+
+The [Client Relations agent](app/specialists/clients.py) reads client records, dated agreements and meeting minutes from the verified synthetic workspace. Select a client in Assistant and ask “Show meeting minutes”, “Show ticket-001 history”, “Show agreement history” or “What is the ticket retention policy?”. Use client-1 for the ticket example. The retention question returns a cited answer for client-1, a conflict for client-2 and an expiry warning for client-3.
+
+The [Phase 5 guide](docs/multi-agent/CLIENT_RELATIONS.md) covers all 15 existing capabilities, the eight additions, access controls and index setup. A fresh [local workspace](docs/multi-agent/LOCAL_WORKSPACE.md) includes the expanded documents. Existing workspaces pick them up during a manual catch-up. No client messages are sent.
+
+Run `python -m app.specialists.evaluate_clients` for 33 labeled FAQ cases and `python -m pytest tests/platform/test_client_relations.py tests/platform/test_phase5.py -q` for retrieval, history and review checks.
+
 ## Phase 4 · Inventory, Employee and Project agents
 
 The [Phase 4 verification guide](docs/multi-agent/PHASE_4.md) maps all 45 requirements to the implementation and tests. FastAPI creates separate [Inventory](app/specialists/inventory.py), [Employee](app/specialists/employees.py) and [Project](app/specialists/projects.py) agents. Each runs independently or through the shared LangGraph supervisor. Only the Employee agent receives the HR decryption key.

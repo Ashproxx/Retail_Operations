@@ -166,6 +166,17 @@ def _specialists(
             except AccessDenied:
                 continue
             raise ValueError("Specialist failed to enforce the client grant.")
+        for selection in (
+            ClientQuery(**project, mode="ticket_history", ticket_id="ticket-001"),
+            ClientQuery(**project, mode="meetings"),
+            ClientQuery(**project, mode="agreement_history"),
+        ):
+            result = clients.run(manager, selection)
+            if selection.mode == "ticket_history" and not any(
+                row.kind == "ticket_event" for row in result.rows
+            ):
+                raise ValueError("Missing ticket history.")
+            results["clients"][selection.mode] = result.model_dump(mode="json")
         return results
 
 

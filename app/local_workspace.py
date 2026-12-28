@@ -157,6 +157,7 @@ def catch_up(data: Path, private: Path = PRIVATE) -> dict:
             if (
                 previous == today
                 and manifest.get("operations_evidence")
+                and manifest.get("client_documents") == 1
                 and (current / reconciliation.HISTORY).exists()
             ):
                 report["coverage"] = coverage

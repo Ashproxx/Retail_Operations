@@ -54,7 +54,7 @@ class Config:
             "as_of": self.as_of.isoformat(),
             "currency": "INR",
             "sales_end_exclusive": True,
-            **({"operations_evidence": True} if self.operations_evidence else {}),
+            **({"operations_evidence": True, "client_documents": 1} if self.operations_evidence else {}),
             **({"sales_anchor": self.sales_anchor.isoformat()} if self.sales_anchor else {}),
             **({"operations_anchor": self.operations_anchor.isoformat()} if self.operations_anchor else {}),
             "locations": "One shared synthetic warehouse and two multibrand stores",
@@ -84,9 +84,11 @@ class World:
         self.skus: list[dict] = []
         self._structure()
         if config.operations_evidence:
+            from app.data_gen.client_evidence import add_client_evidence
             from app.data_gen.operations_evidence import add_operations_evidence
 
             add_operations_evidence(self)
+            add_client_evidence(self)
 
     def add(self, key: str, kind: str, data: dict, client: str | None = None) -> dict:
         row = {

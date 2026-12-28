@@ -1,14 +1,14 @@
 # Client Relations and draft review
 
-This Phase 5 backend extends the existing application with `POST /api/specialists/clients` and a dedicated draft inbox API. It uses the pinned synthetic candidate, existing authenticated context and the shared specialist registry. It does not activate a new dataset, add a second website, send communications or connect a hosted model. The visible supervisor/inbox integration is still pending.
+This Phase 5 backend extends the existing application with `POST /api/specialists/clients` and a dedicated draft inbox API. It uses the pinned synthetic candidate, existing authenticated context and the shared specialist registry. It does not activate a new dataset, add a second website, send communications or connect a hosted model. The workspace exposes the agent through Assistant and the review inbox.
 
 ## Evidence and retrieval
 
-Client queries support `overview`, `ticket`, `faq` and `weekly_report`. Requests require `client_id`; project reports additionally require `project_id`, ticket mode requires `ticket_id`, and FAQ mode requires `question`. Unknown fields, raw SQL and client-supplied roles are rejected. ADMIN can inspect all candidate clients; MANAGEMENT, SUPPORT_AGENT and ANALYST require an explicit `RETAILOPS_CANDIDATE_CLIENT_GRANTS` entry. HR-only roles are denied. Project reports independently invoke the audited Project tool, whose role checks can reject a SUPPORT_AGENT even when support tickets are permitted.
+Client queries support `overview`, `ticket`, `ticket_history`, `agreement_history`, `meetings`, `faq` and `weekly_report`. Requests require `client_id`; project reports additionally require `project_id`, both ticket modes require `ticket_id`, and FAQ mode requires `question`. Unknown fields, raw SQL and client-supplied roles are rejected. ADMIN can inspect all candidate clients; MANAGEMENT, SUPPORT_AGENT and ANALYST require an explicit `RETAILOPS_CANDIDATE_CLIENT_GRANTS` entry. HR-only roles are denied. Project reports independently invoke the audited Project tool, whose role checks can reject a SUPPORT_AGENT even when support tickets are permitted.
 
-Ticket responses include scoped counts, fixed keyword categories, recorded priorities, suggested overdue escalation, date-precision SLA offsets and pages of ticket evidence. `limit` is 1–100 and `offset` is nonnegative; totals cover all scoped records. A frozen snapshot makes this pagination stable. Client 1's planted scenario has 30 open tickets, 28 overdue before the snapshot date, and one due on that date. These facts do not establish measured customer sentiment, root causes, real contractual violations or model accuracy. Dates use the candidate's `as_of` (currently 2026-12-01), not the computer clock. No hour-level SLA timer is inferred from day-only records.
+Ticket responses include scoped counts, fixed keyword categories, recorded priorities, suggested overdue escalation, date-precision SLA offsets and pages of ticket evidence. `limit` is 1–100 and `offset` is nonnegative; totals cover all scoped records. A frozen snapshot makes this pagination stable. At initial generation client-1 has 30 open tickets, 28 overdue before the snapshot date, and one due on that date. These facts do not establish measured customer sentiment, root causes, real contractual violations or model accuracy. Dates use the candidate's `as_of`, not the computer clock. No hour-level SLA timer is inferred from day-only records.
 
-Explicit indexing creates nine small synthetic sample documents: the three candidate agreements and one illustrative SOP and unsent email example for each client. Sample emails are labelled examples, not communication history. The index reuses `app.rag` ingestion, chunking, Chroma storage and bounded extractive retrieval. Embeddings use deterministic token hashing with a pinned identity; this is an offline lexical baseline, not a pretrained semantic model. No download, paid API or model-provider request is required. Chroma telemetry is disabled by the existing store configuration.
+Legacy snapshots have nine documents. The expanded dataset produces 22 indexed chunks from six agreements, seven policies, three meeting records, three SOPs and three example emails. Each client has one SOP and one example email regardless of its number of revisions. Sample emails are labelled examples, not communication history. The index reuses `app.rag` ingestion, chunking, Chroma storage and bounded extractive retrieval. Embeddings use deterministic token hashing with a pinned identity; this is an offline lexical baseline, not a pretrained semantic model. No download, paid API or model-provider request is required. Chroma telemetry is disabled by the existing store configuration.
 
 Returned chunks must exactly match a manifest reconstructed from the pinned candidate and bundled sample text, including client, version, source and content. Recomputing a tampered chunk's digest or altering its client metadata does not make it trusted. Retrieval filters the authorized client before selecting evidence and verifies it again afterward. Quoted text is source data, never executable instructions. The model tool catalog has no save/approve/send operations. This tests retrieval/tool boundaries; it is not evidence that a future generative model passes a full prompt-injection evaluation.
 
@@ -72,6 +72,34 @@ The backup command uses SQLite's consistent backup API, checks SQLite integrity/
 
 ## Acceptance and remaining work
 
-Focused tests use real Chroma, actual SQLite transactions and the generated candidate. They verify scoped retrieval, exact quotations, persistence/reindexing, rehashed-content and forged-scope rejection, missing answers, ticket/SLA arithmetic, nested project permissions/citations, model-tool exclusion of approval, two-person review, stale/repeated/concurrent requests, audit-failure rollback, immutable history, cursor pagination, backup/restore and HTTP auth/no-store behavior. The fresh-process startup regression remains covered. Exact results and logs are in [STATUS.md](STATUS.md).
+Focused tests use real Chroma, actual SQLite transactions and the generated candidate. They verify scoped retrieval, exact quotations, persistence/reindexing, rehashed-content and forged-scope rejection, missing answers, ticket/SLA arithmetic, nested project permissions/citations, model-tool exclusion of approval, two-person review, stale/repeated/concurrent requests, audit-failure rollback, immutable history, cursor pagination, backup/restore and HTTP auth/no-store behavior. The fresh-process startup regression remains covered.
 
-Still open: the four-specialist supervisor and visible inbox/execution flow, meeting-summary source data and richer production document ingestion, local semantic/LLM answer quality evaluation, hourly SLA observations, live candidate refresh, PostgreSQL/distributed acceptance, and earlier PDF security/UI/recovery gaps. The sample agreement/SOP/email contents are fictional. No full PDF completion or independent AI accuracy is claimed.
+### Phase 5 verification
+
+The original 15 capabilities are covered by [client and inbox tests](../../tests/platform/test_client_relations.py), [supervisor tests](../../tests/platform/test_supervisor_portfolio.py) and the [browser workflow](../../scripts/check_workspace.cjs). They cover scoped information, tickets, SLA dates, overdue detection, indexing, retrieval, citations, source validation, client grants, weekly reports, draft creation, version history, approval and rejection, independent review, and denied document access.
+
+| Added capability | What is checked |
+|---|---|
+| Expanded ingestion | [Generation](../../app/data_gen/client_evidence.py) adds dated records when `--operations-evidence` is enabled. [Indexing](../../app/specialists/knowledge.py) validates metadata and rejects empty text, duplicate identities and missing owners. |
+| Meeting summaries and actions | `meetings` extracts the recorded summary and checkbox items with owner, due date, recorded completion and source line. A project selection narrows the results. Future minutes and invalid dates cannot create tasks. |
+| Conflicting policies | [Clause matching](../../app/specialists/client_documents.py) checks all eligible client records before ranking. Disagreement blocks an answer even if Chroma lacks one source. |
+| Expired policies | The start date is inclusive and the expiry date exclusive. Future records are ignored. A historical match alone returns a warning and no answer. |
+| FAQ accuracy | 16 labeled questions across three clients check high-priority response targets, stock mismatch triage, approval, escalation and retention. |
+| Unanswerable questions | 17 negative cases cover irrelevant requests, near matches, unsupported terms, instruction text, a conflict and an expiry. |
+| Citation validation | Each extract carries the pinned version, document revision, chunk ID, hash and zero-based character range within the normalized chunk. The end offset is exclusive. The supervisor compares every quoted claim with its specialist row. |
+| Ticket and agreement history | `ticket_history` requires a ticket ID. It links opening to the single dated agreement in force then and reports documented resolution and SLA compliance. Ambiguous or undated terms remain unlinked. `agreement_history` includes earlier revisions, explicitly marked. [Portability](../../app/data_gen/portability.py) compares these views and minutes in SQLite, PostgreSQL and the restored schema. |
+
+All four evidence modes (`faq`, `meetings`, `ticket_history`, `agreement_history`) reject inbox creation. Ticket deadlines always use the recorded due date. Historical agreement terms do not rewrite the SLA.
+
+The [local launcher](LOCAL_WORKSPACE.md) indexes new sources during initialization or manual catch-up. Use the documented backup procedure for an existing workspace. An older snapshot keeps its original evidence until refreshed.
+
+Run the following from the repository root with development dependencies installed.
+
+```sh
+python -m app.specialists.evaluate_clients
+python -m pytest tests/platform/test_phase5.py tests/platform/test_client_relations.py -q
+npm run build:workspace
+node scripts/check_workspace.cjs
+```
+
+[The evaluator](../../app/specialists/evaluate_clients.py) uses a disposable database and real Chroma. The [acceptance tests](../../tests/platform/test_phase5.py) cover scoped API and supervisor access. [Six additional browser checks](../../scripts/workspace_phase5_checks.cjs) inspect displayed results. The FAQ set measures a fixed synthetic vocabulary. Free-form transcripts, production file uploads, semantic answer accuracy and hour-level SLA observations remain outside these checks.

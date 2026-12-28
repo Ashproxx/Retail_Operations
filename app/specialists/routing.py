@@ -21,6 +21,7 @@ clients alone, which handles its own project data. Only unrelated questions get 
 
 Set client_mode to "overview" by default, including ticket counts, lists and backlog.
 Use "ticket" only for details about one particular ticket.
+Use "meetings" for client minutes or actions, "ticket_history" for a ticket timeline and "agreement_history" for agreement revisions.
 Use "faq" for questions about contract terms, policies, procedures or agreements.
 Use "weekly_report" for weekly client report drafts.
 
@@ -151,7 +152,7 @@ def arguments(
         needed.add("location_id")
     if "clients" in intent.agents and intent.client_mode == "weekly_report":
         needed.add("project_id")
-    if "clients" in intent.agents and intent.client_mode == "ticket":
+    if "clients" in intent.agents and intent.client_mode in {"ticket", "ticket_history"}:
         needed.add("ticket_id")
     missing = sorted(needed - selected.keys())
     if missing:
@@ -178,7 +179,7 @@ def arguments(
                 query["mode"] = "portfolio"
             if name == "clients":
                 query["mode"] = intent.client_mode
-                if intent.client_mode == "ticket":
+                if intent.client_mode in {"ticket", "ticket_history"}:
                     query["ticket_id"] = selected["ticket_id"]
                 if intent.client_mode == "faq":
                     query["question"] = message
