@@ -245,3 +245,65 @@ def test_different_retention_units_do_not_hide_a_conflict():
     }
     result = policy(docs, Topic.RETENTION, DAY)
     assert result.status == "conflicting_policy" and set(result.evidence) == set(docs)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "# Policy\nTicket retention period: 30 days.",
+        "- Ticket retention period: 30 days.",
+        "Ticket retention period: 30 days",
+    ],
+)
+def test_retention_conflicts_survive_document_formatting(line):
+    docs = {
+        key: ClientDocument(title="Retention", category="policy", effective_on=DAY, text=text)
+        for key, text in [("current", "Ticket retention period: 90 days."), ("other", line)]
+    }
+    result = policy(docs, Topic.RETENTION, DAY)
+    assert result.status == "conflicting_policy" and set(result.evidence) == set(docs)
+
+
+def test_consistent_policy_formatting_preserves_exact_quotes(tmp_path):
+    records = [
+        {
+            "id": key,
+            "client_id": "client-1",
+            "data": {"title": "Policy", "category": "policy", "effective_on": DAY, "text": text},
+        }
+        for key, text in [
+            ("one", "Ticket retention period: 90 days."),
+            ("two", "# Policy\n* Ticket retention period: 90 days"),
+        ]
+    ]
+    with closing(Knowledge(tmp_path, records, "a" * 64, initialize=True)) as index:
+        index.index()
+        sources, alerts = {}, []
+        rows = index.evidence("How long do we keep tickets?", "client-1", DAY, sources, alerts, [])
+        assert not alerts and {r.fields["document_id"] for r in rows} == {"one", "two"}
+        for row in rows:
+            f = row.fields
+            chunk = index.expected[f["chunk_id"]]
+            assert chunk.text[f["start"] : f["end"]] == f["text"]
+            assert f["text"] in next(r["data"]["text"] for r in records if r["id"] == f["document_id"])
+
+
+def test_policy_lookup_survives_vector_omissions_but_requires_exact_index_content(
+    tool, tmp_path, monkeypatch
+):
+    with closing(Knowledge(tmp_path, tool.document_records(), tool.fingerprint, initialize=True)) as index:
+        index.index()
+        monkeypatch.setattr(index.store, "retrieve", lambda *args: ([], 0))
+        question = "high priority support target"
+        rows = index.evidence(question, "client-3", DAY, {}, [], [])
+        assert len(rows) == 1 and rows[0].fields["text"] == "High priority support target: 72 hours."
+        key = rows[0].fields["chunk_id"]
+        index.store.collection.update(ids=[key], metadatas=[{"access_tag": "client-1"}])
+        assert not index.evidence(question, "client-3", DAY, {}, [], [])
+        index.store.collection.update(
+            ids=[key],
+            metadatas=[{"access_tag": "client-3"}],
+            documents=["Incorrect terms."],
+            embeddings=index.store.embedder.encode(["Incorrect terms."]),
+        )
+        assert not index.evidence(question, "client-3", DAY, {}, [], [])

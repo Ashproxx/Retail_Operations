@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 
 from app.core.exceptions import ComponentUnavailableError
-from app.rag.contracts import Document, RagSettings
+from app.rag.contracts import Document, Hit, RagSettings
 from app.rag.ingestion import chunk_document
 from app.rag.pipeline import RagPipeline
 from app.rag.store import ChromaStore
@@ -98,6 +98,34 @@ class Knowledge:
     def index(self) -> int:
         return self.store.add(list(self.expected.values()))
 
+    def _policy_hits(self, query: str, client: str, allowed: dict[str, str]):
+        """Fetch eligible clauses by ID. Approximate search can omit a current revision."""
+        ids = [
+            key
+            for key, chunk in self.expected.items()
+            if chunk.access_tag == client
+            and chunk.document_id in allowed
+            and allowed[chunk.document_id] in chunk.text
+        ]
+        if not ids:
+            return [], 0
+        records = self.store.collection.get(
+            ids=ids,
+            where={"$and": [{"access_tag": client}, {"domain": "client-support"}]},
+            include=["documents", "metadatas"],
+        )
+        vector = self.store.embedder.encode([query])[0]
+        hits = []
+        for key, text, meta in zip(records["ids"], records["documents"], records["metadatas"], strict=True):
+            chunk = self.expected[key]
+            if text != chunk.text or meta != chunk.model_dump(exclude={"text", "chunk_id"}):
+                continue
+            # Score verified text with the same normalized lexical vectors as the index.
+            embedding = self.store.embedder.encode([text])[0]
+            similarity = sum(x * y for x, y in zip(vector, embedding, strict=True))
+            hits.append(Hit(chunk=chunk, similarity=min(1.0, similarity)))
+        return hits, len(ids) - len(hits)
+
     def query(self, question: str, client: str, *, allowed: dict[str, str] | None = None):
         outer = self
 
@@ -108,15 +136,15 @@ class Knowledge:
             def retrieve(self, query, access_tag, domain, top_k):
                 if access_tag != client or domain != "client-support":
                     raise ValueError("Unexpected document scope.")
-                hits, rejected = outer.store.retrieve(query, access_tag, domain, 50 if allowed else top_k)
+                if allowed is not None:
+                    return outer._policy_hits(query, client, allowed)
+                hits, rejected = outer.store.retrieve(query, access_tag, domain, top_k)
                 accepted = []
                 for hit in hits:
                     expected = outer.expected.get(hit.chunk.chunk_id)
                     if expected is None or hit.chunk != expected or expected.access_tag != client:
                         rejected += 1
-                    elif allowed is None or (
-                        expected.document_id in allowed and allowed[expected.document_id] in expected.text
-                    ):
+                    else:
                         accepted.append(hit)
                 return accepted, rejected
 

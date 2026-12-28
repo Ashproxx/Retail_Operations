@@ -42,13 +42,13 @@ class ClientDocument(Strict):
 
 
 # Keep the vocabulary small. A keyword overlap with an email or minutes is never a policy.
-DURATION = r"\d+ (?:minutes?|hours?|days?|weeks?|months?|years?)\."
+DURATION = r"\d+ (?:minutes?|hours?|days?|weeks?|months?|years?)"
 CLAUSES = {
     Topic.SUPPORT_TARGET: "High priority support target: " + DURATION,
-    Topic.APPROVAL: r"Outbound updates [^.]+\.",
-    Topic.TRIAGE: r"Stock mismatch support triage: [^.]+\.",
+    Topic.APPROVAL: r"Outbound updates [^.]+",
+    Topic.TRIAGE: r"Stock mismatch support triage: [^.]+",
     Topic.RETENTION: "Ticket retention period: " + DURATION,
-    Topic.ESCALATION: r"Overdue ticket escalation: [^.]+\.",
+    Topic.ESCALATION: r"Overdue ticket escalation: [^.]+",
 }
 
 
@@ -69,17 +69,22 @@ def policy(documents: dict[str, ClientDocument], topic: Topic, as_of: date) -> D
     """Inspect all scoped revisions, even if the index omits a conflicting document."""
     active, expired = {}, {}
     values = set()
+    pattern = re.compile(r"(?:^|(?<=\. ))(" + CLAUSES[topic] + r"(?:\.(?= |$)|$))", re.I)
     for key, doc in documents.items():
         if doc.category not in {"agreement", "policy", "sop"} or doc.state(as_of) == "future":
             continue
-        matches = re.findall(r"(?:^|(?<=\. ))(" + CLAUSES[topic] + r")(?= |$)", clean(doc.text), re.I)
+        # A heading or bullet can start a clause. Keep the exact punctuation for citations.
+        matches = []
+        for line in doc.text.splitlines():
+            text = re.sub(r"^(?:[-*•]|\d+[.)])\s+", "", clean(line))
+            matches.extend(pattern.findall(text))
         if not matches:
             continue
         if doc.state(as_of) == "expired":
             expired[key] = matches[0]
         else:
             active[key] = matches[0]
-            values.update(text.casefold() for text in matches)
+            values.update(text.removesuffix(".").casefold() for text in matches)
     if not active:
         return Decision("expired_policy" if expired else "unsupported_policy", expired)
     if len(values) > 1:
