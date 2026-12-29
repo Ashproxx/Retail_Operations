@@ -156,6 +156,7 @@ class InventoryAgent(Candidate):
                 )
             )
         metric("as_of", self.as_of.isoformat(), "date", "stock")
+        metric("quoted_lead_days", sku["data"]["quoted_lead_days"], "days quoted by supplier", "sku")
         metric("history_days", len(history), "days", "stock")
         previous_day(self, context, query, metrics, sources)
         limits = [

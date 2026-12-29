@@ -23,6 +23,65 @@ class Topic(StrEnum):
     PROJECT_STATUS = "project status"
     PROJECT_CAPACITY = "project capacity"
     PROJECT_BLOCKERS = "project blockers"
+    LEAD_CHOICE = "choose lead time"
+    SUPPLIER_LEAD = "supplier lead time"
+    PROJECT_LEAD = "project lead time"
+
+
+def lead_topic(text: str, previous: list[str], selected: dict[str, str], *, pending: bool) -> Topic | None:
+    """Only a recognized, single-subject follow-up may inherit the earlier client."""
+    phrase = without_selectors(text)
+    phrase = re.sub(r"^(?:and |what about |how about |please |i meant? )", "", phrase)
+    phrase = re.sub(r"^(?:show(?: me)? |what is |what s |how long is )?(?:the )?", "", phrase)
+    phrase = re.sub(r"(?: (?:for|at|of|in|on|please|instead|the))+$", "", phrase)
+    domain = {
+        "supplier": Topic.SUPPLIER_LEAD,
+        "supplier delivery": Topic.SUPPLIER_LEAD,
+        "inventory": Topic.SUPPLIER_LEAD,
+        "vendor": Topic.SUPPLIER_LEAD,
+        "project": Topic.PROJECT_LEAD,
+        "project completion": Topic.PROJECT_LEAD,
+        "task": Topic.PROJECT_LEAD,
+        "projects": Topic.PROJECT_LEAD,
+    }
+    if pending and phrase in domain:
+        return domain[phrase]
+    if pending and not phrase and ("sku_id" in selected) != ("project_id" in selected):
+        return Topic.SUPPLIER_LEAD if "sku_id" in selected else Topic.PROJECT_LEAD
+    if not re.search(r"\blead times?\b", phrase):
+        return None
+    subject = re.sub(r"\blead times?\b(?: for (?:the )?)?", "", phrase).strip()
+    if subject in domain:
+        return domain[subject]
+    if subject:
+        raise ValueError("For lead time, specify one authorized project or one SKU and location.")
+    explicit = set()
+    if re.search(r"\bsku[- ]?\d+\b", text):
+        explicit.add("inventory")
+    if re.search(r"\bproject[- ]?\d+\b", text):
+        explicit.add("projects")
+    scoped = {name for name, key in (("inventory", "sku_id"), ("projects", "project_id")) if key in selected}
+    choices = explicit or (
+        scoped if len(scoped) == 1 else set(previous).intersection({"inventory", "projects"})
+    )
+    return domain[choices.pop()] if len(choices) == 1 else Topic.LEAD_CHOICE
+
+
+_GENERIC_WORDS = frozenset(
+    (
+        "a an and any are can could do does for have has how i in is it its me my of on our please "
+        "show s tell that the their them these they this those to us was we what when where which "
+        "who why will would you your available current done doing enough exposure finish going "
+        "left long many much now number progress ready remaining risk soon start status take "
+        "taking time total update yet"
+    ).split()
+)
+
+
+def missing_subject(text: str) -> bool:
+    """Do not let a classifier choose a department from pronouns and generic measures."""
+    words = set(without_selectors(text).split())
+    return bool(words) and words <= _GENERIC_WORDS
 
 
 def repeat_for_portfolio(text: str) -> bool:
@@ -59,7 +118,7 @@ def project_topic(text: str, *, scoped: bool) -> Topic | None:
     ):
         return Topic.PROJECT_STATUS
     if re.fullmatch(
-        r"project capacity(?: gaps?| shortfalls?)?"
+        r"(?:(?:do we have|is there) (?:a )?)?project capacity(?: gaps?| shortfalls?)?"
         r"|which projects (?:have (?:capacity gaps?|a capacity shortfall)|are short (?:on|of) (?:hours|capacity))",
         subject,
     ):
@@ -88,7 +147,8 @@ def report_topic(text: str, *, continuing: bool) -> Topic | None:
     text = re.sub(r"^(?:and |what about |how about |please )", "", text)
     text = re.sub(r" (?:for|on|at)(?: the)?(?: project)?$", "", text)
     if re.fullmatch(
-        r"(?:(?:show(?: me)?|prepare|create|write|generate|draft) )?(?:a |the )?(?:draft )?(?:weekly|status) report",
+        r"(?:(?:show(?: me)?|prepare|create|write|generate|draft) )?(?:a |the )?(?:draft )?"
+        r"(?:(?:weekly|status) report|weekly (?:client|customer) (?:update|report)|client weekly (?:update|report))",
         text,
     ):
         return Topic.REPORT
@@ -172,7 +232,7 @@ _CHANGE = re.compile(
     rf"|%(?:\s+|-)demand\s+(?P<last>{_UP}|{_DOWN})\b"
     r"|%\s+demand(?:\s+change)?\b"
     r"|\bdemand\s+changes?\s+by\s+%"
-    rf"|\b(?P<first>{_UP}|{_DOWN})\s+(?:in\s+)?demand\s+(?:by\s+)?%"
+    rf"|\b(?P<first>{_UP}|{_DOWN})\s+(?:in\s+)?demand\s+(?:(?:by|of)\s+)?%"
 )
 _HELP = (
     "Give one relative demand change between -50% and +100%, for example 'demand rises by 20%' "
@@ -229,7 +289,7 @@ def scenario_scope(text: str) -> bool:
     remainder = re.sub(
         r"\b(?:what|if|assuming|assume|simulate|suppose|and|how|about|show|me|please|the|a|an|for|at|on|in|of|by|"
         r"with|over|within|during|next|14 days?|two weeks|will|would|could|do|we|have|enough|which|all|every|across|this|"
-        r"inventory|stock|skus?|items?|products?|portfolio|demand|scenario|forecast|stockouts?|shortfalls?|"
+        r"can|store|inventory|stock|skus?|items?|products?|portfolio|demand|scenario|forecast|stockouts?|shortfalls?|"
         r"run|out|short|risk|be|are|go|to|cover|days|last|long|our|happens|change|is|there|see|any|many|much|units|need)\b",
         " ",
         text,

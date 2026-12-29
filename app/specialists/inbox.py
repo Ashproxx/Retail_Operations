@@ -14,6 +14,7 @@ from app.business.store import connect, migrate, now, record
 from app.security.integrity import canonical
 from app.security.policy import AccessDenied
 from app.specialists.clients import APPROVAL_ROLES, CLIENT_ROLES, DRAFT_ROLES, Clients
+from app.specialists.drafts import verified_draft
 from app.specialists.inbox_contracts import CreateDraft, EditDraft, ReviewDraft
 
 PURPOSE = "synthetic-client-inbox-v1"
@@ -165,7 +166,11 @@ class Inbox:
                 return retry
             result = self.clients.run(ctx, body.query)
             drafts = [r for r in result.rows if r.kind == "draft"]
-            if result.status != "success" or len(drafts) != 1:
+            if (
+                result.status != "success"
+                or len(drafts) != 1
+                or not verified_draft(result, body.query.project_id, body.query.tone)
+            ):
                 raise HTTPException(409, "Insufficient verified evidence to save this draft.")
             stamp, identity = now(), str(uuid4())
             data = {

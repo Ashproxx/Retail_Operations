@@ -33,6 +33,7 @@ class LocalClient:
             or parsed.query
             or parsed.fragment
             or not model.strip()
+            or model.strip().lower().endswith((":cloud", "-cloud"))
         ):
             raise ValueError("Configure a local loopback model endpoint and an explicit model.")
         # Pin localhost to a literal address rather than resolving configurable DNS.

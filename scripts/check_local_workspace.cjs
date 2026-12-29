@@ -37,7 +37,7 @@ async function signIn(browser, role) {
   return page;
 }
 
-async function ask(page, message, plan, routing = 'local_model') {
+async function ask(page, message, plan, routing = 'local_model', expectedStatus = null) {
   stage = message;
   await label(page, 'Ask RetailOps').fill(message);
   const [response] = await Promise.all([
@@ -50,10 +50,18 @@ async function ask(page, message, plan, routing = 'local_model') {
   assert.equal(data.routing, routing);
   assert.deepEqual([...data.plan].sort(), [...plan].sort());
   assert.equal(data.operational_write_performed, false);
+  const turn = page.locator('.turn').filter({has:page.getByRole('heading',{name:message,exact:true})}).last();
+  await turn.locator('.execution').waitFor();
+  if (expectedStatus === 'clarification') {
+    assert.equal(data.status, expectedStatus);
+    assert.equal(data.claims.length + data.steps.length, 0);
+    await turn.getByText(data.answer, {exact:true}).waitFor();
+    assert.equal(await turn.locator('.verified-claims').count(), 0);
+    return data;
+  }
   assert.ok(['success', 'partial'].includes(data.status));
   assert.ok(data.claims.length && data.claims.every(c => c.sources.length && c.sources.every(s => data.sources[s])));
-  const turn = page.locator('.turn').filter({hasText:message});
-  await turn.locator('.execution').waitFor();
+  await turn.locator('.verified-claims').filter({hasText:data.claims.length + ' claims checked'}).waitFor();
   if (routing === 'local_model') {
     assert.equal(data.routing_model, model);
     assert.ok(data.input_tokens > 0 && data.output_tokens > 0);
@@ -96,6 +104,16 @@ async function check(browser) {
   stage = 'select client and project';
   await click(page, 'Assistant');
   await label(page, 'Client').selectOption('client-1');
+  const choice = await ask(page, 'What is the lead time?', [], 'local_rules', 'clarification');
+  assert.match(choice.answer, /supplier.*project/);
+  const lead = await ask(page, 'Project completion for project-1', ['projects'], 'local_rules');
+  assert.ok(lead.follow_up_used);
+  const leadPanel = page.getByRole('region', {name:'Requested finding'});
+  const leadClaim = lead.claims.find(c => c.id === 'projects.lead_explanation');
+  await leadPanel.getByText(leadClaim.text, {exact:true}).waitFor();
+  await leadPanel.locator('summary').press('Enter');
+  await leadPanel.getByText(leadClaim.sources[0], {exact:true}).waitFor();
+  await click(page, 'New conversation');
   const portfolio = await ask(page, 'What is our sprint velocity?', ['projects']);
   const velocities = portfolio.claims.filter(c => c.id.startsWith('projects.velocity.'));
   assert.equal(velocities.length, 3);
@@ -136,8 +154,13 @@ async function check(browser) {
   const inventory = await ask(page, 'How many units are in stock?', ['inventory']);
   assert.equal(inventory.results.inventory.metrics.on_hand.value, stock);
   await ask(page, 'How many employees are on the roster?', ['employees']);
+  const availability = await ask(page, 'How many staff are available?', ['employees']);
+  const requested = page.locator('.turn').last().getByLabel('Requested measurements');
+  await requested.waitFor();
+  assert.ok(availability.view.extra_metrics.includes('employees.min_available_people_next_7'));
+  assert.match(await requested.innerText(), /available people/i);
   await ask(page, 'What is our sprint velocity?', ['projects']);
-  await ask(page, 'How many support tickets are open?', ['clients']);
+  await ask(page, 'How many support tickets are open?', ['clients'], 'local_rules');
   await ask(page, 'Give me an overall executive status update.', ['inventory','employees','projects','clients']);
   await ask(page, 'Which SKUs would run short if demand rises 20%?', ['inventory'], 'local_rules');
   const policy = await ask(page, 'How quickly should we respond to a high-priority ticket for Aster Thread?', ['clients'], 'local_rules');

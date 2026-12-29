@@ -1,5 +1,7 @@
 # Four-specialist supervisor
 
+See [Phase 6 acceptance](PHASE_6.md) for the current field verification, lead-time clarification, local model limits, measured routing results and review procedure. The earlier checks below describe baseline behavior.
+
 The Phase 6 backend baseline connects the **existing** Inventory, Employee, Project and Client Relations registry through a LangGraph route -> execute -> merge graph. It lives inside the current FastAPI application at `POST /api/supervisor/chat`. No specialist calculations, database or approval workflow were rebuilt. The first candidate-enabled React workspace now calls this endpoint at `/models`; see [WORKSPACE.md](WORKSPACE.md). The legacy `/api/chat` retains its compatibility behavior.
 
 ## Configuration and request

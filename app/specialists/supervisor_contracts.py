@@ -3,9 +3,10 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field, StrictFloat, StrictInt, ValidationInfo, model_validator
 
 from app.specialists.contracts import ClientMode, Source, SpecialistResult, Strict
+from app.specialists.interpretation import Topic
 
 Agent = Literal["inventory", "employees", "projects", "clients"]
 
@@ -37,7 +38,7 @@ class Claim(Strict):
     kind: Literal["summary", "metric", "alert", "recommendation", "quotation", "cross_agent"]
     text: str
     sources: list[str] = Field(min_length=1)
-    value: int | float | str | None = None
+    value: StrictInt | StrictFloat | str | None = None
     unit: str | None = None
 
 
@@ -57,6 +58,17 @@ class Step(Strict):
     cached: bool = False
 
 
+class ReportView(Strict):
+    """Repeatable presentation choices, without the conversation or raw user text."""
+
+    topic: Topic | None = None
+    weekly: bool = False
+    skills: bool = False
+    allocations: bool = False
+    velocities: bool = False
+    extra_metrics: list[str] = Field(default_factory=list)
+
+
 class Answer(Strict):
     request_id: UUID
     status: Literal["success", "partial", "clarification", "denied", "unavailable", "insufficient_data"]
@@ -69,6 +81,7 @@ class Answer(Strict):
     report_scope: Literal["selected_records", "client_portfolio"] = "selected_records"
     results: dict[Agent, SpecialistResult]
     claims: list[Claim]
+    view: ReportView = Field(default_factory=ReportView)
     sources: dict[str, Source]
     steps: list[Step]
     routing_ms: float = Field(ge=0)
@@ -80,15 +93,12 @@ class Answer(Strict):
     warnings: list[str]
 
     @model_validator(mode="after")
-    def cited(self):
-        expected = [
-            quotation_claim(name, i, row)
-            for name, result in self.results.items()
-            for i, row in enumerate(result.rows)
-            if row.kind == "quotation"
-        ]
-        if [claim for claim in self.claims if claim.kind == "quotation"] != expected:
-            raise ValueError("Quotations and citations must match the original specialist rows.")
+    def cited(self, info: ValidationInfo):
+        from app.specialists.evidence import verify
+
+        if info.context and "authorized" in info.context and self.results != info.context["authorized"]:
+            raise ValueError("The report changed its supporting evidence.")
+        verify(self)
         for claim in self.claims:
             if set(claim.sources) - self.sources.keys():
                 raise ValueError("Unresolved supervisor claim.")

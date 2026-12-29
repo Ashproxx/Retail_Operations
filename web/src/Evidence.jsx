@@ -8,14 +8,17 @@ export function Sources({refs = [], sources = {}}) {
   </details>;
 }
 
-export function Specialist({name, result}) {
+export function Specialist({name, result, requested = []}) {
   const preferred = {inventory:['on_hand','catalog_skus','missing_stock_cells','reorder_point'],employees:['roster_count','next_7_day_assigned_capacity','actual_utilisation'],projects:['project_count','portfolio_rag','rag','capacity_gap','velocity'],clients:['open_tickets','overdue_tickets']}[name] || [];
   const metrics = Object.entries(result.metrics);
+  const highlighted = metrics.filter(([key]) => requested.includes(name + '.' + key));
+  const headings = metrics.filter(([key]) => preferred.includes(key) && !requested.includes(name + '.' + key));
   const measurement = ([key, metric]) => <div key={key}><dt>{title(key)}</dt><dd>{display(metric.value)} <small>{metric.unit}</small></dd><Sources refs={metric.sources} sources={result.sources}/></div>;
   return <section className="specialist">
     <div className="flex items-center justify-between gap-4 flex-wrap"><h3>{title(name)}</h3><span className="tag">{title(result.status)}</span></div>
     <p>{result.summary}</p><Sources refs={result.summary_sources} sources={result.sources}/>
-    <dl className="metrics">{metrics.filter(([key])=>preferred.includes(key)).map(measurement)}</dl>
+    {highlighted.length > 0 && <dl className="metrics" aria-label="Requested measurements">{highlighted.map(measurement)}</dl>}
+    {headings.length > 0 && <dl className="metrics">{headings.map(measurement)}</dl>}
     <details><summary>All measurements ({metrics.length})</summary><dl className="metrics">{metrics.map(measurement)}</dl></details>
     {result.alerts.length > 0 && <><h4>Needs attention</h4><ul>{result.alerts.map((a,i) => <li key={i}>{a.message}<Sources refs={a.sources} sources={result.sources}/></li>)}</ul></>}
     {result.recommendations.length > 0 && <details><summary>Suggested next steps ({result.recommendations.length})</summary><ul>{result.recommendations.map((a,i) => <li key={i}>{a.message}<Sources refs={a.sources} sources={result.sources}/></li>)}</ul></details>}
@@ -30,8 +33,13 @@ export function Specialist({name, result}) {
 export function Answer({answer}) {
   const velocities = answer.claims.filter(c => c.id.startsWith('projects.velocity.'));
   const details = answer.claims.filter(c => c.id.startsWith('projects.detail.'));
+  const focus = answer.claims.filter(c => ['inventory.lead_explanation','projects.lead_explanation','clients.ticket_status'].includes(c.id));
   return <div className="answer-layout">
     <div className="min-w-0">{Object.keys(answer.results).length ? <><p className="answer-summary">{title(answer.status)} · Evidence from {Object.keys(answer.results).length} authorized readers. Review the findings below.</p><details><summary>Full cited report</summary><p className="prose">{answer.answer}</p></details></> : <p className="answer-summary">{answer.answer}</p>}
+      {focus.map(c => <section key={c.id} aria-label="Requested finding">
+        <h3>{c.id === 'clients.ticket_status' ? 'Ticket status' : c.id.startsWith('projects.') ? 'Project task lead time' : 'Supplier lead time'}</h3>
+        <p>{c.text}</p><Sources refs={c.sources} sources={answer.sources}/>
+      </section>)}
       {details.length > 0 && <section aria-label="Project findings">
         <h3>Project findings</h3>
         {details.map(c => <div key={c.id}><p>{c.text}</p><Sources refs={c.sources} sources={answer.sources}/></div>)}
@@ -43,7 +51,7 @@ export function Answer({answer}) {
       </section>}
       {answer.claims.filter(c => c.id === 'clients.weekly_report').map(c => <section key={c.id}><h3>Weekly report</h3><p className="prose">{c.text}</p><Sources refs={c.sources} sources={answer.sources}/></section>)}
       {answer.claims.filter(c => c.kind === 'cross_agent').map(c => <section key={c.id}><h3>Across the teams</h3><p>{c.text}</p><Sources refs={c.sources} sources={answer.sources}/></section>)}
-      {Object.entries(answer.results).map(([name,result]) => <Specialist key={name} name={name} result={result}/>)}
+      {Object.entries(answer.results).map(([name,result]) => <Specialist key={name} name={name} result={result} requested={answer.view?.extra_metrics}/>)}
       {answer.warnings.length > 0 && <details open><summary>Limits of this answer</summary><ul>{answer.warnings.map((w,i) => <li key={i}>{w}</li>)}</ul></details>}
     </div>
     <aside className="execution" aria-label="Execution details"><h3>How this answer was made</h3>
@@ -51,6 +59,9 @@ export function Answer({answer}) {
       {answer.routing === 'local_model' && answer.routing_model && <p className="tag">{answer.routing_model}</p>}
       <ol>{answer.steps.map(s => <li key={s.agent}><strong>{title(s.agent)}</strong><span>{title(s.status)} · {display(s.elapsed_ms)} ms{s.cached ? ' · Cached, scope rechecked' : ''}</span></li>)}</ol>
       {!answer.steps.length && <p>No specialist was run.</p>}
+      {answer.view && answer.claims.length > 0 && <p className="verified-claims">
+        {answer.claims.length} {answer.claims.length === 1 ? 'claim' : 'claims'} checked against the authorized snapshot.
+      </p>}
       <dl><div><dt>Total time</dt><dd>{display(answer.elapsed_ms)} ms</dd></div><div><dt>Routing time</dt><dd>{display(answer.routing_ms)} ms</dd></div><div><dt>Model tokens in / out</dt><dd>{answer.input_tokens ?? 'Not measured'} / {answer.output_tokens ?? 'Not measured'}</dd></div><div><dt>Cost</dt><dd>{answer.cost ?? 'Not measured'}</dd></div></dl>
       <p>No operational changes made.</p><small>Request {answer.request_id}</small>
     </aside>

@@ -47,6 +47,14 @@ def sales_comparison(history, today, metric):
             total = sum(r[key] for r in current)
             prior = sum(r[key] for r in previous)
             metric(f"{key}_change_{window}d", total - prior, f"{unit} vs preceding {window} days", "sales")
+            metric(
+                f"{key}_change_pct_{window}d",
+                round(100 * (total - prior) / prior, 2) if prior else None,
+                f"% vs preceding {window} days, undefined for a zero baseline",
+                "sales",
+            )
+            if window == 7:
+                metric(f"{key}_last_7d", total, f"{unit} in last seven complete days", "sales")
 
     return forecast
 

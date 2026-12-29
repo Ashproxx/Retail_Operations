@@ -21,30 +21,32 @@ from app.live_demo.store import now_utc
 from app.llm.client import Client
 from app.security.policy import AccessDenied
 from app.specialists.contracts import SpecialistResult
+from app.specialists.evidence import details, render, report_view
 from app.specialists.interpretation import (
     Topic,
     client_history_topic,
     faq_topic,
+    lead_topic,
+    missing_subject,
     parse_demand,
     project_topic,
     repeat_for_portfolio,
     report_topic,
     scenario_scope,
 )
-from app.specialists.merge import merge, project_velocities, requested_metrics, workforce_details
-from app.specialists.project_answers import project_details
+from app.specialists.merge import merge
 from app.specialists.registry import Registry, audited
 from app.specialists.routing import (
     ROUTING_PROMPT,
     arguments,
     boundary,
     continuation_only,
+    explicit_scope,
     local_intent,
     scoped_continuation,
     selection,
 )
 from app.specialists.supervisor_contracts import Agent, Answer, Intent, Question, Step
-from app.specialists.weekly_report import report_claim
 
 if TYPE_CHECKING:
     from app.specialists.conversation import SessionMemory
@@ -169,6 +171,9 @@ class Supervisor:
             intent_text, named = resolution.text, resolution.named
         warnings = []
         intent = local_intent(intent_text)
+        if not problem and not refusal and re.search(r"\bstock (?:market|exchange|prices?)\b", intent_text):
+            intent = Intent(agents=[])
+            problem = "Financial market prices are unavailable. For retail inventory, specify a product and location."
         if daily and not problem and not refusal:
             if set(intent.agents) - {"inventory"}:
                 problem = "Ask about previous-day sales separately from other topics in the Daily briefing."
@@ -179,7 +184,28 @@ class Supervisor:
         all_projects = False
         all_skus = False
         if not problem and not refusal:
-            if change is not None:
+            same_client = prior and chosen.get("client_id", prior["selection"].get("client_id")) == prior[
+                "selection"
+            ].get("client_id")
+            try:
+                lead = lead_topic(
+                    intent_text,
+                    prior["intent"].agents if same_client else [],
+                    chosen,
+                    pending=bool(same_client and prior["topic"] == Topic.LEAD_CHOICE),
+                )
+            except ValueError as exc:
+                lead, problem = None, str(exc)
+            if lead == Topic.LEAD_CHOICE:
+                topic, intent = lead, Intent(agents=[])
+                problem = "Do you mean supplier delivery lead time or project task completion lead time?"
+                if same_client:
+                    chosen = {**prior["selection"], **chosen}
+            elif lead:
+                topic = lead
+                intent = Intent(agents=["inventory" if lead == Topic.SUPPLIER_LEAD else "projects"])
+                follow_up = bool(same_client)
+            elif change is not None:
                 topic = Topic.DEMAND
                 try:
                     all_skus = scenario_scope(intent_text)
@@ -282,12 +308,23 @@ class Supervisor:
                         topic = prior["topic"]
         routing = "local_rules"
         tokens = {}
+        record_selected = any(k in chosen for k in ("project_id", "sku_id", "ticket_id"))
+        if (
+            not problem
+            and not refusal
+            and not topic
+            and not intent.agents
+            and not record_selected
+            and missing_subject(intent_text)
+        ):
+            problem = "Which subject do you mean — inventory, staffing, project delivery or client support?"
         if (
             not daily
             and not problem
             and not refusal
             and not follow_up_used
             and not topic
+            and not explicit_scope(intent_text, intent)
             and self.model is not None
         ):
             try:
@@ -315,7 +352,7 @@ class Supervisor:
         if focus and intent.agents == ["projects"]:
             topic = focus
         queries = {}
-        remember_selection = False
+        remember_selection = topic == Topic.LEAD_CHOICE
         if not problem and not refusal:
             if not intent.agents:
                 problem = "Ask about inventory, workforce, projects or client support and select the relevant records."
@@ -328,6 +365,18 @@ class Supervisor:
                     all_skus=all_skus,
                 )
                 remember_selection = not (problem and change is not None)
+                if problem and "client_id" in chosen:
+                    # No tool is executed during clarification, so its normal authorization
+                    # would come too late. Never solicit more IDs for an inaccessible reader.
+                    from app.specialists.entities import authorized_clients
+
+                    allowed = authorized_clients(self.registry, state["context"]).get(chosen["client_id"], [])
+                    needed = set(intent.agents)
+                    if "clients" in needed and intent.client_mode == "weekly_report":
+                        needed.add("projects")
+                    if not needed.issubset(allowed):
+                        refusal = "The requested information is outside your authorized scope."
+                        remember_selection = False
         return {
             "selected": chosen,
             "intent": intent,
@@ -444,19 +493,12 @@ class Supervisor:
                 for step, _ in executions
             ]
             warnings.append("Specialists returned different snapshots; all combined evidence was withheld.")
-        claims, sources = merge(results, state["selected"])
-        if "employees" in results:
-            claims.extend(workforce_details(results["employees"], state["question"].message))
-        if "projects" in results:
-            if state["topic"] == Topic.PROJECT_VELOCITY or re.search(
-                r"\b(?:velocit(?:y|ies)|points\s+per\s+sprint)\b", state["question"].message, re.I
-            ):
-                claims.extend(project_velocities(results["projects"]))
-            claims.extend(project_details(results["projects"], state["topic"]))
-        report = None
-        if "clients" in results and state["intent"].client_mode == "weekly_report":
-            report = report_claim(results["clients"], state["selected"]["project_id"], state["topic"])
-            claims.append(report)
+        # Keep the scoped reader outputs separate from the mutable report builder.
+        authorized = results
+        results = {name: result.model_copy(deep=True) for name, result in authorized.items()}
+        claims, sources = merge(results, state["selected"].copy())
+        view = report_view(state["topic"], state["intent"].client_mode, state["question"].message)
+        claims.extend(details(results, state["selected"], view))
         if state.get("clarification"):
             status = "denied" if state.get("refusal") else "clarification"
             answer = state["clarification"]
@@ -467,58 +509,7 @@ class Supervisor:
                 status = "insufficient_data"
             elif not results:
                 status = "denied" if steps and all(s.status == "denied" for s in steps) else "unavailable"
-            portfolio = not any(k in state["selected"] for k in ("project_id", "sku_id", "ticket_id"))
-            lines = [
-                "SYNTHETIC snapshot evidence for the "
-                + ("authorized client portfolio" if portfolio else "selected records")
-                + "; not today's live data. Denied or missing scopes are not included in totals."
-            ]
-            for name, result in results.items():
-                lines.append(f"{name}: as of {result.as_of.isoformat()}.")
-            headline_metrics = {
-                "inventory.on_hand",
-                "inventory.previous_day_date",
-                "inventory.previous_day_sold_units",
-                "inventory.previous_day_revenue_cents",
-                "inventory.reorder_point",
-                "inventory.forecast_14_days",
-                "inventory.promotion_forecast_14_days",
-                "inventory.supplier_p90_lead_days",
-                "projects.mean_cycle_days",
-                "projects.overdue_open_tasks",
-                "projects.spi",
-                "projects.cpi",
-                "inventory.lead_time_used",
-                "employees.roster_count",
-                "employees.next_7_day_assigned_capacity",
-                "employees.approved_leave_workdays_next_7",
-                "projects.rag",
-                "projects.velocity",
-                "inventory.catalog_skus",
-                "inventory.included_locations",
-                "inventory.missing_stock_cells",
-                "projects.project_count",
-                "projects.portfolio_rag",
-                "projects.projects_unknown",
-                "projects.required_weekly_hours",
-                "clients.open_tickets",
-                "clients.overdue_tickets",
-                "clients.project_rag",
-            }
-            headline_metrics.update(requested_metrics(state["question"].message))
-            for claim in claims:
-                if report and claim.id.startswith("clients.") and claim is not report:
-                    continue
-                if (
-                    claim.kind != "metric"
-                    or claim.id in headline_metrics
-                    or claim.id.startswith("projects.velocity.")
-                ):
-                    lines.append(claim.text + " [" + ", ".join(claim.sources) + "]")
-            for step in steps:
-                if step.status not in {"success", "insufficient_data"}:
-                    lines.append(f"{step.agent}: {step.status}; no answer was inferred.")
-            answer = "\n".join(lines)
+            answer = render(results, state["selected"], claims, steps, view)
         warnings.extend(
             [
                 "Model output selects intents only. Answers are composed from validated tool evidence; no free-form model claim is treated as fact.",
@@ -526,7 +517,7 @@ class Supervisor:
                 "Timeouts withhold late results; running read-only calls retain their worker slot until completion.",
             ]
         )
-        response = Answer(
+        fields = dict(
             request_id=context.request_id,
             status=status,
             answer=answer,
@@ -540,6 +531,7 @@ class Supervisor:
             else "client_portfolio",
             results=results,
             claims=claims,
+            view=view,
             sources=sources,
             steps=[step for step, _ in executions],
             routing_ms=state["routing_ms"],
@@ -548,6 +540,24 @@ class Supervisor:
             output_tokens=state.get("output_tokens"),
             warnings=warnings,
         )
+        try:
+            response = Answer.model_validate(fields, context={"authorized": authorized})
+        except ValidationError:
+            # Nothing from a rejected report, including its nested drafts, may reach the caller.
+            fields.update(
+                status="unavailable",
+                answer="The report failed evidence verification. No findings were returned.",
+                claims=[],
+                sources={},
+                results={},
+                steps=[
+                    step.model_copy(update={"status": "invalid", "cached": False}) if result else step
+                    for step, result in executions
+                ],
+                warnings=[*warnings, "Report fields did not match the authorized snapshot."],
+            )
+            response = Answer(**fields)
+            sources, results, status = {}, {}, "unavailable"
         subjects = sorted({record for source in sources.values() for record in source.record_ids})
         self.audit(
             AuditEvent(
@@ -568,7 +578,7 @@ class Supervisor:
         if (
             self.conversation
             and state.get("remember_selection")
-            and state["intent"].agents
+            and (state["intent"].agents or state["topic"] == Topic.LEAD_CHOICE)
             and (results or status == "clarification")
         ):
             self.conversation.remember(context, state["intent"], state["selected"], state["topic"])

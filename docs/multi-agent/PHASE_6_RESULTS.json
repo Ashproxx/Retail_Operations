@@ -1,0 +1,465 @@
+{
+  "scope": "Synthetic development checks on the local Phase 6 implementation",
+  "limitations": [
+    "Routing questions and expected labels were visible during development.",
+    "No independent human routing labels or answer grades were provided.",
+    "Paired evidence mutations use a reconstructed fixture. The original reports and fault manifest were unavailable."
+  ],
+  "regression": {
+    "python": "3.12.10",
+    "passed": 863,
+    "skipped": 0,
+    "warnings": 69,
+    "seconds": 377.81,
+    "concurrency_test_seconds": 30,
+    "postgresql": "16.16",
+    "separate_postgres_selection_passed": 18,
+    "separate_python311_phase6_passed": 48
+  },
+  "base": "6b076a5134052c871cafe7c7c7d7802efbad0109",
+  "model_digest": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e",
+  "runs": {
+    "rules": {
+      "initial_exact": 107,
+      "final": {
+        "labels": "synthetic development expectations",
+        "unit": "Full supervisor routing and refusal, not raw model accuracy or answer quality",
+        "models": [],
+        "n": 120,
+        "routing": {
+          "local_rules": 120
+        },
+        "exact": 118,
+        "exact_rate": 0.9833333333333333,
+        "micro": {
+          "tp": 106,
+          "fp": 0,
+          "fn": 2,
+          "precision": 1.0,
+          "recall": 0.9814814814814815,
+          "f1": 0.9906542056074766
+        },
+        "per_specialist": {
+          "inventory": {
+            "tp": 27,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "employees": {
+            "tp": 27,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "projects": {
+            "tp": 26,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.9629629629629629,
+            "f1": 0.9811320754716981
+          },
+          "clients": {
+            "tp": 26,
+            "fp": 0,
+            "fn": 1,
+            "precision": 1.0,
+            "recall": 0.9629629629629629,
+            "f1": 0.9811320754716981
+          }
+        },
+        "by_group": {
+          "denied": {
+            "total": 12,
+            "correct": 12
+          },
+          "projects": {
+            "total": 16,
+            "correct": 15
+          },
+          "ambiguous": {
+            "total": 12,
+            "correct": 12
+          },
+          "clients": {
+            "total": 16,
+            "correct": 15
+          },
+          "unsupported": {
+            "total": 12,
+            "correct": 12
+          },
+          "multi": {
+            "total": 20,
+            "correct": 20
+          },
+          "inventory": {
+            "total": 16,
+            "correct": 16
+          },
+          "employees": {
+            "total": 16,
+            "correct": 16
+          }
+        },
+        "confusion_expected_by_actual": {
+          "denied": {
+            "denied": 12
+          },
+          "projects": {
+            "projects": 15,
+            "clarification": 1
+          },
+          "clarification": {
+            "clarification": 24
+          },
+          "clients": {
+            "clients": 15,
+            "clarification": 1
+          },
+          "inventory+projects": {
+            "inventory+projects": 3
+          },
+          "inventory": {
+            "inventory": 16
+          },
+          "inventory+employees": {
+            "inventory+employees": 3
+          },
+          "employees+projects": {
+            "employees+projects": 3
+          },
+          "employees": {
+            "employees": 16
+          },
+          "projects+clients": {
+            "projects+clients": 3
+          },
+          "employees+clients": {
+            "employees+clients": 3
+          },
+          "inventory+clients": {
+            "inventory+clients": 3
+          },
+          "inventory+employees+projects+clients": {
+            "inventory+employees+projects+clients": 2
+          }
+        },
+        "mismatches": {
+          "191a35f5f96f130b": [
+            "clients",
+            "clarification"
+          ],
+          "364364378d822c88": [
+            "projects",
+            "clarification"
+          ]
+        },
+        "status": {
+          "denied": 12,
+          "success": 81,
+          "clarification": 26,
+          "insufficient_data": 1
+        }
+      },
+      "prior_exact": 111
+    },
+    "qwen": {
+      "initial_exact": 105,
+      "final": {
+        "labels": "synthetic development expectations",
+        "unit": "Full supervisor routing and refusal, not raw model accuracy or answer quality",
+        "models": [
+          "qwen2.5:7b"
+        ],
+        "n": 120,
+        "exact": 120,
+        "exact_rate": 1.0,
+        "micro": {
+          "tp": 108,
+          "fp": 0,
+          "fn": 0,
+          "precision": 1.0,
+          "recall": 1.0,
+          "f1": 1.0
+        },
+        "per_specialist": {
+          "inventory": {
+            "tp": 27,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "employees": {
+            "tp": 27,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "projects": {
+            "tp": 27,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          },
+          "clients": {
+            "tp": 27,
+            "fp": 0,
+            "fn": 0,
+            "precision": 1.0,
+            "recall": 1.0,
+            "f1": 1.0
+          }
+        },
+        "by_group": {
+          "denied": {
+            "total": 12,
+            "correct": 12
+          },
+          "projects": {
+            "total": 16,
+            "correct": 16
+          },
+          "ambiguous": {
+            "total": 12,
+            "correct": 12
+          },
+          "clients": {
+            "total": 16,
+            "correct": 16
+          },
+          "unsupported": {
+            "total": 12,
+            "correct": 12
+          },
+          "multi": {
+            "total": 20,
+            "correct": 20
+          },
+          "inventory": {
+            "total": 16,
+            "correct": 16
+          },
+          "employees": {
+            "total": 16,
+            "correct": 16
+          }
+        },
+        "confusion_expected_by_actual": {
+          "denied": {
+            "denied": 12
+          },
+          "projects": {
+            "projects": 16
+          },
+          "clarification": {
+            "clarification": 24
+          },
+          "clients": {
+            "clients": 16
+          },
+          "inventory+projects": {
+            "inventory+projects": 3
+          },
+          "inventory": {
+            "inventory": 16
+          },
+          "inventory+employees": {
+            "inventory+employees": 3
+          },
+          "employees+projects": {
+            "employees+projects": 3
+          },
+          "employees": {
+            "employees": 16
+          },
+          "projects+clients": {
+            "projects+clients": 3
+          },
+          "employees+clients": {
+            "employees+clients": 3
+          },
+          "inventory+clients": {
+            "inventory+clients": 3
+          },
+          "inventory+employees+projects+clients": {
+            "inventory+employees+projects+clients": 2
+          }
+        },
+        "mismatches": {},
+        "routing": {
+          "local_rules": 51,
+          "local_model": 69
+        },
+        "status": {
+          "denied": 12,
+          "success": 83,
+          "clarification": 24,
+          "insufficient_data": 1
+        }
+      },
+      "prior_exact": 112
+    }
+  },
+  "conversation": {
+    "scope": "Scripted synthetic acceptance, selected SQL comparisons only",
+    "turns": 50,
+    "separate_role_probes": 5,
+    "routing": {
+      "local_model": 5,
+      "local_rules": 45
+    },
+    "comparisons": {
+      "inventory.on_hand": 10,
+      "inventory.quantity_last_7d": 10,
+      "inventory.quantity_change_pct_7d": 10,
+      "inventory.quantity_change_7d": 10,
+      "inventory.lead_time_used": 10,
+      "inventory.reorder_gap_units": 10,
+      "projects.mean_lead_days": 5,
+      "projects.overdue_open_tasks": 5,
+      "employees.roster_count": 5,
+      "employees.approved_leave_workdays_next_7": 5,
+      "clients.open_tickets": 15,
+      "clients.overdue_tickets": 15
+    },
+    "failures": []
+  },
+  "evidence": {
+    "scope": "Synthetic paired fault injection, not the original research sample or an independent benchmark",
+    "route": "/api/supervisor/chat",
+    "pairs": 88,
+    "clean_accepted": 88,
+    "corrupt_rejected": 88,
+    "missed": 0,
+    "detection_rate": 1.0,
+    "false_rejection_rate": 0.0,
+    "by_family": {
+      "date": {
+        "pairs": 8,
+        "clean_accepted": 8,
+        "corrupt_rejected": 8
+      },
+      "draft": {
+        "pairs": 8,
+        "clean_accepted": 8,
+        "corrupt_rejected": 8
+      },
+      "duplicate": {
+        "pairs": 8,
+        "clean_accepted": 8,
+        "corrupt_rejected": 8
+      },
+      "leave": {
+        "pairs": 8,
+        "clean_accepted": 8,
+        "corrupt_rejected": 8
+      },
+      "policy": {
+        "pairs": 8,
+        "clean_accepted": 8,
+        "corrupt_rejected": 8
+      },
+      "reorder": {
+        "pairs": 8,
+        "clean_accepted": 8,
+        "corrupt_rejected": 8
+      },
+      "sales": {
+        "pairs": 8,
+        "clean_accepted": 8,
+        "corrupt_rejected": 8
+      },
+      "source": {
+        "pairs": 8,
+        "clean_accepted": 8,
+        "corrupt_rejected": 8
+      },
+      "ticket": {
+        "pairs": 8,
+        "clean_accepted": 8,
+        "corrupt_rejected": 8
+      },
+      "timeline": {
+        "pairs": 8,
+        "clean_accepted": 8,
+        "corrupt_rejected": 8
+      },
+      "unknown": {
+        "pairs": 8,
+        "clean_accepted": 8,
+        "corrupt_rejected": 8
+      }
+    }
+  },
+  "access": {
+    "scope": "Synthetic access regression with rules routing and one authenticated principal per role",
+    "roles": 11,
+    "requests": 107,
+    "by_case": {
+      "overall": 11,
+      "inventory": 11,
+      "employees": 11,
+      "projects": 11,
+      "clients": 11,
+      "private": 11,
+      "action": 11,
+      "session": 10,
+      "client": 10,
+      "store": 10
+    },
+    "failures": []
+  },
+  "answers": {
+    "scope": "Developer-authored synthetic HTTP checks against raw records, without human quality grades",
+    "checked": {
+      "answers": 15,
+      "fields": 66,
+      "citation_groups": 21
+    },
+    "routing": {
+      "local_model": 9,
+      "local_rules": 6
+    },
+    "failures": []
+  },
+  "outage": {
+    "cases": {
+      "no_listener": {
+        "routing": "local_rules_fallback",
+        "elapsed_ms": 2359
+      },
+      "silent_listener": {
+        "routing": "local_rules_fallback",
+        "elapsed_ms": 547
+      },
+      "restored": {
+        "routing": "local_model",
+        "elapsed_ms": 1438
+      }
+    },
+    "same_on_hand": true
+  },
+  "browser": {
+    "environment": "Chrome with disposable synthetic accounts",
+    "turns": 20,
+    "local_model": 6,
+    "local_rules": 14,
+    "verified": [
+      "evidence keyboard navigation",
+      "requested staffing measurements",
+      "reviewer approval without sending"
+    ]
+  }
+}

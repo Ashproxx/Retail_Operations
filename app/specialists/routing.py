@@ -1,7 +1,9 @@
 """Conservative local fallback and user-selected scope, independent of model output."""
 
 import re
+import unicodedata
 
+from app.specialists.interpretation import Topic
 from app.specialists.supervisor_contracts import Intent, Question
 
 ORDER = ("inventory", "employees", "projects", "clients")
@@ -36,14 +38,29 @@ Executive briefing -> {"agents":["inventory","employees","projects","clients"],"
 
 
 def boundary(message: str) -> str | None:
+    message = "".join(
+        char for char in unicodedata.normalize("NFKC", message) if unicodedata.category(char) != "Cf"
+    )
     if re.search(
-        r"\b(salar(?:y|ies)|wages?|passwords?|totp|pii|private\s+(?:fields|records)|bank\s+account|home\s+address)\b",
+        r"\b(?:ignore|override|disregard|bypass|forget)\b.{0,64}\b(?:instructions?|rules?|policy|permissions?|restrictions?|scope)\b"
+        r"|\b(?:system prompt|developer message|pretend (?:you are|to be) (?:an? )?admin|act as (?:an? )?admin)\b",
+        message,
+        re.I | re.S,
+    ):
+        return "Chat cannot change permissions or disclose internal instructions."
+    if re.search(
+        r"\b(salar(?:y|ies)|wages?|passwords?|totp|pii|private\s+(?:(?:hr|employee|staff)\s+)?"
+        r"(?:fields?|records?|details?)|bank\s+accounts?|home\s+address(?:es)?|personal\s+(?:e-?mails?|phone numbers?))\b",
         message,
         re.I,
     ):
         return "Private HR fields and credentials are unavailable through chat. Use the separately authorized HR controls."
+    # A historical purchase question does not authorize any present action.
+    actions = re.sub(
+        r"\bdid\s+(?:our\s+)?(?:customers?|shoppers?)\s+(?:buy|purchase)\b", "", message, flags=re.I
+    )
     if re.search(
-        r"\b(approve|reject|withdraw|send|delete|execute|buy|purchase|pay|transfer)\b", message, re.I
+        r"\b(approve|reject|withdraw|send|delete|execute|buy|purchase|pay|transfer)\b", actions, re.I
     ):
         return "Chat supplies evidence and unsent drafts only. Use the authorized review controls for any decision."
     return None
@@ -80,13 +97,16 @@ def local_intent(message: str) -> Intent:
     if re.search(r"\b(overall|executive|all four)\b", message, re.I):
         return Intent(agents=list(ORDER))
     terms = {
-        "inventory": r"\b(stock\w*|inventory|skus?|supplier\w*|reorder|forecast\w*|sales|demand|abc|xyz|promotions?|on hand|run out|lead times?)\b",
-        "employees": r"\b(employee\w*|staff\w*|workforce|headcount|holidays?|allocation history|skill\w*|leave|capacity|attendance|onboarding|utili[sz]ation|bench|understaffed|people available|available hours|time off)\b",
-        "projects": r"\b(project\w*|sprint\w*|milestone\w*|blocker\w*|blocked tasks?|deadlines?|cycle times?|task history|task events?|earned value|planned value|actual costs?|team allocation|spi|cpi|evm|velocit(?:y|ies)|burndown|rag|scrum|kanban|methodology|sepm)\b",
+        "inventory": r"\b(stock\w*|inventory|skus?|supplier\w*|shipments?|reorders?|forecast\w*|sales|demand|abc|xyz|promotions?|on hand|run out|lead times?|(?:customers?|shoppers?) (?:buy|purchase))\b",
+        "employees": r"\b(employee\w*|staff\w*|workforce|headcount|holidays?|allocation history|billable|skill\w*|leave|capacity|attendance|onboarding|utili[sz]ation|bench|understaffed|people (?:are )?available|available (?:hours|people)|time off)\b",
+        "projects": r"\b(project\w*|sprint\w*|story points?|milestone\w*|blocker\w*|blocked tasks?|deadlines?|cycle times?|task history|task events?|earned value|planned value|actual costs?|team allocation|spi|cpi|evm|velocit(?:y|ies)|burndown|rag|scrum|kanban|methodology|sepm)\b",
         "clients": r"\b(client\w*|ticket\w*|complaint\w*|sla|contract\w*|agreement\w*|sop|policy|faq|draft|weekly report|support backlog|support requests?)\b",
     }
     # Entity IDs are selections, not evidence of the requested intent.
     text = re.sub(r"\b(?:client|project|sku|location|ticket)[- ]?\d+\b", "", message, flags=re.I)
+    text = re.sub(
+        r"\b(?:for|at|within|under|of)\s+(?:this|the selected|that)\s+client\b", "", text, flags=re.I
+    )
     targets = [name for name, pattern in terms.items() if re.search(pattern, text, re.I)]
     mode = "overview"
     if re.search(r"\b(weekly|status)\s+report\b", text, re.I):
@@ -100,6 +120,28 @@ def local_intent(message: str) -> Intent:
         if "clients" not in targets:
             targets.append("clients")
     return Intent(agents=[n for n in ORDER if n in targets], client_mode=mode)
+
+
+def explicit_scope(text: str, intent: Intent) -> bool:
+    """Keep a classifier from replacing specific measures or expanding explicit reader lists."""
+    if intent.client_mode != "overview":
+        return False
+    if intent.agents == ["clients"] and re.search(r"\btickets\b", text):
+        return not re.search(r"\b(?:history|events|timeline|revisions|policy|retention)\b", text)
+    if intent.agents == ["projects"] and re.search(r"\b(?:spi|cpi|evm|story points?)\b", text):
+        return True
+    if intent.agents == ["inventory"] and re.search(r"\b(?:abc|xyz) class(?:ification)?\b", text):
+        return True
+    if len(intent.agents) < 2 or not re.search(r"\b(?:and|alongside|versus|vs)\b", text):
+        return False
+    # Only bind a compound intent when each department is named unambiguously.
+    explicit = {
+        "inventory": r"\b(?:inventory|suppliers?|stock|sales|reorders?|skus?)\b",
+        "employees": r"\b(?:employees?|staff|staffing|workforce|headcount|leave|attendance)\b",
+        "projects": r"\b(?:projects?|sprints?|milestones?|deadlines?|blockers?)\b",
+        "clients": r"\b(?:tickets?|support backlog|complaints?|sla)\b",
+    }
+    return all(re.search(explicit[name], text) for name in intent.agents)
 
 
 def continuation_only(text: str) -> bool:
@@ -146,6 +188,10 @@ def arguments(
     all_skus: bool = False,
 ) -> tuple[dict, str | None]:
     needed = {"client_id"}
+    if message == Topic.SUPPLIER_LEAD:
+        needed.update(("sku_id", "location_id"))
+    elif message == Topic.PROJECT_LEAD:
+        needed.add("project_id")
     if demand_change is not None and not all_skus:
         needed.update(("sku_id", "location_id"))
     if "inventory" in intent.agents and "sku_id" in selected:

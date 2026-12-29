@@ -31,6 +31,17 @@ def project_velocities(projects: SpecialistResult) -> list[Claim]:
     return claims
 
 
+def ticket_status(row) -> Claim:
+    fields = row.fields
+    return Claim(
+        id="clients.ticket_status",
+        kind="summary",
+        text=f"{fields['id']} is {fields['status']}. Recorded deadline: {fields['sla_due'] or 'unknown'}.",
+        value=fields["status"],
+        sources=[f"clients/{key}" for key in row.sources],
+    )
+
+
 def client_record(kind, fields):
     if kind == "meeting_summary":
         return f"Meeting on {fields['effective_on']} · {fields['project_id']}: {fields['text']}"
@@ -90,6 +101,8 @@ def merge(
                 )
 
         for i, row in enumerate(result.rows):
+            if name == "clients" and row.kind == "ticket" and selected.get("ticket_id") == row.fields["id"]:
+                claims.append(ticket_status(row))
             if name == "clients" and (detail := client_record(row.kind, row.fields)):
                 claims.append(
                     Claim(
@@ -99,6 +112,12 @@ def merge(
             if row.kind == "quotation":
                 claims.append(quotation_claim(name, i, row))
 
+    claims.extend(capacity_gap(results, selected))
+    return claims, sources
+
+
+def capacity_gap(results: dict[str, SpecialistResult], selected: dict[str, str]) -> list[Claim]:
+    claims = []
     employees, projects = results.get("employees"), results.get("projects")
     if employees and projects and selected.get("project_id"):
         required = projects.metrics.get("required_weekly_hours")
@@ -125,7 +144,7 @@ def merge(
                     ],
                 )
             )
-    return claims, sources
+    return claims
 
 
 def requested_metrics(message: str) -> set[str]:
@@ -133,7 +152,7 @@ def requested_metrics(message: str) -> set[str]:
     measures = {
         "inventory": {
             "abc|xyz|classification": ("abc_class", "xyz_class"),
-            "safety stock|reorder": ("safety_stock", "reorder_gap_units"),
+            "safety stock|reorders?|shipments?": ("safety_stock", "reorder_gap_units"),
             "stockouts?|shortfalls?|run out|projections?": (
                 "stockout_days_28",
                 "unmet_units_28",
@@ -142,18 +161,28 @@ def requested_metrics(message: str) -> set[str]:
             ),
             "cover": ("days_cover",),
             "suppliers?": ("supplier_on_time", "supplier_defect_rate", "supplier_on_time_defect_free"),
-            "history|historical|compare|comparison": tuple(
-                f"{unit}_change_{days}d" for days in (7, 28, 56) for unit in ("quantity", "revenue_cents")
+            "last week|past week|last seven days|last 7 days": ("quantity_last_7d", "revenue_cents_last_7d"),
+            "history|historical|compare|comparison|sales growth|sales change": tuple(
+                f"{unit}_{measure}_{days}d"
+                for days in (7, 28, 56)
+                for unit in ("quantity", "revenue_cents")
+                for measure in ("change", "change_pct")
             ),
         },
         "employees": {
             "attendance": ("recorded_attendance_hours",),
-            "holidays?|capacity|availability": ("holiday_workdays_next_7", "next_7_day_capacity"),
+            "holidays?|capacity|availability|available": ("holiday_workdays_next_7", "next_7_day_capacity"),
+            "available|availability": ("min_available_people_next_7", "max_available_people_next_7"),
+            "billable": ("billable_share", "allocation_history_weeks"),
             "allocation|staffing": (
                 "scoped_weekly_allocation",
                 "unallocated_scoped_hours",
                 "allocation_history_weeks",
             ),
+        },
+        "clients": {
+            "opened|created": ("opened_last_7_days",),
+            "sla|due|late": ("due_on_snapshot_date", "missing_sla_dates"),
         },
         "projects": {
             "team allocation|staffing": ("team_size", "team_allocated_hours"),
@@ -175,20 +204,20 @@ def requested_metrics(message: str) -> set[str]:
     }
 
 
-def workforce_details(result: SpecialistResult, message: str) -> list[Claim]:
+def workforce_details(result: SpecialistResult, *, skills: bool, allocations: bool) -> list[Claim]:
     claims = []
-    if re.search(r"\bskills?\b", message, re.I):
-        skills = [f"{r.fields['skill']} ({r.fields['people']})" for r in result.rows if r.kind == "skill"]
-        if skills:
+    if skills:
+        counts = [f"{r.fields['skill']} ({r.fields['people']})" for r in result.rows if r.kind == "skill"]
+        if counts:
             claims.append(
                 Claim(
                     id="employees.skills",
                     kind="summary",
-                    text="People by recorded skill: " + ", ".join(skills) + ".",
+                    text="People by recorded skill: " + ", ".join(counts) + ".",
                     sources=["employees/staff"],
                 )
             )
-    if re.search(r"\ballocation history\b", message, re.I):
+    if allocations:
         for row in result.rows:
             if row.kind == "allocation_week":
                 fields = row.fields

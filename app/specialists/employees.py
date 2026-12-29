@@ -243,6 +243,17 @@ class EmployeeAgent(StaffingSnapshot):
             "person-days",
             "calendar",
         )
+        # Availability varies day by day. Summing these counts would double-count people.
+        working = [day["available_people"] for day in daily or [] if day["working_day"]]
+        for bound, reducer in (("min", min), ("max", max)):
+            metric(
+                f"{bound}_available_people_next_7",
+                reducer(working) if working else None,
+                "people per working day in the next seven calendar days, after recorded leave and holidays",
+                "staff",
+                "calendar",
+                "assignments",
+            )
         metric(
             "onboarding_incomplete",
             sum(not all(r["data"]["onboarding"].values()) for r in staff),
@@ -251,6 +262,17 @@ class EmployeeAgent(StaffingSnapshot):
         )
         history = allocation_history(self.as_of, assignments, records)
         rows.extend(history)
+        allocated = sum(r.fields["allocated_hours"] for r in history)
+        billable = sum(r.fields["billable_hours"] for r in history)
+        metric(
+            "billable_share",
+            round(100 * billable / allocated, 2)
+            if allocated and all(r.fields["billable_hours"] <= r.fields["allocated_hours"] for r in history)
+            else None,
+            "% of allocated hours in complete approved weeks of the last four",
+            "records",
+            "assignments",
+        )
         metric(
             "allocation_history_weeks",
             len(history),

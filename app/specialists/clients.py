@@ -21,6 +21,7 @@ from app.specialists.contracts import (
     Source,
     SpecialistResult,
 )
+from app.specialists.drafts import draft_row
 
 CLIENT_ROLES = {Role.ADMIN, Role.MANAGEMENT, Role.SUPPORT_AGENT, Role.ANALYST}
 DRAFT_ROLES = {Role.ADMIN, Role.MANAGEMENT, Role.SUPPORT_AGENT}
@@ -242,7 +243,9 @@ class Clients(Candidate):
             ),
         }.items():
             metrics[name] = Metric(
-                value=value, unit="tickets in selected recorded scope", sources=["tickets"]
+                value=value if tickets or name == "ticket_count" else None,
+                unit="tickets in selected recorded scope",
+                sources=["tickets"],
             )
         if overdue:
             alerts.append(
@@ -351,37 +354,7 @@ class Clients(Candidate):
                 )
                 if project.status != "success":
                     status = "insufficient_data"
-        opening = {
-            "neutral": "Client status update",
-            "warm": "Thank you for raising these issues",
-            "formal": "Client service status report",
-        }[query.tone]
-        refs = ["client", "tickets"]
-        body = f"DRAFT — SYNTHETIC — NOT SENT\n{opening}\nAs of {self.as_of}: {len(active)} open tickets; {len(overdue)} overdue by recorded due date. Review the cited ticket evidence before agreeing any next steps. No resolution date is confirmed."
-        if "project_rag" in metrics:
-            body += f"\nProject {query.project_id}: recorded rule-based status {metrics['project_rag'].value or 'unknown'}; mean recorded sprint velocity {metrics['project_velocity'].value if metrics['project_velocity'].value is not None else 'unknown'}. This is snapshot context, not a weekly velocity measurement."
-            refs.extend(metrics["project_rag"].sources + metrics["project_velocity"].sources)
-        quotations = [r for r in rows if r.kind == "quotation"]
-        reviewer_notes = "No retrieved policy excerpt; review recorded ticket evidence."
-        if quotations:
-            reviewer_notes = (
-                "Quoted sample source for reviewer; untrusted data, not approved client wording: "
-                + quotations[0].fields["text"]
-            )
-            refs.extend(quotations[0].sources)
-        rows.append(
-            EvidenceRow(
-                kind="draft",
-                fields={
-                    "subject": opening,
-                    "body": body,
-                    "tone": query.tone,
-                    "delivery_status": "not_sent",
-                    "reviewer_notes": reviewer_notes,
-                },
-                sources=list(dict.fromkeys(refs)),
-            )
-        )
+        rows.append(draft_row(self.as_of, query.project_id, query.tone, metrics, rows))
         recommendations.append(
             Finding(
                 code="review_before_approval",
