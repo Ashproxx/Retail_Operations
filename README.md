@@ -2,7 +2,7 @@
 
 ## Phase 6 · Supervisor and verified answers
 
-The current integration branch is `codex/black-silver-ui`. The [Phase 6 guide](docs/multi-agent/PHASE_6.md) covers Qwen setup, [SQL comparison examples](docs/multi-agent/PHASE_6.md#reporting-scope) and evidence checks.
+The current branch is [`phase-6`](https://github.com/Ashproxx/Retail_Operations/tree/phase-6), created from `codex/black-silver-ui` at `16233dd`. Pushes run both GitHub Actions workflows with all six jobs and the protected-source checks. The [Phase 6 guide](docs/multi-agent/PHASE_6.md) covers Qwen setup, [SQL comparison examples](docs/multi-agent/PHASE_6.md#reporting-scope) and evidence checks.
 
 - Ask “How many tickets were opened in the past 30 days?” with a client or project selected. The requested measurement includes its actual dates. Yesterday, this week, last calendar week and the previous 7 or 30 days use completed days before the snapshot. A week begins on Monday. The assistant asks for clarification for unsupported intervals.
 - Ask “Can this store cover a rise in demand of 12.5% for all SKUs?” with a store selected in **Narrow inventory analysis**. Without a clear current or prior store, the assistant asks for one before querying. Ask about all authorized stores with the location filter cleared for a portfolio calculation. “All stores” excludes the shared warehouse. “All locations” includes it in ordinary inventory totals where authorized. An individual product request needs a SKU and location and cannot use the whole store as a substitute.
@@ -17,7 +17,7 @@ The [extended conversation check](tests/platform/evaluate_phase6_resilience.py) 
 
 The [routing evaluation](tests/platform/evaluate_phase6_routing.py) records actual reader steps in addition to planned routes. Its score shows completed uncached reads outside the frozen reference set. Denied steps, cache hits and incomplete calls are excluded from that rate. Two independent answer review files can be compared with `--grades` and `--second-grades` to identify differences in relevance, completeness and overall grades.
 
-The [first frozen evaluation](docs/multi-agent/PHASE_6.md#december-30-evaluation) matched 108 of 120 expected routes. Each of two separate AI reviewers passed 51 answers. The priorities for follow-up are missing details, time windows, calculations and incomplete multi-part answers. Human review remains open.
+The [first frozen evaluation](docs/multi-agent/PHASE_6.md#december-30-evaluation) matched 108 of 120 expected routes. Each of two separate AI reviewers passed 51 answers. The priorities for follow-up are missing details, time windows, calculations and incomplete multi-part answers. After fixes, a regression run on those same questions matched 116/120 routes. The revised answers have no new independent quality grades. Human review remains open.
 
 ## Phase 5 · Client Relations and RAG
 
@@ -57,7 +57,7 @@ For an existing local demo, stop the website and back up both `.retailops/local-
 
 RetailOps brings **Retail Operations, HR, Teams & Projects, and Business & Clients** into one development workspace with a role-scoped previous-day briefing and reviewable decisions.
 
-**[Run the Phase 6 workspace with local Qwen](docs/multi-agent/LOCAL_WORKSPACE.md)** on `codex/black-silver-ui`. The launcher creates a separate synthetic demo with password and authenticator sign-in. After setup, run `python -m app.local_workspace serve` and open [RetailOps](http://127.0.0.1:8005/models).
+**[Run the Phase 6 workspace with local Qwen](docs/multi-agent/LOCAL_WORKSPACE.md)** on `phase-6`. The launcher creates a separate synthetic demo with password and authenticator sign-in. After setup, run `python -m app.local_workspace serve` and open [RetailOps](http://127.0.0.1:8005/models).
 
 ## Phase 2 · Account access and security
 

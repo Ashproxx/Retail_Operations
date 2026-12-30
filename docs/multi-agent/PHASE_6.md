@@ -1,6 +1,6 @@
 # Phase 6 · Supervisor and evidence checks
 
-The implementation follows sections 6.1–6.4 of the RetailOps AI Project Status Report. It runs in the existing four-specialist chat at `POST /api/supervisor/chat`. The local branch is `codex/black-silver-ui`. Its base was fast-forwarded from `0495114` to the 29 additional commits through `origin/phase-5` at `6b076a5134052c871cafe7c7c7d7802efbad0109`.
+The implementation follows sections 6.1–6.4 of the RetailOps AI Project Status Report. It runs in the existing four-specialist chat at `POST /api/supervisor/chat`. The working branch is `phase-6`, created from `codex/black-silver-ui` at `16233dd`. Its base was fast-forwarded from `0495114` to the 29 additional commits through `origin/phase-5` at `6b076a5134052c871cafe7c7c7d7802efbad0109`.
 
 ## What a user can verify
 
@@ -59,6 +59,8 @@ Qwen routed 100 questions, explicit rules handled 20 and none needed the outage 
 Two separate AI reviewers graded visible answers without route labels, scores or each other's reviews. Each passed 51/120 and judged 51/120 complete. They judged 113 and 112 relevant respectively. They agreed on the overall grade in 118 cases, with 50 shared passes and 68 shared failures. Routing accuracy alone overstates usefulness. The shared failures comprised 16 missing details, 16 missing calculations or judgments, 15 omitted parts or requested formats, 11 unacknowledged evidence gaps and 10 scope or decision errors.
 
 A third AI reviewer examined the disagreements. A statement that no inventory change occurred did not clearly refuse an edit. A store-wide total could not answer a question about a missing SKU. A zero forecast for a fortnight did not explicitly give the requested next-week estimate. The stricter review would pass 50/120. Both original grades are preserved. The first run informed further changes to mutation refusals, product selection and compound routing. Any later run of this bank is a regression check. It cannot replace this first-pass result.
+
+On a repeat of the same 120 questions after the fixes, 116 routes matched and 2 of 109 completed uncached reads fell outside the reference set. The four remaining differences involved fractional demand wording, mixed previous-day attendance and stock, a presumed project selection and an unspecified earlier conversation. The repeat used 94 model and 26 rule decisions. The revised answers have not been graded independently.
 
 The following SHA-256 digests identify the files frozen before evaluation.
 
