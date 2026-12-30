@@ -10,6 +10,7 @@ from sqlalchemy import select
 from app.api.schemas import RequestContext, Role
 from app.security.policy import PERMISSIONS, AccessDenied
 from app.specialists.contracts import InventoryQuery
+from app.specialists.notices import Clarification, ambiguous_name
 
 if TYPE_CHECKING:
     from app.specialists.registry import Registry
@@ -82,7 +83,7 @@ def resolve(
                     aliases.add(alias)
             if matches:
                 if len(matches) != 1 or (field in selected and selected[field] not in matches):
-                    return f"Select one explicit {kind} ID; the name is ambiguous or conflicts with your selection."
+                    return ambiguous_name(kind)
                 selected[field] = matches.pop()
                 result.named.add(field)
                 for alias in aliases:
@@ -115,9 +116,7 @@ def resolve(
                     "sku_id",
                 )
             if result.problem or re.search(r"\bstyle \d+\b", result.text):
-                result.problem = (
-                    "Select one authorized client and supply the full style, size and color, or use a SKU ID."
-                )
+                result.problem = Clarification.STYLE
                 return result
         if client in allowed:
             try:

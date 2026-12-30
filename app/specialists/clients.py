@@ -2,7 +2,7 @@
 
 from collections import Counter
 from contextlib import closing
-from datetime import date, timedelta
+from datetime import date
 from pathlib import Path
 
 from sqlalchemy import select
@@ -22,6 +22,7 @@ from app.specialists.contracts import (
     SpecialistResult,
 )
 from app.specialists.drafts import draft_row
+from app.specialists.ticket_periods import ticket_opening_metrics
 
 CLIENT_ROLES = {Role.ADMIN, Role.MANAGEMENT, Role.SUPPORT_AGENT, Role.ANALYST}
 DRAFT_ROLES = {Role.ADMIN, Role.MANAGEMENT, Role.SUPPORT_AGENT}
@@ -235,18 +236,13 @@ class Clients(Candidate):
             "overdue_tickets": len(overdue),
             "due_on_snapshot_date": len(due),
             "missing_sla_dates": sum(not t["data"].get("sla_due") for t in active),
-            "opened_last_7_days": sum(
-                (self.as_of - timedelta(days=7)).isoformat()
-                <= t["data"]["created_on"]
-                < self.as_of.isoformat()
-                for t in tickets
-            ),
         }.items():
             metrics[name] = Metric(
                 value=value if tickets or name == "ticket_count" else None,
                 unit="tickets in selected recorded scope",
                 sources=["tickets"],
             )
+        metrics.update(ticket_opening_metrics(self.as_of, [t["data"]["created_on"] for t in tickets]))
         if overdue:
             alerts.append(
                 Finding(

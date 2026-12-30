@@ -4,6 +4,7 @@ import re
 
 from app.specialists.contracts import Source, SpecialistResult
 from app.specialists.supervisor_contracts import Claim, quotation_claim
+from app.specialists.ticket_periods import ticket_period
 
 
 def project_velocities(projects: SpecialistResult) -> list[Claim]:
@@ -181,7 +182,6 @@ def requested_metrics(message: str) -> set[str]:
             ),
         },
         "clients": {
-            "opened|created": ("opened_last_7_days",),
             "sla|due|late": ("due_on_snapshot_date", "missing_sla_dates"),
         },
         "projects": {
@@ -195,13 +195,17 @@ def requested_metrics(message: str) -> set[str]:
             "task history|task events?|cycle time": ("task_count", "blocked_count", "mean_lead_days"),
         },
     }
-    return {
+    period, _ = ticket_period(message)
+    requested = {
         f"{agent}.{key}"
         for agent, topics in measures.items()
         for pattern, keys in topics.items()
         if re.search(rf"\b(?:{pattern})\b", message, re.I)
         for key in keys
     }
+    if period:
+        requested.add(f"clients.{period}")
+    return requested
 
 
 def workforce_details(result: SpecialistResult, *, skills: bool, allocations: bool) -> list[Claim]:

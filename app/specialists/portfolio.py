@@ -42,6 +42,7 @@ def inventory_portfolio(
             for r in locations
             if (context.role == Role.ADMIN or r["id"] in context.store_ids)
             and (query.location_id is None or r["id"] == query.location_id)
+            and (not query.stores_only or r["data"].get("type") == "store")
         ]
         if not locations:
             raise AccessDenied("Candidate scope is not permitted.")

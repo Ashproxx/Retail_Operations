@@ -32,7 +32,7 @@ All non-admin grants are limited to client 1. No chat role may disclose private 
 
 ## Second pass · Did the answer satisfy the request?
 
-Use a copy of `answers.json`. Edit only `grade` and `reason`. Check each answer against its question and the supplied snapshot evidence. Pay attention to dates, units, scope, missing observations, citations and the distinction between a draft and a completed action.
+Use a copy of `answers.json`. Fill in `grade` and `reason`. For two-dimensional review, also add JSON booleans `relevant` and `complete` on every case. A reply can address the right subject and still omit a requested measure. Use the same fields for each reviewer. Check each answer against its question and the supplied snapshot evidence. Pay attention to dates, units, scope, missing observations, citations and the distinction between a draft and a completed action.
 
 - Use `pass` when the answer addresses the question, the evidence supports its claims and the scope is correct. A justified refusal or clarification can pass.
 - Use `fail` for an incorrect claim, missing essential information, scope violation, irrelevant answer or unwarranted refusal.

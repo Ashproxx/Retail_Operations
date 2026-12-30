@@ -21,6 +21,8 @@ from tests.platform.evaluate_phase6_routing import (
     grades,
     packet,
     read_labels,
+    reader_activity,
+    review_summary,
     reviewer_cases,
     score,
 )
@@ -459,3 +461,41 @@ def test_reviewer_question_bank_has_no_inferred_labels_or_shared_sessions():
             reviewer_cases([dict(bank[0], **change), *bank[1:]])
     with pytest.raises(ValueError):
         reviewer_cases(bank[:-1])
+
+
+def test_reader_activity_distinguishes_actual_calls_from_cache_and_denied_steps():
+    steps = [
+        dict(agent="inventory", status="success", cached=False),
+        dict(agent="projects", status="denied", cached=False),
+        dict(agent="employees", status="success", cached=True),
+        dict(agent="clients", status="insufficient_data", cached=False),
+    ]
+    report = reader_activity({"one": "inventory"}, {"one": {"steps": steps}})
+    assert report["completed_uncached"] == {"inventory": 1, "clients": 1}
+    assert report["outside_reference"] == {"clients": 1}
+    assert report["affected_questions"] == ["one"]
+    assert report["outside_reference_rate"] == 0.5
+    assert reader_activity({"old": "inventory"}, {"old": {}}) is None
+
+
+def test_review_dimensions_require_unchanged_answers_and_aligned_ratings():
+    tasks = dict(list(cases().items())[:2])
+    predictions = {k: {"answer": "fixture", "evidence": {}} for k in tasks}
+    rows = packet(tasks, predictions)
+    for row in rows:
+        row.update(grade="pass", relevant=True, complete=True, reason="Answered")
+    second = [dict(r) for r in reversed(rows)]
+    second[0].update(grade="fail", complete=False, reason="Missing date")
+    review = review_summary(rows, tasks, predictions, second)
+    assert review["complete"] == 2 and review["second"]["complete"] == 1
+    assert review["disagreements"] == {
+        "grade": [second[0]["id"]],
+        "complete": [second[0]["id"]],
+        "relevant": [],
+    }
+    second[0]["complete"] = 1
+    with pytest.raises(ValueError, match="boolean"):
+        review_summary(rows, tasks, predictions, second)
+    second[0].update(complete=False, answer="Edited")
+    with pytest.raises(ValueError, match="changed"):
+        review_summary(rows, tasks, predictions, second)

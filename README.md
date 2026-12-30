@@ -1,5 +1,24 @@
 # RetailOps AI
 
+## Phase 6 · Supervisor and verified answers
+
+The current integration branch is `codex/black-silver-ui`. The [Phase 6 guide](docs/multi-agent/PHASE_6.md) covers Qwen setup, [SQL comparison examples](docs/multi-agent/PHASE_6.md#reporting-scope) and evidence checks.
+
+- Ask “How many tickets were opened in the past 30 days?” with a client or project selected. The requested measurement includes its actual dates. Yesterday, this week, last calendar week and the previous 7 or 30 days use completed days before the snapshot. A week begins on Monday. The assistant asks for clarification for unsupported intervals.
+- Ask “Can this store cover a rise in demand of 12.5% for all SKUs?” with a store selected in **Narrow inventory analysis**. Without a clear current or prior store, the assistant asks for one before querying. Ask about all authorized stores with the location filter cleared for a portfolio calculation. “All stores” excludes the shared warehouse. “All locations” includes it in ordinary inventory totals where authorized. An individual product request needs a SKU and location and cannot use the whole store as a substitute.
+- For “What is the lead time?”, specify “project task completion lead time for project-1” or “supplier delivery” followed by “sku-001 at location-2”. Follow-ups use the current authorized conversation.
+- “Show tickets and delivery risks” requests both Client Relations and Projects. Each reader checks access separately. Partial answers identify unavailable or restricted readers and retain only authorized evidence. Support backlog questions use the ticket collection. Requests to change stock or close a ticket are refused before dispatch. Explicit combinations such as units sold and ticket counts retain both readers.
+
+A specialist result enters the session cache only after its combined report passes evidence validation and audit. A rejected draft is discarded so the next request reads fresh evidence.
+
+The Ollama adapter checks completion flags, stop reasons, tool requests and token counts. Invalid responses fall back to local rules. The [outage check](tests/platform/evaluate_phase6_outage.py) observes the HTTP request before timeout and verifies that Qwen recovers with the same stock figure.
+
+The [extended conversation check](tests/platform/evaluate_phase6_resilience.py) sends plain-language follow-ups without resupplying selector fields. It interleaves instruction overrides, restricted actions and cross-session probes with authorized reads. Two cold starts recovered the same stock value through Qwen after separate connection refusals and silent timeouts. The 88-turn conversation and 38 isolation probes passed, including 19 refusal and recovery pairs and 41 SQL comparisons.
+
+The [routing evaluation](tests/platform/evaluate_phase6_routing.py) records actual reader steps in addition to planned routes. Its score shows completed uncached reads outside the frozen reference set. Denied steps, cache hits and incomplete calls are excluded from that rate. Two independent answer review files can be compared with `--grades` and `--second-grades` to identify differences in relevance, completeness and overall grades.
+
+The [first frozen evaluation](docs/multi-agent/PHASE_6.md#december-30-evaluation) matched 108 of 120 expected routes. Each of two separate AI reviewers passed 51 answers. The priorities for follow-up are missing details, time windows, calculations and incomplete multi-part answers. Human review remains open.
+
 ## Phase 5 · Client Relations and RAG
 
 The [Client Relations agent](app/specialists/clients.py) reads client records, dated agreements and meeting minutes from the verified synthetic workspace. Select a client in Assistant and ask “Show meeting minutes”, “Show ticket-001 history”, “Show agreement history” or “What is the ticket retention policy?”. Use client-1 for the ticket example. The retention question returns a cited answer for client-1, a conflict for client-2 and an expiry warning for client-3.
@@ -38,7 +57,7 @@ For an existing local demo, stop the website and back up both `.retailops/local-
 
 RetailOps brings **Retail Operations, HR, Teams & Projects, and Business & Clients** into one development workspace with a role-scoped previous-day briefing and reviewable decisions.
 
-**[Run the Phase 6 workspace with local Qwen](docs/multi-agent/LOCAL_WORKSPACE.md)** on `omer`. The new launcher creates a separate synthetic demo with password and authenticator sign-in. After setup, run `python -m app.local_workspace serve` and open [RetailOps](http://127.0.0.1:8005/models).
+**[Run the Phase 6 workspace with local Qwen](docs/multi-agent/LOCAL_WORKSPACE.md)** on `codex/black-silver-ui`. The launcher creates a separate synthetic demo with password and authenticator sign-in. After setup, run `python -m app.local_workspace serve` and open [RetailOps](http://127.0.0.1:8005/models).
 
 ## Phase 2 · Account access and security
 

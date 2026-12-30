@@ -2,6 +2,7 @@
 
 import json
 import socket
+from concurrent.futures import ThreadPoolExecutor
 from time import monotonic
 
 from app.llm.client import LocalClient
@@ -10,7 +11,11 @@ from tests.platform.phase6_lab import MODEL, supervisor_lab
 
 def evaluate():
     outcomes = {}
-    with supervisor_lab(ollama=True) as (ask, _, supervisor), socket.socket() as offline:
+    with (
+        supervisor_lab(ollama=True) as (ask, _, supervisor),
+        socket.socket() as offline,
+        socket.socket() as silent,
+    ):
         running, deadline = supervisor.model, supervisor.model_timeout
         prompt = dict(
             session_id="outage-recovery",
@@ -35,24 +40,32 @@ def evaluate():
             outcomes[case] = {"routing": result.routing, "elapsed_ms": round((monotonic() - start) * 1000)}
             return result.results["inventory"].metrics["on_hand"].value
 
-        # Reserve the port throughout. First refuse TCP, then accept but never respond.
+        # Keep the refused port reserved so the listener gets a distinct endpoint.
         offline.bind(("127.0.0.1", 0))
-        unavailable = LocalClient(f"http://127.0.0.1:{offline.getsockname()[1]}", MODEL, timeout=10)
-        supervisor.model = unavailable
+        silent.bind(("127.0.0.1", 0))
         try:
+            supervisor.model = LocalClient(f"http://127.0.0.1:{offline.getsockname()[1]}", MODEL, timeout=10)
             supervisor.model_timeout = 5
             first = turn("no_listener", "local_rules_fallback")
-            offline.listen(1)
-            supervisor.model_timeout = 0.5
-            second = turn("silent_listener", "local_rules_fallback")
-            offline.settimeout(2)
-            connection, _ = offline.accept()
-            with connection:
-                connection.settimeout(2)
-                if not connection.recv(1024).startswith(b"POST /api/chat "):
-                    raise RuntimeError("No real HTTP model request reached the listening socket.")
-            if outcomes["silent_listener"]["elapsed_ms"] > 5000:
-                raise RuntimeError("Supervisor did not return within the timeout tolerance.")
+
+            # The supervisor deadline includes cold HTTP client setup on Windows.
+            # Keep the connection open past that deadline, well inside the client's 10 s timeout.
+            silent.listen(1)
+            silent.settimeout(5)
+            supervisor.model = LocalClient(f"http://127.0.0.1:{silent.getsockname()[1]}", MODEL, timeout=10)
+            supervisor.model_timeout = 3
+            with ThreadPoolExecutor(max_workers=1) as pool:
+                pending = pool.submit(turn, "silent_listener", "local_rules_fallback")
+                connection, _ = silent.accept()
+                with connection:
+                    connection.settimeout(3)
+                    with connection.makefile("rb") as stream:
+                        if not stream.readline(1024).startswith(b"POST /api/chat "):
+                            raise RuntimeError("No real HTTP model request reached the listening socket.")
+                        second = pending.result(timeout=5)
+            elapsed = outcomes["silent_listener"]["elapsed_ms"]
+            if not supervisor.model_timeout * 1000 - 100 <= elapsed <= 5000:
+                raise RuntimeError(f"Silent-listener fallback outside timeout tolerance at {elapsed} ms.")
         finally:
             supervisor.model, supervisor.model_timeout = running, deadline
         final = turn("restored", "local_model")

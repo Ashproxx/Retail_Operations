@@ -24,6 +24,7 @@ from app.specialists.contracts import SpecialistResult
 from app.specialists.evidence import details, render, report_view
 from app.specialists.interpretation import (
     Topic,
+    across_stores,
     client_history_topic,
     faq_topic,
     lead_topic,
@@ -32,11 +33,15 @@ from app.specialists.interpretation import (
     project_topic,
     repeat_for_portfolio,
     report_topic,
+    requires_item,
+    requires_store,
     scenario_scope,
 )
 from app.specialists.merge import merge
+from app.specialists.notices import VERIFICATION_FAILURE, Clarification, Refusal
 from app.specialists.registry import Registry, audited
 from app.specialists.routing import (
+    DELIVERY_RISK,
     ROUTING_PROMPT,
     arguments,
     boundary,
@@ -47,6 +52,7 @@ from app.specialists.routing import (
     selection,
 )
 from app.specialists.supervisor_contracts import Agent, Answer, Intent, Question, Step
+from app.specialists.ticket_periods import ticket_period, ticket_period_follow_up
 
 if TYPE_CHECKING:
     from app.specialists.conversation import SessionMemory
@@ -69,9 +75,11 @@ class State(TypedDict, total=False):
     output_tokens: int | None
     warnings: list[str]
     executions: list
+    cache_keys: dict[Agent, tuple]
     response: Answer
     follow_up_used: bool
     remember_selection: bool
+    ticket_metric: str | None
 
 
 class Supervisor:
@@ -130,17 +138,28 @@ class Supervisor:
         question = state["question"]
         chosen, problem = selection(question)
         refusal = boundary(question.message)
-        daily = bool(re.search(r"\b(?:yesterday|previous[ -]day)\b", question.message, re.I))
+        prior = None
+        if not problem and not refusal and self.conversation:
+            prior = self.conversation.read(state["context"])
+        ticket_metric, period_problem = ticket_period(question.message)
+        period_reply = False
+        if not ticket_metric and not period_problem and prior and prior["topic"] == Topic.TICKET_OPENINGS:
+            ticket_metric, period_problem = ticket_period_follow_up(question.message)
+            period_reply = bool(ticket_metric)
+        problem = problem or period_problem
+        daily = not ticket_metric and bool(
+            re.search(r"\b(?:yesterday|previous[ -]day)\b", question.message, re.I)
+        )
         if daily and not problem and not refusal:
             if not re.search(r"\b(?:sales|revenue|units sold|stock|inventory)\b", question.message, re.I) or (
                 getattr(self.registry, "inventory_as_of", None) != now_utc().astimezone(TZ).date()
             ):
-                problem = (
-                    "Use the Daily briefing. Only a current inventory snapshot supports previous-day sales."
-                )
-        prior = None
-        if not problem and not refusal and self.conversation:
-            prior = self.conversation.read(state["context"])
+                problem = Clarification.DAILY
+        continuing_lead = prior is not None and prior["topic"] in {
+            Topic.LEAD_CHOICE,
+            Topic.SUPPLIER_LEAD,
+            Topic.PROJECT_LEAD,
+        }
         continuing_scenario = prior is not None and prior["topic"] == Topic.DEMAND
         continuing_report = prior is not None and prior["intent"].client_mode == "weekly_report"
         continuing_project = prior is not None and prior["intent"].agents == ["projects"]
@@ -150,8 +169,10 @@ class Supervisor:
                 change, message = parse_demand(message, continuing_scenario=continuing_scenario)
             except ValueError as exc:
                 problem = str(exc)
-        follow_up = question.follow_up or bool(
-            re.match(r"\s*(what about|how about|and\b|same\b|why\b|more\b)", question.message, re.I)
+        follow_up = (
+            period_reply
+            or question.follow_up
+            or bool(re.match(r"\s*(what about|how about|and\b|same\b|why\b|more\b)", question.message, re.I))
         )
         intent_text = message
         named = set()
@@ -164,19 +185,39 @@ class Supervisor:
                 message,
                 chosen,
                 default_client=prior["selection"].get("client_id")
-                if (follow_up or change is not None or continuing_report or continuing_project) and prior
+                if (
+                    follow_up
+                    or change is not None
+                    or continuing_report
+                    or continuing_project
+                    or continuing_lead
+                )
+                and prior
                 else None,
             )
             chosen, problem = resolution.selected, resolution.problem
-            intent_text, named = resolution.text, resolution.named
+            intent_text = re.sub(r"\bstore ?([23])\b", r"location \1", resolution.text)
+            named = resolution.named
         warnings = []
         intent = local_intent(intent_text)
+        one_store = requires_store(intent_text)
+        one_item = requires_item(intent_text)
+        multi_store = across_stores(intent_text)
+        if "inventory" in intent.agents and not problem and not refusal:
+            if multi_store and (one_store or "location_id" in chosen):
+                problem = Clarification.STORE_SCOPE
+            elif (one_store or multi_store or one_item) and prior and "inventory" in prior["intent"].agents:
+                previous_scope = prior["selection"]
+                if chosen.get("client_id", previous_scope.get("client_id")) == previous_scope.get(
+                    "client_id"
+                ):
+                    follow_up = True
         if not problem and not refusal and re.search(r"\bstock (?:market|exchange|prices?)\b", intent_text):
             intent = Intent(agents=[])
-            problem = "Financial market prices are unavailable. For retail inventory, specify a product and location."
+            problem = Clarification.MARKET
         if daily and not problem and not refusal:
             if set(intent.agents) - {"inventory"}:
-                problem = "Ask about previous-day sales separately from other topics in the Daily briefing."
+                problem = Clarification.DAILY_ONLY
             else:
                 intent = Intent(agents=["inventory"])
         topic = None
@@ -192,19 +233,33 @@ class Supervisor:
                     intent_text,
                     prior["intent"].agents if same_client else [],
                     chosen,
-                    pending=bool(same_client and prior["topic"] == Topic.LEAD_CHOICE),
+                    previous_topic=prior["topic"]
+                    if prior and (same_client or "client_id" not in prior["selection"])
+                    else None,
                 )
             except ValueError as exc:
                 lead, problem = None, str(exc)
-            if lead == Topic.LEAD_CHOICE:
+            if ticket_metric:
+                if (
+                    "ticket_id" in chosen
+                    or intent.client_mode != "overview"
+                    or set(intent.agents) - {"clients"}
+                ):
+                    problem = Clarification.TICKET_SCOPE
+                else:
+                    topic = Topic.TICKET_OPENINGS
+                    intent = Intent(agents=["clients"])
+                    if same_client and continuing_report:
+                        follow_up = True
+            elif lead == Topic.LEAD_CHOICE:
                 topic, intent = lead, Intent(agents=[])
-                problem = "Do you mean supplier delivery lead time or project task completion lead time?"
+                problem = Clarification.LEAD_CHOICE
                 if same_client:
                     chosen = {**prior["selection"], **chosen}
             elif lead:
                 topic = lead
                 intent = Intent(agents=["inventory" if lead == Topic.SUPPLIER_LEAD else "projects"])
-                follow_up = bool(same_client)
+                follow_up = bool(same_client or (continuing_lead and "client_id" not in prior["selection"]))
             elif change is not None:
                 topic = Topic.DEMAND
                 try:
@@ -212,7 +267,7 @@ class Supervisor:
                 except ValueError as exc:
                     problem = str(exc)
                 if all_skus and "sku_id" in chosen:
-                    problem = "Clear the selected SKU to simulate all SKUs, or ask about one item."
+                    problem = Clarification.DEMAND_SKU
                 intent = Intent(agents=["inventory"])
             else:
                 topic = report_topic(intent_text, continuing=continuing_report)
@@ -243,7 +298,7 @@ class Supervisor:
                     if follow_up or focus in {Topic.PROJECT_STATUS, Topic.PROJECT_CAPACITY}:
                         topic = focus
             if all_projects and "project_id" in chosen:
-                problem = "Select Whole client to compare projects, or ask about the selected project."
+                problem = Clarification.PROJECT_SCOPE
             if topic and prior and "client_id" not in chosen:
                 follow_up = True
         if (
@@ -262,7 +317,7 @@ class Supervisor:
         if follow_up and not problem and not refusal:
             if prior is None:
                 if question.follow_up or not chosen.get("client_id") or not intent.agents:
-                    problem = "No current authorized conversation selection is available. Restate the client and question."
+                    problem = Clarification.NO_SELECTION
             else:
                 previous = prior["selection"].copy()
                 inheriting_project = (
@@ -274,14 +329,22 @@ class Supervisor:
                     and not topic
                     and not scoped_continuation(intent_text)
                 ):
-                    problem = "The follow-up target or question is not recognized. Restate it with an explicit authorized client ID."
-                if chosen.get("client_id", previous.get("client_id")) != previous.get("client_id"):
+                    problem = Clarification.FOLLOW_UP_CLIENT
+                if (
+                    "client_id" in previous
+                    and chosen.get("client_id", previous["client_id"]) != previous["client_id"]
+                ):
                     previous = {}
                 elif chosen.get("project_id", previous.get("project_id")) != previous.get("project_id"):
                     previous = {k: v for k, v in previous.items() if k != "ticket_id"}
+                if ticket_metric:
+                    previous.pop("ticket_id", None)
                 if all_projects:
                     previous.pop("project_id", None)
                     previous.pop("ticket_id", None)
+                if multi_store:
+                    previous.pop("location_id", None)
+                    previous.pop("sku_id", None)
                 if all_skus:
                     previous.pop("sku_id", None)
                 elif (
@@ -296,13 +359,13 @@ class Supervisor:
                 follow_up_used = True
                 if not intent.agents:
                     if not continuation_only(intent_text):
-                        problem = "The follow-up target or question is not recognized. Restate it with an explicit authorized ID."
+                        problem = Clarification.FOLLOW_UP
+                    elif prior["topic"] == Topic.TICKET_OPENINGS:
+                        problem = Clarification.TICKET_RESTATE
                     elif prior["topic"] == Topic.DEMAND:
-                        problem = "Restate the relative demand change for this scenario, or request plain inventory."
+                        problem = Clarification.DEMAND_RESTATE
                     elif prior["intent"].client_mode == "faq" and not prior["topic"]:
-                        problem = (
-                            "Restate the policy question; raw question text is not retained for follow-ups."
-                        )
+                        problem = Clarification.POLICY
                     else:
                         intent = prior["intent"]
                         topic = prior["topic"]
@@ -317,13 +380,14 @@ class Supervisor:
             and not record_selected
             and missing_subject(intent_text)
         ):
-            problem = "Which subject do you mean — inventory, staffing, project delivery or client support?"
+            problem = Clarification.SUBJECT
         if (
             not daily
             and not problem
             and not refusal
             and not follow_up_used
             and not topic
+            and not ((one_store or multi_store) and "inventory" in intent.agents)
             and not explicit_scope(intent_text, intent)
             and self.model is not None
         ):
@@ -351,11 +415,23 @@ class Supervisor:
         # Keep the exact subject for selector-only follow-ups, without saving question text.
         if focus and intent.agents == ["projects"]:
             topic = focus
+        elif "projects" in intent.agents and DELIVERY_RISK.search(intent_text):
+            # Keep every requested reader while showing the underlying project risks.
+            topic = Topic.PROJECT_STATUS
+        if (
+            one_store
+            and "inventory" in intent.agents
+            and not problem
+            and chosen.get("location_id") == "location-1"
+            and re.search(r"\bstore\b", intent_text, re.I)
+        ):
+            # The synthetic catalogue reserves location-1 for the shared warehouse.
+            problem = Clarification.STORE
         queries = {}
         remember_selection = topic == Topic.LEAD_CHOICE
         if not problem and not refusal:
             if not intent.agents:
-                problem = "Ask about inventory, workforce, projects or client support and select the relevant records."
+                problem = Clarification.UNSUPPORTED
             else:
                 queries, problem = arguments(
                     intent,
@@ -363,6 +439,9 @@ class Supervisor:
                     topic.value if topic else question.message,
                     demand_change=change,
                     all_skus=all_skus,
+                    store_required=one_store,
+                    item_required=one_item,
+                    stores_only=multi_store and bool(re.search(r"\bstores?\b", intent_text, re.I)),
                 )
                 remember_selection = not (problem and change is not None)
                 if problem and "client_id" in chosen:
@@ -375,7 +454,7 @@ class Supervisor:
                     if "clients" in needed and intent.client_mode == "weekly_report":
                         needed.add("projects")
                     if not needed.issubset(allowed):
-                        refusal = "The requested information is outside your authorized scope."
+                        refusal = Refusal.SCOPE
                         remember_selection = False
         return {
             "selected": chosen,
@@ -389,6 +468,7 @@ class Supervisor:
             "warnings": warnings,
             "follow_up_used": follow_up_used,
             "remember_selection": remember_selection,
+            "ticket_metric": ticket_metric,
             **tokens,
         }
 
@@ -420,11 +500,21 @@ class Supervisor:
             result, cached = audited(context, name, lambda: result, self.audit), True
         else:
             result, cached = self.registry.invoke(name, context, args), False
-        result = SpecialistResult.model_validate(result.model_dump())
-        if result.agent != name or (result.snapshot_fingerprint, result.as_of.isoformat()) != identity[1:]:
-            raise ValueError("Unexpected result identity or snapshot.")
-        if any(row.kind == "private_employee" for row in result.rows):
-            raise ValueError("Private results are outside the supervisor contract.")
+        try:
+            result = SpecialistResult.model_validate(result.model_dump())
+            if (
+                result.agent != name
+                or (result.snapshot_fingerprint, result.as_of.isoformat()) != identity[1:]
+            ):
+                raise ValueError("Unexpected result identity or snapshot.")
+            if any(row.kind == "private_employee" for row in result.rows):
+                raise ValueError("Private results are outside the supervisor contract.")
+        except (ValueError, TypeError, AttributeError):
+            if cached:
+                with self.cache_lock:
+                    if self.cache.get(key) is entry:
+                        self.cache.pop(key)
+            raise
         return result, cached, key
 
     def _remember(self, key: tuple, result: SpecialistResult) -> None:
@@ -439,9 +529,9 @@ class Supervisor:
 
     async def _one(
         self, name: Agent, context: RequestContext, args: dict
-    ) -> tuple[Step, SpecialistResult | None]:
+    ) -> tuple[Step, SpecialistResult | None, tuple | None]:
         started = perf_counter()
-        result, cached = None, False
+        result, cached, key = None, False, None
         status = "busy"
         if self.slots.acquire(blocking=False):
             try:
@@ -456,8 +546,6 @@ class Supervisor:
             try:
                 result, cached, key = await asyncio.wait_for(asyncio.shield(wrapped), self.tool_timeout)
                 status = result.status
-                if not cached:
-                    self._remember(key, result)
             except TimeoutError:
                 result, status = None, "timeout"
             except AccessDenied:
@@ -466,18 +554,24 @@ class Supervisor:
                 result, status = None, "invalid"
             except Exception:
                 result, status = None, "unavailable"
-        return Step(
-            agent=name,
-            status=status,
-            elapsed_ms=(perf_counter() - started) * 1000,
-            cached=cached if result is not None else False,
-        ), result
+        return (
+            Step(
+                agent=name,
+                status=status,
+                elapsed_ms=(perf_counter() - started) * 1000,
+                cached=cached if result is not None else False,
+            ),
+            result,
+            key,
+        )
 
     async def execute(self, state: State) -> dict:
+        completed = await asyncio.gather(
+            *[self._one(name, state["context"], args) for name, args in state["arguments"].items()]
+        )
         return {
-            "executions": await asyncio.gather(
-                *[self._one(name, state["context"], args) for name, args in state["arguments"].items()]
-            )
+            "executions": [(step, result) for step, result, _ in completed],
+            "cache_keys": {step.agent: key for step, _, key in completed if key is not None},
         }
 
     async def finish(self, state: State) -> dict[str, Answer]:
@@ -496,20 +590,9 @@ class Supervisor:
         # Keep the scoped reader outputs separate from the mutable report builder.
         authorized = results
         results = {name: result.model_copy(deep=True) for name, result in authorized.items()}
-        claims, sources = merge(results, state["selected"].copy())
         view = report_view(state["topic"], state["intent"].client_mode, state["question"].message)
-        claims.extend(details(results, state["selected"], view))
-        if state.get("clarification"):
-            status = "denied" if state.get("refusal") else "clarification"
-            answer = state["clarification"]
-        else:
-            steps = [step for step, _ in executions]
-            status = "success" if steps and all(s.status == "success" for s in steps) else "partial"
-            if steps and all(s.status == "insufficient_data" for s in steps):
-                status = "insufficient_data"
-            elif not results:
-                status = "denied" if steps and all(s.status == "denied" for s in steps) else "unavailable"
-            answer = render(results, state["selected"], claims, steps, view)
+        if state.get("ticket_metric"):
+            view.extra_metrics = ["clients." + state["ticket_metric"]]
         warnings.extend(
             [
                 "Model output selects intents only. Answers are composed from validated tool evidence; no free-form model claim is treated as fact.",
@@ -519,8 +602,6 @@ class Supervisor:
         )
         fields = dict(
             request_id=context.request_id,
-            status=status,
-            answer=answer,
             routing=state["routing"],
             routing_model=state.get("routing_model"),
             plan=state["intent"].agents,
@@ -529,10 +610,7 @@ class Supervisor:
             report_scope="selected_records"
             if any(k in state["selected"] for k in ("project_id", "sku_id", "ticket_id"))
             else "client_portfolio",
-            results=results,
-            claims=claims,
             view=view,
-            sources=sources,
             steps=[step for step, _ in executions],
             routing_ms=state["routing_ms"],
             elapsed_ms=(perf_counter() - state["started"]) * 1000,
@@ -541,12 +619,33 @@ class Supervisor:
             warnings=warnings,
         )
         try:
+            claims, sources = merge(results, state["selected"].copy())
+            claims.extend(details(results, state["selected"], view))
+            if state.get("clarification"):
+                status = "denied" if state.get("refusal") else "clarification"
+                answer = state["clarification"]
+            else:
+                steps = [step for step, _ in executions]
+                status = "success" if steps and all(s.status == "success" for s in steps) else "partial"
+                if steps and all(s.status == "insufficient_data" for s in steps):
+                    status = "insufficient_data"
+                elif not results:
+                    status = "denied" if steps and all(s.status == "denied" for s in steps) else "unavailable"
+                answer = render(results, state["selected"], claims, steps, view)
+            fields.update(
+                status=status,
+                answer=answer,
+                results=results,
+                claims=claims,
+                sources=sources,
+                elapsed_ms=(perf_counter() - state["started"]) * 1000,
+            )
             response = Answer.model_validate(fields, context={"authorized": authorized})
-        except ValidationError:
+        except (ValueError, KeyError, TypeError, IndexError, AttributeError):
             # Nothing from a rejected report, including its nested drafts, may reach the caller.
             fields.update(
                 status="unavailable",
-                answer="The report failed evidence verification. No findings were returned.",
+                answer=VERIFICATION_FAILURE,
                 claims=[],
                 sources={},
                 results={},
@@ -575,6 +674,14 @@ class Supervisor:
                 final_status=response.status,
             )
         )
+        # A valid reader envelope alone says nothing about a nested draft or visible
+        # claims. Publish only after verification and audit, without extending hit TTLs.
+        for name, key in state.get("cache_keys", {}).items():
+            if name not in results:
+                with self.cache_lock:
+                    self.cache.pop(key, None)
+            elif not any(step.agent == name and step.cached for step, _ in executions):
+                self._remember(key, authorized[name])
         if (
             self.conversation
             and state.get("remember_selection")

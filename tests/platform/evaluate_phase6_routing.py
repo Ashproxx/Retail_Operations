@@ -102,6 +102,31 @@ def measures(tp, fp, fn):
     }
 
 
+def reader_activity(labels, predictions):
+    """Count successful top-level reader calls separately from denials and cache hits."""
+    if any("steps" not in row for row in predictions.values()):
+        return None  # Legacy predictions contain only the plan and final evidence.
+    attempts, reads, unexpected, affected = Counter(), Counter(), Counter(), set()
+    for key, row in predictions.items():
+        wanted = set(labels[key].split("+"))
+        for step in row["steps"]:
+            attempts[step["status"]] += 1
+            if step["cached"] or step["status"] not in {"success", "insufficient_data"}:
+                continue
+            name = step["agent"]
+            reads[name] += 1
+            if name not in wanted:
+                unexpected[name] += 1
+                affected.add(key)
+    return {
+        "step_status": attempts,
+        "completed_uncached": reads,
+        "outside_reference": unexpected,
+        "affected_questions": sorted(affected),
+        "outside_reference_rate": unexpected.total() / reads.total() if reads else None,
+    }
+
+
 def score(labels, predictions):
     if labels.keys() != predictions.keys() or not labels:
         raise ValueError("Predictions and labels do not cover the same questions.")
@@ -126,6 +151,7 @@ def score(labels, predictions):
 
     return {
         "n": len(labels),
+        "reader_activity": reader_activity(labels, predictions),
         "exact": len(labels) - len(misses),
         "exact_rate": 1 - len(misses) / len(labels),
         "micro": metrics(totals),
@@ -153,6 +179,7 @@ def collect(ask, tasks):
             "routing": result.routing,
             "model": result.routing_model,
             "status": result.status,
+            "steps": [s.model_dump(include={"agent", "status", "cached"}) for s in result.steps],
             "input_tokens": result.input_tokens,
             "output_tokens": result.output_tokens,
             "answer": result.answer,
@@ -189,6 +216,28 @@ def grades(rows, tasks, predictions):
     return counts
 
 
+def review_summary(rows, tasks, predictions, second=None):
+    """Optional binary dimensions supplement, but never replace, a reasoned grade."""
+    report = {"grades": grades(rows, tasks, predictions)}
+    for field in ("relevant", "complete"):
+        if any(field in r for r in rows):
+            if not all(type(r.get(field)) is bool for r in rows):
+                raise ValueError(f"Every case needs a boolean {field} assessment.")
+            report[field] = sum(r[field] for r in rows)
+    if second is not None:
+        other = review_summary(second, tasks, predictions)
+        prior = {r["id"]: r for r in second}
+        if other.keys() != report.keys():
+            raise ValueError("Reviewers must grade the same dimensions.")
+        report["second"] = other
+        report["disagreements"] = {
+            field: sorted(r["id"] for r in rows if r[field] != prior[r["id"]][field])
+            for field in ("grade", "relevant", "complete")
+            if field in rows[0]
+        }
+    return report
+
+
 def write_new(path, rows):
     with path.open("x", encoding="utf-8") as stream:
         json.dump(rows, stream, indent=2, ensure_ascii=False)
@@ -202,8 +251,11 @@ def main():
     action.add_argument("--rescore", action="store_true")
     parser.add_argument("--labels", type=Path)
     parser.add_argument("--grades", type=Path)
+    parser.add_argument("--second-grades", type=Path)
     parser.add_argument("--questions", type=Path, help="Optional fresh reviewer questions without labels")
     args = parser.parse_args()
+    if args.second_grades and not args.grades:
+        parser.error("--second-grades also requires --grades.")
     root = args.directory
     bank = root / "reviewer-questions.json"
     if args.questions and args.rescore:
@@ -243,7 +295,15 @@ def main():
         labels = {key: canonical(value[2]) for key, value in tasks.items()}
         report.update(score(labels, predictions), labels="synthetic development expectations")
     if args.grades:
-        report["answer_review"] = grades(json.loads(args.grades.read_text("utf-8-sig")), tasks, predictions)
+        review = review_summary(
+            json.loads(args.grades.read_text("utf-8-sig")),
+            tasks,
+            predictions,
+            json.loads(args.second_grades.read_text("utf-8-sig")) if args.second_grades else None,
+        )
+        report["answer_review"] = review.pop("grades")
+        if review:
+            report["quality"] = review
     if not args.rescore:
         write_new(root / "score.json", report)
     print(json.dumps(report, indent=2))

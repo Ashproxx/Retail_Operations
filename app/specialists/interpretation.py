@@ -4,6 +4,8 @@ import re
 from decimal import Decimal
 from enum import StrEnum
 
+from app.specialists.notices import Clarification
+
 
 class Topic(StrEnum):
     SUPPORT_TARGET = "high priority support target"
@@ -13,6 +15,7 @@ class Topic(StrEnum):
     ESCALATION = "overdue ticket escalation"
     MEETINGS = "meeting minutes"
     TICKET_HISTORY = "ticket history"
+    TICKET_OPENINGS = "ticket openings"
     AGREEMENTS = "agreement history"
     DEMAND = "demand scenario"
     REPORT = "weekly report"
@@ -28,7 +31,9 @@ class Topic(StrEnum):
     PROJECT_LEAD = "project lead time"
 
 
-def lead_topic(text: str, previous: list[str], selected: dict[str, str], *, pending: bool) -> Topic | None:
+def lead_topic(
+    text: str, previous: list[str], selected: dict[str, str], *, previous_topic: Topic | None
+) -> Topic | None:
     """Only a recognized, single-subject follow-up may inherit the earlier client."""
     phrase = without_selectors(text)
     phrase = re.sub(r"^(?:and |what about |how about |please |i meant? )", "", phrase)
@@ -41,20 +46,33 @@ def lead_topic(text: str, previous: list[str], selected: dict[str, str], *, pend
         "vendor": Topic.SUPPLIER_LEAD,
         "project": Topic.PROJECT_LEAD,
         "project completion": Topic.PROJECT_LEAD,
+        "project task completion": Topic.PROJECT_LEAD,
+        "task completion": Topic.PROJECT_LEAD,
         "task": Topic.PROJECT_LEAD,
         "projects": Topic.PROJECT_LEAD,
     }
-    if pending and phrase in domain:
+    # A demonstrative names a kind of record. Only selected IDs identify the record.
+    phrase = re.sub(
+        r" for (?:this|that|the selected) (?:(?:specific|particular) )?(?:product|item|sku|project)$",
+        "",
+        phrase,
+    )
+    if previous_topic == Topic.LEAD_CHOICE and phrase in domain:
         return domain[phrase]
-    if pending and not phrase and ("sku_id" in selected) != ("project_id" in selected):
-        return Topic.SUPPLIER_LEAD if "sku_id" in selected else Topic.PROJECT_LEAD
+    # Removing the records from "sku-001 at location-2" leaves just "at".
+    # A record reply can resolve the choice or fill in a missing field of a known measure.
+    if selected and phrase in {"", "at", "in", "on", "for", "and", "please", "same"}:
+        if previous_topic in {Topic.SUPPLIER_LEAD, Topic.PROJECT_LEAD}:
+            return previous_topic
+        if previous_topic == Topic.LEAD_CHOICE and ("sku_id" in selected) != ("project_id" in selected):
+            return Topic.SUPPLIER_LEAD if "sku_id" in selected else Topic.PROJECT_LEAD
     if not re.search(r"\blead times?\b", phrase):
         return None
     subject = re.sub(r"\blead times?\b(?: for (?:the )?)?", "", phrase).strip()
     if subject in domain:
         return domain[subject]
     if subject:
-        raise ValueError("For lead time, specify one authorized project or one SKU and location.")
+        raise ValueError(Clarification.LEAD_SCOPE)
     explicit = set()
     if re.search(r"\bsku[- ]?\d+\b", text):
         explicit.add("inventory")
@@ -73,7 +91,7 @@ _GENERIC_WORDS = frozenset(
         "show s tell that the their them these they this those to us was we what when where which "
         "who why will would you your available current done doing enough exposure finish going "
         "left long many much now number progress ready remaining risk soon start status take "
-        "taking time total update yet"
+        "taking time total update yet running late again next week"
     ).split()
 )
 
@@ -234,10 +252,6 @@ _CHANGE = re.compile(
     r"|\bdemand\s+changes?\s+by\s+%"
     rf"|\b(?P<first>{_UP}|{_DOWN})\s+(?:in\s+)?demand\s+(?:(?:by|of)\s+)?%"
 )
-_HELP = (
-    "Give one relative demand change between -50% and +100%, for example 'demand rises by 20%' "
-    "or 'demand -10%'. The scenario covers 14 days."
-)
 
 
 def parse_demand(message: str, *, continuing_scenario: bool = False) -> tuple[float | None, str]:
@@ -254,50 +268,87 @@ def parse_demand(message: str, *, continuing_scenario: bool = False) -> tuple[fl
     hypothetical = re.search(r"\b(what if|simulate|scenario|assuming|suppose|if)\b", text)
     if not percentages:
         if demand and (hypothetical or re.search(rf"\bdemand (?:{_UP}|{_DOWN}|[+\-]?\d+)\b", text)):
-            raise ValueError(_HELP)
+            raise ValueError(Clarification.DEMAND)
         return None, message
     if not (demand or hypothetical):
         return None, message
     amount = _PERCENT.search(text)
     if len(percentages) != 1 or amount is None:
-        raise ValueError(_HELP)
+        raise ValueError(Clarification.DEMAND)
     text = text[: amount.start()] + "%" + text[amount.end() :]
     phrase = _CHANGE.search(text)
     if not phrase:
-        raise ValueError(_HELP)
+        raise ValueError(Clarification.DEMAND)
     sign, number = amount.groups()
     direction = next((word for word in phrase.groups() if word), None)
     decrease = bool(direction and re.fullmatch(_DOWN, direction))
     if direction and sign and (sign == "-") != decrease:
-        raise ValueError(_HELP)
+        raise ValueError(Clarification.DEMAND)
     if not direction and not sign and Decimal(number) != 0:
-        raise ValueError(_HELP)
+        raise ValueError(Clarification.DEMAND)
     change = Decimal(number) / 100
     if decrease or sign == "-":
         change = -change
     if not Decimal("-0.5") <= change <= 1:
-        raise ValueError(_HELP)
+        raise ValueError(Clarification.DEMAND)
     return float(change), text[: phrase.start()] + " demand " + text[phrase.end() :]
+
+
+_SINGLE_STORE = re.compile(
+    r"\b(?:(?:this|that|the|my|our|a|one|single|same|current|selected|specific) (?:store|location)"
+    r"|store[- ]?[23]|location[- ]?[1-3])\b(?: s\b)?",
+    re.I,
+)
+_MULTIPLE_STORES = re.compile(
+    r"\b(?:(?:all|both|across) (?:the |our )?(?:authorized )?(?:stores|locations)"
+    r"|(?:each|every|by|per) (?:store|location))\b",
+    re.I,
+)
+
+
+def requires_item(text: str) -> bool:
+    """Do not replace a missing individual product with an entire store catalogue."""
+    return bool(
+        re.search(
+            r"\b(?:this|that|the selected|the current) (?:(?:specific|particular) )?(?:product|item|sku)\b",
+            text,
+            re.I,
+        )
+    )
+
+
+def requires_store(text: str) -> bool:
+    """An explicit single location is independent of how many SKUs are requested."""
+    return bool(_SINGLE_STORE.search(text))
+
+
+def across_stores(text: str) -> bool:
+    """Only explicit collection wording can clear an inherited store selection."""
+    return bool(_MULTIPLE_STORES.search(text))
 
 
 def scenario_scope(text: str) -> bool:
     """Only a recognized multi-item request can expand the simulation beyond a single SKU."""
-    text = without_selectors(text)
+    if requires_store(text) and across_stores(text):
+        raise ValueError(Clarification.DEMAND_LOCATION)
+    text = without_selectors(_MULTIPLE_STORES.sub(" ", _SINGLE_STORE.sub(" ", text)))
     portfolio = bool(
-        re.search(r"\b(?:(?:which|all|what|across|every) (?:the )?(?:skus|products|items)|portfolio)\b", text)
+        re.search(
+            r"\b(?:(?:which|all|what|across) (?:the |our )?(?:skus|products|items)"
+            r"|every (?:sku|product|item)|portfolio)\b",
+            text,
+        )
     )
     remainder = re.sub(
         r"\b(?:what|if|assuming|assume|simulate|suppose|and|how|about|show|me|please|the|a|an|for|at|on|in|of|by|"
         r"with|over|within|during|next|14 days?|two weeks|will|would|could|do|we|have|enough|which|all|every|across|this|"
-        r"can|store|inventory|stock|skus?|items?|products?|portfolio|demand|scenario|forecast|stockouts?|shortfalls?|"
+        r"can|inventory|stock|skus?|items?|products?|portfolio|demand|scenario|forecast|stockouts?|shortfalls?|"
         r"run|out|short|risk|be|are|go|to|cover|days|last|long|our|happens|change|is|there|see|any|many|much|units|need)\b",
         " ",
         text,
     )
     if remainder.strip() or text.split().count("demand") != 1:
-        raise ValueError(
-            "Specify one client, one SKU and location or 'all SKUs', and one 14-day demand scenario."
-        )
+        raise ValueError(Clarification.DEMAND_SCOPE)
     return portfolio
 
 

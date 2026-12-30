@@ -2,7 +2,7 @@
 
 import re
 
-from app.specialists.contracts import SpecialistResult
+from app.specialists.contracts import SpecialistResult, Strict
 from app.specialists.drafts import verified_draft
 from app.specialists.interpretation import Topic
 from app.specialists.merge import (
@@ -13,6 +13,7 @@ from app.specialists.merge import (
     ticket_status,
     workforce_details,
 )
+from app.specialists.notices import CLARIFICATIONS, VERIFICATION_FAILURE, Refusal
 from app.specialists.project_answers import project_details
 from app.specialists.supervisor_contracts import Answer, Claim, ReportView, Step, quotation_claim
 from app.specialists.weekly_report import report_claim
@@ -149,15 +150,56 @@ def render(
     return "\n".join(lines)
 
 
+def same_evidence(actual, expected) -> bool:
+    """Python equality treats True, 1 and 1.0 as interchangeable, even inside models."""
+    if type(actual) is not type(expected):
+        return False
+    if isinstance(actual, Strict):
+        return same_evidence(vars(actual), vars(expected))
+    if isinstance(actual, dict):
+        return actual.keys() == expected.keys() and all(
+            same_evidence(value, expected[key]) for key, value in actual.items()
+        )
+    if isinstance(actual, list):
+        return len(actual) == len(expected) and all(
+            same_evidence(a, e) for a, e in zip(actual, expected, strict=True)
+        )
+    return actual == expected
+
+
+def _valid_notice(answer: Answer) -> bool:
+    """A route may stop before dispatch, or every dispatched tool may have failed."""
+    if answer.steps:
+        if [step.agent for step in answer.steps] != answer.plan or len(set(answer.plan)) != len(answer.plan):
+            return False
+        failures = {"denied", "timeout", "busy", "unavailable", "invalid"}
+        if any(step.cached or step.status not in failures for step in answer.steps):
+            return False
+    if answer.status == "unavailable" and answer.answer == VERIFICATION_FAILURE:
+        return True
+    if not answer.steps:
+        if answer.status == "clarification":
+            return answer.answer in CLARIFICATIONS
+        return answer.status == "denied" and answer.answer in tuple(Refusal)
+    status = "denied" if all(step.status == "denied" for step in answer.steps) else "unavailable"
+    return answer.status == status and answer.answer == render(
+        {}, answer.selection, [], answer.steps, answer.view
+    )
+
+
 def verify(answer: Answer) -> None:
     """Check a candidate against the specialist outputs, never against its own prose."""
+    if not answer.results:
+        if answer.claims or answer.sources or not _valid_notice(answer):
+            raise ValueError("Unverified response without specialist evidence.")
+        return
     pending = {c.id: c for c in answer.claims}
     if len(pending) != len(answer.claims):
         raise ValueError("Duplicate report field.")
 
     def require(expected: Claim) -> None:
         candidate = pending.pop(expected.id, None)
-        if candidate != expected or type(candidate.value) is not type(expected.value):
+        if not same_evidence(candidate, expected):
             if expected.kind == "quotation":
                 raise ValueError("Quotations and citations must match the original specialist rows.")
             raise ValueError("Unsupported or missing report field.")
@@ -218,7 +260,5 @@ def verify(answer: Answer) -> None:
         require(claim)
     if pending:
         raise ValueError("Unknown report field.")
-    if answer.results and answer.answer != render(
-        answer.results, answer.selection, answer.claims, answer.steps, answer.view
-    ):
+    if answer.answer != render(answer.results, answer.selection, answer.claims, answer.steps, answer.view):
         raise ValueError("Unverified text outside cited claims.")

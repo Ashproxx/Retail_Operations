@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, model_validator
 
 
 class Strict(BaseModel):
@@ -16,9 +16,12 @@ class InventoryQuery(Strict):
     sku_id: str | None = Field(default=None, pattern=r"^sku-\d{3}$")
     location_id: str | None = Field(default=None, pattern=r"^location-[1-3]$")
     demand_change: float | None = Field(default=None, ge=-0.5, le=1.0)
+    stores_only: StrictBool = False
 
     @model_validator(mode="after")
     def scope_selection(self):
+        if self.stores_only and (self.location_id or self.mode == "item"):
+            raise ValueError("A store portfolio cannot select a single location.")
         if self.mode == "item" and (self.sku_id is None or self.location_id is None):
             raise ValueError("Item analysis requires a SKU and location.")
         if self.mode != "item" and self.sku_id is not None:
@@ -106,8 +109,12 @@ class Source(Strict):
     description: str
 
 
+# Keep numbers in their original JSON types. In particular, a boolean is never a count.
+MetricValue = StrictInt | StrictFloat | str | None
+
+
 class Metric(Strict):
-    value: int | float | str | None
+    value: MetricValue
     unit: str
     sources: list[str] = Field(min_length=1)
 
@@ -120,7 +127,7 @@ class Finding(Strict):
 
 class EvidenceRow(Strict):
     kind: str
-    fields: dict[str, int | float | str | bool | None | list[str]]
+    fields: dict[str, MetricValue | StrictBool | list[str]]
     sources: list[str] = Field(min_length=1)
 
 

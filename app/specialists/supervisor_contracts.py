@@ -3,9 +3,9 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, StrictFloat, StrictInt, ValidationInfo, model_validator
+from pydantic import Field, ValidationInfo, model_validator
 
-from app.specialists.contracts import ClientMode, Source, SpecialistResult, Strict
+from app.specialists.contracts import ClientMode, MetricValue, Source, SpecialistResult, Strict
 from app.specialists.interpretation import Topic
 
 Agent = Literal["inventory", "employees", "projects", "clients"]
@@ -38,7 +38,7 @@ class Claim(Strict):
     kind: Literal["summary", "metric", "alert", "recommendation", "quotation", "cross_agent"]
     text: str
     sources: list[str] = Field(min_length=1)
-    value: StrictInt | StrictFloat | str | None = None
+    value: MetricValue = None
     unit: str | None = None
 
 
@@ -94,9 +94,13 @@ class Answer(Strict):
 
     @model_validator(mode="after")
     def cited(self, info: ValidationInfo):
-        from app.specialists.evidence import verify
+        from app.specialists.evidence import same_evidence, verify
 
-        if info.context and "authorized" in info.context and self.results != info.context["authorized"]:
+        if (
+            info.context
+            and "authorized" in info.context
+            and not same_evidence(self.results, info.context["authorized"])
+        ):
             raise ValueError("The report changed its supporting evidence.")
         verify(self)
         for claim in self.claims:

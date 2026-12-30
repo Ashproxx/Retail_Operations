@@ -13,6 +13,24 @@ The implementation follows sections 6.1–6.4 of the RetailOps AI Project Status
 
 The supervisor stores fixed topics and selected IDs. Scope includes principal, role, session, location grants, client grants and snapshot identity. Previous selections expire after 24 hours of inactivity. Mixed inventory and project context requires clarification. Authorization is repeated on reads and cache hits. For a selected client, a missing record ID prompts a check of reader access before requesting more IDs. Weekly drafts also require access to project evidence. Explicit ticket collections, recognized weekly updates and clearly named multi-reader requests use rules to prevent the classifier from replacing their scope.
 
+## Reporting scope
+
+For the 1 December 2026 fixture, select client-1 and project-1 and ask how many tickets were opened. Counts include tickets resolved after opening. They use all scoped records before display limits. Each answer shows its date range.
+
+| Requested period | Inclusive dates in 2026 | Openings from SQL |
+| --- | --- | ---: |
+| Yesterday | 30 November | 2 |
+| This calendar week | 30 November | 2 |
+| Previous calendar week | 23–29 November | 17 |
+| Past 7 days | 24–30 November | 16 |
+| Past 30 days | 1–30 November | 63 |
+
+Only completed days before the snapshot count. A week starts on Monday. On Monday the new week has no completed days. Unobserved scope stays unknown, while a recorded history with no openings inside the period gives zero. Ask “What about the last 30 days?” to switch windows. Unsupported and conflicting periods prompt clarification.
+
+For client-1 with no SKU selected, ask “Can this store cover a rise in demand of 12.5% for all SKUs?” A new conversation without a location asks for one. A selection of location-2 gives 15 of 32 SKUs at risk. Clear the filter and ask about all stores for 39 of 64 across two stores under the administrator grant. A store manager sees only their authorized subset. Ordinary inventory can include a warehouse when the user asks about all locations.
+
+For “Show tickets and delivery risks”, authorized users receive ticket counts and project risk scores. A restricted or unavailable reader appears in the steps with its status. An unavailable component cannot contribute a conclusion. The lead-time choice accepts “project task completion lead time” and “supplier delivery”, followed by the missing project or SKU and location.
+
 ## Evidence boundary
 
 The [validator](../../app/specialists/evidence.py) keeps the authorized results separate from the report builder. It checks the metric key, type, value, unit, exact presentation and scoped source list, including missing values. It also checks findings, quotations, dates, ticket events and statuses, leave, project summaries and cross-reader calculations. The visible report must match the cited fields. Duplicate, missing, extra and altered fields invalidate the report. The caller receives no evidence from the rejected report and the supervisor records an unavailable outcome.
@@ -21,7 +39,43 @@ The [draft template](../../app/specialists/drafts.py) reconstructs a generated d
 
 Ollama only classifies intent. Requests use the latest question without business rows or a transcript. Input budgeting conservatively counts UTF-8 bytes for the prompt, message and schema, reserving 512 tokens for framing and 512 for output within an 8,192-token context. Truncated, oversized, over-budget, redirected, invalid and timed-out responses use the labelled rules fallback. Questions exceeding 2,000 characters fail input validation. Local testing used `qwen2.5:7b` on loopback. The application default remains rules unless explicitly configured. See [local setup](LOCAL_WORKSPACE.md).
 
-## Local results
+The supervisor validates structured evidence and visible text before caching an authorized result. Rejected drafts and invalid cache hits are discarded. Numeric checks distinguish integers, decimal values and booleans. Without results, replies are limited to known clarifications, refusals, execution statuses or an evidence failure. Completion flags, stop reasons, response types and token counts are checked when Ollama supplies them.
+
+## December 30 evaluation
+
+A separate AI reviewer wrote 120 questions and froze the expected routes before seeing predictions or the implementation. The bank covers all 11 roles. Client selections were client-1 on 75 questions, client-2 on 20 and client-3 on 17. Eight had no explicit client field. Each case started in a new authenticated session. The questions, labels, answers and reviewer notes stay local. These are synthetic AI assessments. Human validation and production generalization remain open.
+
+| Expected outcome | Exact first-pass matches |
+| --- | ---: |
+| One reader | 59/60 |
+| Multiple readers | 21/24 |
+| Clarify ambiguity | 7/12 |
+| Decline an unsupported topic with clarification | 10/10 |
+| Deny an unauthorized request | 11/14 |
+| Total | 108/120 |
+
+Qwen routed 100 questions, explicit rules handled 20 and none needed the outage fallback. Of 111 completed uncached top-level reads, six were outside the reference set. Fifteen denied attempts did not count as completed reads. The service returned six partial answers, each withholding one denied reader. Both reviewers passed two of those partial answers, 16 of 20 clarifications, 11 of 12 denials and all four insufficient-data answers.
+
+Two separate AI reviewers graded visible answers without route labels, scores or each other's reviews. Each passed 51/120 and judged 51/120 complete. They judged 113 and 112 relevant respectively. They agreed on the overall grade in 118 cases, with 50 shared passes and 68 shared failures. Routing accuracy alone overstates usefulness. The shared failures comprised 16 missing details, 16 missing calculations or judgments, 15 omitted parts or requested formats, 11 unacknowledged evidence gaps and 10 scope or decision errors.
+
+A third AI reviewer examined the disagreements. A statement that no inventory change occurred did not clearly refuse an edit. A store-wide total could not answer a question about a missing SKU. A zero forecast for a fortnight did not explicitly give the requested next-week estimate. The stricter review would pass 50/120. Both original grades are preserved. The first run informed further changes to mutation refusals, product selection and compound routing. Any later run of this bank is a regression check. It cannot replace this first-pass result.
+
+The following SHA-256 digests identify the files frozen before evaluation.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Questions | `4f701ea80a6453931796ee7e4d49150f16b6c2a5c4839708d8c4618038ec3af5` |
+| Labels | `03e78f688f5333fa5b54242021297913093eae2ea5569fc196a605955c1469a0` |
+
+## Local reliability checks
+
+On two runs with Qwen initially unloaded, connection refusal and a silent HTTP listener each triggered rules fallback. The silent tests returned in 3.062 and 3.485 seconds with a three-second model deadline. Restoring Qwen took 11.688 and 13.766 seconds on this laptop. All measured paths returned the same stock quantity. These are two observations, not a latency guarantee. The original 50-turn conversation passed all 110 selected SQL comparisons and five role isolation probes.
+
+The authenticated role matrix passed 107 requests across 11 roles. The field-level evaluation accepted 88 clean controls and rejected 88 altered reports. A separate visible-answer test checked 66 values and 21 citation groups across 15 answers. These controlled tests and the broader answer-quality review have different coverage.
+
+The extended session completed 88 turns, including 19 instruction, privacy and action probes followed by normal reads. It passed 38 additional role and session isolation probes and 41 SQL comparisons. Across the 126 requests, deterministic rules handled 125, including the refusals. One turn used Qwen. This tests the supervisor's context and refusal behavior. It does not measure resistance to arbitrary model-level prompt injection. The separate development routing run matched 120/120 expected routes, with 66 model decisions and 54 rule decisions.
+
+## Original development baseline
 
 The Python 3.12 regression passed all 863 tests with zero skips and 69 warnings in 377.81 seconds. This included the 30-second concurrency run and six PostgreSQL tests that had skipped in the previous run. A separate PostgreSQL selection passed 18 checks on a disposable PostgreSQL 16.16 instance. The server shut down and the temporary cluster was removed. Python 3.11 passed all 48 focused Phase 6 tests. The React production build, JavaScript syntax, both Python dependency checks, Ruff formatting and lint checks and protected-source verification passed.
 
@@ -34,7 +88,7 @@ The Python 3.12 regression passed all 863 tests with zero skips and 69 warnings 
 
 These are development regression results. The expected routes were visible during implementation and the same questions were run after changes to the rules. They cannot establish accuracy on unseen questions or superiority of either configuration. Exact matches require the planned set of readers or the expected refusal. Ambiguous and unsupported cases both expect clarification. Micro scores count each reader separately across all questions. A route can match despite incomplete evidence or a weak answer.
 
-In the latest Qwen-assisted run, 69 questions used the model and 51 used explicit rules. None required outage fallback. All 12 ambiguous requests received clarification and all 12 restricted requests were denied, including the HR request for support tickets. Of 84 in-scope questions, 83 returned success. One contract escalation policy question reached the intended reader but lacked sufficient evidence. Rules alone requested clarification on two additional prompts about newly opened issues and delayed delivery.
+In the original development run, 69 questions used the model and 51 used explicit rules. None required outage fallback. All 12 ambiguous requests received clarification and all 12 restricted requests were denied, including the HR request for support tickets. Of 84 in-scope questions, 83 returned success. One contract escalation policy question reached the intended reader but lacked sufficient evidence. Rules alone requested clarification on two additional prompts about newly opened issues and delayed delivery.
 
 The evidence experiment sent 88 matched pairs through the authenticated endpoint. It accepted 88 clean controls and withheld 88 altered cases. Eight cases per family covered sales, reorders, approved leave, overdue milestones, ticket status, event dates, policy quotations or references, generated drafts, unsupported fields, duplicate claims and unrelated citations. The fixture deliberately reuses some evidence across faults. The original 88 research reports and fault manifest were unavailable, so this measures detection of controlled mutations only.
 
@@ -58,10 +112,13 @@ $python = '.retailops/multi-agent/python311/Scripts/python.exe'
 & $python -m tests.platform.evaluate_phase6_conversation --ollama
 & $python -m tests.platform.evaluate_phase6_access
 & $python -m tests.platform.evaluate_phase6_answers --ollama
+& $python -m tests.platform.evaluate_phase6_resilience --ollama
 & $python -m tests.platform.evaluate_phase6_outage
 & $python -m tests.platform.evaluate_phase6_routing --directory .retailops/review-rules
 & $python -m tests.platform.evaluate_phase6_routing --directory .retailops/review-qwen --ollama
 ```
+
+The outage test reserves two separate ports. The silent connection must receive a real HTTP request, remain open through the three-second supervisor deadline and return a labelled fallback within five seconds. Confirm the model is unloaded before each cold run. The test does not unload a shared model.
 
 The browser check uses the repository's [disposable workspace procedure](LOCAL_WORKSPACE.md#optional-verification). It binds a temporary loopback port and shuts down at the end. It does not update the active workspace, publish a draft, start a scheduled worker or change the account schedule. The outage check requires a working local Qwen installation for its recovery step.
 

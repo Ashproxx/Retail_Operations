@@ -17,9 +17,39 @@ class DeterministicProvider:
         return "Deterministic evidence summary: " + facts
 
 
+def _chat_content(
+    result: dict, *, max_chars: int, max_output_tokens: int, max_input_tokens: int | None = None
+) -> str:
+    """Accept omitted completion metadata, but require success when supplied."""
+    if (
+        not isinstance(result, dict)
+        or "error" in result
+        or result.get("done", True) is not True
+        or result.get("done_reason", "stop") != "stop"
+    ):
+        raise ValueError("Incomplete model response")
+    for field, limit in (("prompt_eval_count", max_input_tokens), ("eval_count", max_output_tokens)):
+        count = result.get(field, 0)
+        # JSON booleans are not token counts, even though bool subclasses int.
+        if type(count) is not int or count < 0 or (limit is not None and count > limit):
+            raise ValueError("Invalid model token count")
+    message = result.get("message")
+    if (
+        not isinstance(message, dict)
+        or message.get("role", "assistant") != "assistant"
+        or message.get("tool_calls") not in (None, [])
+    ):
+        raise ValueError("Invalid model message")
+    content = message.get("content")
+    if not isinstance(content, str) or not content.strip() or len(content) > max_chars:
+        raise ValueError("Invalid model content")
+    return content
+
+
 class OllamaProvider:
     CONTEXT_TOKENS = 8192
     RESPONSE_TOKENS = 512
+    DRAFT_TOKENS = 256
     TEMPLATE_RESERVE = 512
 
     def __init__(self, url: str, model: str, timeout: float = 20, transport=None):
@@ -73,19 +103,14 @@ class OllamaProvider:
                         if len(content) > 65536:
                             raise ValueError("Oversized model response")
                 result = json.loads(content)
-                if (
-                    result.get("done") is False
-                    or result.get("done_reason") == "length"
-                    or result.get("message", {}).get("tool_calls")
-                    or result.get("eval_count", 0) > self.RESPONSE_TOKENS
-                    or result.get("prompt_eval_count", 0) > self.CONTEXT_TOKENS - self.RESPONSE_TOKENS
-                ):
-                    raise ValueError("Incomplete or out-of-budget model response")
-                value = result["message"]["content"]
-                if not isinstance(value, str) or not value.strip() or len(value) > 16000:
-                    raise ValueError("Invalid model response")
+                _chat_content(
+                    result,
+                    max_chars=16000,
+                    max_output_tokens=self.RESPONSE_TOKENS,
+                    max_input_tokens=self.CONTEXT_TOKENS - self.RESPONSE_TOKENS,
+                )
                 return result
-        except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
+        except (httpx.HTTPError, ValueError, TypeError, RecursionError):
             raise ComponentUnavailableError("Local structured provider unavailable") from None
 
     async def draft(self, facts: str) -> str:
@@ -107,15 +132,12 @@ class OllamaProvider:
                             },
                             {"role": "user", "content": facts},
                         ],
-                        "options": {"temperature": 0, "num_predict": 256},
+                        "options": {"temperature": 0, "num_predict": self.DRAFT_TOKENS},
                     },
                 )
                 result.raise_for_status()
-                text = result.json()["message"]["content"]
-                if not isinstance(text, str) or not text.strip() or len(text) > 20000:
-                    raise ValueError("Invalid provider response")
-                return text
-        except (httpx.HTTPError, ValueError, KeyError, TypeError):
+                return _chat_content(result.json(), max_chars=20000, max_output_tokens=self.DRAFT_TOKENS)
+        except (httpx.HTTPError, ValueError, TypeError, RecursionError):
             raise ComponentUnavailableError("Local provider unavailable") from None
 
 
