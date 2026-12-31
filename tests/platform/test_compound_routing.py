@@ -130,3 +130,44 @@ def test_recognized_measurements_keep_compound_routes(setup, message, plan):
     )
     assert reply.status == "success" and reply.plan == plan
     supervisor.model.structured.assert_not_awaited()
+
+
+def test_missing_project_or_conversation_comparison_cannot_fall_back_to_an_overview(setup):
+    supervisor, _ = setup
+    supervisor.model = AsyncMock()
+    for text in (
+        "Show deadlines on the project I selected.",
+        "What changed since our last chat?",
+        "Show the chosen project milestones.",
+    ):
+        answer = run(supervisor, Question(message=text, client_id="client-1"))
+        assert answer.status == "clarification" and not answer.steps and not answer.sources
+    supervisor.model.structured.assert_not_awaited()
+
+
+def test_compound_stock_and_dated_attendance_have_independent_sources(setup):
+    supervisor, _ = setup
+    request = Question(
+        message="Show stock against the reorder point and yesterday's staff attendance.",
+        client_id="client-1",
+        project_id="project-1",
+        sku_id="sku-001",
+        location_id="location-2",
+    )
+    answer = run(supervisor, request)
+    assert answer.status == "success" and answer.plan == ["inventory", "employees"]
+    assert "attendance_hours_yesterday:" in answer.answer and "2026-11-30" in answer.answer
+    assert "recorded_attendance_hours:" not in answer.answer
+    assert "reorder_point:" in answer.answer
+    partial = run(supervisor, request, ctx(Role.HR_ADMIN))
+    assert partial.status == "partial" and set(partial.results) == {"employees"}
+    assert "inventory: denied" in partial.answer
+
+
+def test_attendance_does_not_enable_unverified_previous_day_sales(setup):
+    supervisor, _ = setup
+    reply = run(
+        supervisor, Question(message="Show yesterday's staff attendance and sales.", client_id="client-1")
+    )
+    assert reply.status == "clarification" and "sales separately" in reply.answer
+    assert not reply.steps and not reply.sources

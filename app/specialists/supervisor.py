@@ -37,7 +37,7 @@ from app.specialists.interpretation import (
     requires_store,
     scenario_scope,
 )
-from app.specialists.merge import merge
+from app.specialists.merge import merge, previous_attendance
 from app.specialists.notices import VERIFICATION_FAILURE, Clarification, Refusal
 from app.specialists.registry import Registry, audited
 from app.specialists.routing import (
@@ -147,7 +147,15 @@ class Supervisor:
             ticket_metric, period_problem = ticket_period_follow_up(question.message)
             period_reply = bool(ticket_metric)
         problem = problem or period_problem
-        daily = not ticket_metric and bool(
+        dated_attendance = previous_attendance(question.message)
+        if (
+            dated_attendance
+            and not (problem or refusal)
+            and re.search(r"\b(?:sales|revenue|units sold)\b", question.message, re.I)
+        ):
+            # A dated attendance question cannot bypass the current sales snapshot guard.
+            problem = Clarification.DAILY_ONLY
+        daily = not (ticket_metric or dated_attendance) and bool(
             re.search(r"\b(?:yesterday|previous[ -]day)\b", question.message, re.I)
         )
         if daily and not problem and not refusal:
@@ -220,6 +228,28 @@ class Supervisor:
                 problem = Clarification.DAILY_ONLY
             else:
                 intent = Intent(agents=["inventory"])
+        if not problem and not refusal:
+            if re.search(
+                r"\bsince (?:our |the |my )?(?:last |previous |earlier )?(?:conversation|chat|discussion)\b",
+                intent_text,
+            ):
+                problem = Clarification.COMPARE
+            if (
+                "projects" in intent.agents
+                and re.search(
+                    r"\b(?:(?:this|that|selected|chosen|same|current) project|project (?:i|we) (?:picked|selected|chose))\b",
+                    intent_text,
+                )
+                and "project_id" not in chosen
+            ):
+                last = prior["selection"] if prior else {}
+                if last.get("project_id") and chosen.get("client_id", last.get("client_id")) == last.get(
+                    "client_id"
+                ):
+                    chosen = {**{k: v for k, v in last.items() if k in {"client_id", "project_id"}}, **chosen}
+                    follow_up = True
+                else:
+                    problem = Clarification.PROJECT_SELECTION
         topic = None
         focus = None
         all_projects = False
@@ -383,6 +413,7 @@ class Supervisor:
             problem = Clarification.SUBJECT
         if (
             not daily
+            and not dated_attendance
             and not problem
             and not refusal
             and not follow_up_used

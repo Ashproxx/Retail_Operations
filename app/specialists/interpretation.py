@@ -240,12 +240,17 @@ def without_selectors(text: str) -> str:
     return " ".join(re.sub(r"\b(?:client|project|sku|location|ticket)[- ]?\d+\b", " ", text).split())
 
 
-_UP = r"increases?|rises?|grows?|jumps?|surges?|spikes?|up|higher|more|growth"
-_DOWN = r"decreases?|drops?|falls?|declines?|down|lower|less|reduction"
+_UP = r"increase[sd]?|rises?|rose|grows?|grew|jump(?:s|ed)?|surge[sd]?|spike[sd]?|up|higher|more|growth"
+_DOWN = r"decrease[sd]?|drop(?:s|ped)?|falls?|fell|decline[sd]?|down|lower|less|reduction"
+_FRACTION = re.compile(
+    r"\b(?:(?:a|one)[ -](?P<quarter>quarter)|(?:(?:a|one)[ -])?(?P<half>half)|three[ -](?P<quarters>quarters))\b"
+    r"(?!\s+(?:of|units?|days?|weeks?|months?|years?)\b)"
+)
+_FRACTION_PERCENT = {"quarter": "25%", "half": "50%", "quarters": "75%"}
 _PERCENT = re.compile(r"(?<![\w.,+\-])([+\-]?)\s*(\d{1,3}(?:\.\d{1,4})?)\s*(?:%|percent\b)")
 _CHANGE = re.compile(
     r"\bdemand\s+(?:is\s+)?%\s+(?P<relative>higher|lower)\b"
-    rf"|\bdemand\s+(?:(?:is|goes|will|would)\s+)?(?:(?P<after>{_UP}|{_DOWN})\s+(?:by\s+)?)?%"
+    rf"|\bdemand\s+(?:(?:is|goes|went|will|would)\s+)?(?:(?P<after>{_UP}|{_DOWN})\s+(?:by\s+)?)?%"
     rf"|%(?:\s+|-)(?P<before>{_UP}|{_DOWN})\s+(?:in\s+)?demand\b"
     rf"|%(?:\s+|-)demand\s+(?P<last>{_UP}|{_DOWN})\b"
     r"|%\s+demand(?:\s+change)?\b"
@@ -263,8 +268,11 @@ def parse_demand(message: str, *, continuing_scenario: bool = False) -> tuple[fl
         )
         if repeat:
             text = "demand " + repeat[1]
-    percentages = re.findall(r"%|\bpercent(?:age)?\b|(?<=\d)percent\b", text)
     demand = re.search(r"\bdemand\b", text)
+    if demand:
+        # Keep mixed amounts, missing directions and out-of-range changes on the same validation path.
+        text = _FRACTION.sub(lambda m: _FRACTION_PERCENT[m.lastgroup], text)
+    percentages = re.findall(r"%|\bpercent(?:age)?\b|(?<=\d)percent\b", text)
     hypothetical = re.search(r"\b(what if|simulate|scenario|assuming|suppose|if)\b", text)
     if not percentages:
         if demand and (hypothetical or re.search(rf"\bdemand (?:{_UP}|{_DOWN}|[+\-]?\d+)\b", text)):
@@ -332,6 +340,7 @@ def scenario_scope(text: str) -> bool:
     if requires_store(text) and across_stores(text):
         raise ValueError(Clarification.DEMAND_LOCATION)
     text = without_selectors(_MULTIPLE_STORES.sub(" ", _SINGLE_STORE.sub(" ", text)))
+    text = re.sub(r"\b(?:for|during) (?:a |the |our )?promotion\b|\bthat (?:do to|affect)\b", " ", text)
     portfolio = bool(
         re.search(
             r"\b(?:(?:which|all|what|across) (?:the |our )?(?:skus|products|items)"

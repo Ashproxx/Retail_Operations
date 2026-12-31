@@ -38,6 +38,8 @@ class Clarification(StrEnum):
     DEMAND_SCOPE = "Specify one client, one SKU and location or 'all SKUs', and one 14-day demand scenario."
     DEMAND_SKU = "Clear the selected SKU to simulate all SKUs, or ask about one item."
     DEMAND_RESTATE = "Restate the relative demand change for this scenario, or request plain inventory."
+    COMPARE = "Which records and dates should I compare? I retain authorized selections, not a history of earlier answers."
+    PROJECT_SELECTION = "Select one authorized project ID for this question, or ask about all projects."
     PROJECT_SCOPE = "Select Whole client to compare projects, or ask about the selected project."
     NO_SELECTION = (
         "No current authorized conversation selection is available. Restate the client and question."

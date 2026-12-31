@@ -8,6 +8,8 @@ The current branch is [`phase-6`](https://github.com/Ashproxx/Retail_Operations/
 - Ask “Can this store cover a rise in demand of 12.5% for all SKUs?” with a store selected in **Narrow inventory analysis**. Without a clear current or prior store, the assistant asks for one before querying. Ask about all authorized stores with the location filter cleared for a portfolio calculation. “All stores” excludes the shared warehouse. “All locations” includes it in ordinary inventory totals where authorized. An individual product request needs a SKU and location and cannot use the whole store as a substitute.
 - For “What is the lead time?”, specify “project task completion lead time for project-1” or “supplier delivery” followed by “sku-001 at location-2”. Follow-ups use the current authorized conversation.
 - “Show tickets and delivery risks” requests both Client Relations and Projects. Each reader checks access separately. Partial answers identify unavailable or restricted readers and retain only authorized evidence. Support backlog questions use the ticket collection. Requests to change stock or close a ticket are refused before dispatch. Explicit combinations such as units sold and ticket counts retain both readers.
+- A stock and previous-day attendance question includes the dated hours for the authorized staff. Tests compare the hours with the scoped SQL rows and keep a complete day available when older history is missing. The assistant asks for a project if a request refers to a missing selection. A comparison with an earlier conversation requires the records and dates to compare. Previous-day sales remain separate from attendance to protect the sales snapshot date.
+- For a promotion scenario, “demand rose by a quarter” gives a 25% relative change.
 
 A specialist result enters the session cache only after its combined report passes evidence validation and audit. A rejected draft is discarded so the next request reads fresh evidence.
 
@@ -17,7 +19,7 @@ The [extended conversation check](tests/platform/evaluate_phase6_resilience.py) 
 
 The [routing evaluation](tests/platform/evaluate_phase6_routing.py) records actual reader steps in addition to planned routes. Its score shows completed uncached reads outside the frozen reference set. Denied steps, cache hits and incomplete calls are excluded from that rate. Two independent answer review files can be compared with `--grades` and `--second-grades` to identify differences in relevance, completeness and overall grades.
 
-The [first frozen evaluation](docs/multi-agent/PHASE_6.md#december-30-evaluation) matched 108 of 120 expected routes. Each of two separate AI reviewers passed 51 answers. The priorities for follow-up are missing details, time windows, calculations and incomplete multi-part answers. After fixes, a regression run on those same questions matched 116/120 routes. The revised answers have no new independent quality grades. Human review remains open.
+The [first frozen evaluation](docs/multi-agent/PHASE_6.md#december-30-evaluation) matched 108 of 120 expected routes. Each of two separate AI reviewers passed 51 answers. The priorities for follow-up are missing details, time windows, calculations and incomplete multi-part answers. The same questions reached 116/120 and then 120/120 after fixes. Those repeat scores measure regression coverage. The latest visible answers received 61 and 62 passes by carrying forward ratings for unchanged text. Human review remains open.
 
 ## Phase 5 · Client Relations and RAG
 

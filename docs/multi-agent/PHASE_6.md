@@ -60,7 +60,7 @@ Two separate AI reviewers graded visible answers without route labels, scores or
 
 A third AI reviewer examined the disagreements. A statement that no inventory change occurred did not clearly refuse an edit. A store-wide total could not answer a question about a missing SKU. A zero forecast for a fortnight did not explicitly give the requested next-week estimate. The stricter review would pass 50/120. Both original grades are preserved. The first run informed further changes to mutation refusals, product selection and compound routing. Any later run of this bank is a regression check. It cannot replace this first-pass result.
 
-On a repeat of the same 120 questions after the fixes, 116 routes matched and 2 of 109 completed uncached reads fell outside the reference set. The four remaining differences involved fractional demand wording, mixed previous-day attendance and stock, a presumed project selection and an unspecified earlier conversation. The repeat used 94 model and 26 rule decisions. The revised answers have not been graded independently.
+On a repeat of the same 120 questions after the fixes, 116 routes matched and 2 of 109 completed uncached reads fell outside the reference set. The four remaining differences involved fractional demand wording, mixed previous-day attendance and stock, a presumed project selection and an unspecified earlier conversation. The repeat used 94 model and 26 rule decisions. The following section describes subsequent reviews.
 
 The following SHA-256 digests identify the files frozen before evaluation.
 
@@ -68,6 +68,14 @@ The following SHA-256 digests identify the files frozen before evaluation.
 | --- | --- |
 | Questions | `4f701ea80a6453931796ee7e4d49150f16b6c2a5c4839708d8c4618038ec3af5` |
 | Labels | `03e78f688f5333fa5b54242021297913093eae2ea5569fc196a605955c1469a0` |
+
+## Follow-up verification
+
+The supervisor distinguishes relative fractions in demand scenarios from calendar periods. A quarter means 25% and half means 50%. The existing demand bounds and scope requirements still apply. A combined stock and previous-day attendance request now checks each reader separately. Attendance hours carry the previous calendar date and require one valid record per authorized employee. Requests referring to an unselected project or an unspecified earlier conversation prompt for clarification.
+
+A local follow-up review reused grades for 89 unchanged answer packets and regraded the 31 changed packets independently. This yielded 57 and 58 passes on the 116-route regression. The remaining disagreement was whether an 18-day historical supplier lead time constitutes a restock estimate. It does not establish a scheduled arrival. These grades do not apply to later revisions.
+
+The last repeat matched 120/120 routes, with 92 Qwen decisions and 28 rule decisions. All 110 completed uncached top-level reads matched a requested reader. The folded score counts the reference routes for partial answers even if one reader was denied. Eight visible replies changed from the previous run. Two fresh AI reviewers each passed six of the eight. They flagged a missing attendance completeness assessment and an omitted meeting summary. Combining these grades with prior grades on the 112 unchanged answer texts gives 61 and 62 passes. The underlying evidence changed in 50 packets, so this is a comparison of visible replies only. It is not a fresh measurement of evidence quality or generalization.
 
 ## Local reliability checks
 

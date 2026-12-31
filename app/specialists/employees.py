@@ -300,6 +300,23 @@ class EmployeeAgent(StaffingSnapshot):
                 "assignments",
             )
         attendance = [r for r in observations if r["kind"] == "attendance"]
+        yesterday = (self.as_of - timedelta(days=1)).isoformat()
+        previous = [r for r in attendance if r["data"].get("date") == yesterday]
+        if previous:
+            sources["previous_day"] = Source(
+                record_ids=sorted(r["id"] for r in previous),
+                description=f"Attendance records for the scoped roster on {yesterday}",
+            )
+        metric(
+            "attendance_hours_yesterday",
+            sum(r["data"]["hours"] for r in previous)
+            if matches_ids([r["data"].get("employee_id") for r in previous], staff)
+            and all(hours(r["data"].get("hours")) and r["data"]["hours"] <= 24 for r in previous)
+            else None,
+            f"hours of recorded attendance on {yesterday}",
+            "staff",
+            "previous_day" if previous else "calendar",
+        )
         expected = {
             (p["id"], (self.as_of - timedelta(days=i)).isoformat()) for p in staff for i in range(1, 31)
         }
@@ -315,7 +332,7 @@ class EmployeeAgent(StaffingSnapshot):
             and len(attendance) == len(expected)
             and all(hours(r["data"].get("hours")) for r in attendance)
             else None,
-            "hours in recorded attendance window",
+            "hours of recorded attendance over the previous 30 days",
             "calendar",
         )
         overloaded = [r for r in staff if planned[r["id"]] > r["data"]["capacity_hours_week"]]

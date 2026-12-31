@@ -148,6 +148,19 @@ def capacity_gap(results: dict[str, SpecialistResult], selected: dict[str, str])
     return claims
 
 
+def previous_attendance(message: str) -> bool:
+    """Bind the day to attendance, so yesterday's sales do not change the staffing window."""
+    day = r"(?:yesterday|previous[ -]day)"
+    return bool(
+        re.search(
+            rf"\b(?:{day}(?:['’]s)?\s+(?:(?:staff|employee|team|workforce)\s+)?attendance"
+            rf"|attendance(?:\s+hours)?\s+(?:(?:for|on)\s+)?(?:the\s+)?{day})\b",
+            message,
+            re.I,
+        )
+    )
+
+
 def requested_metrics(message: str) -> set[str]:
     """Include the requested measures in the visible answer as well as its structured claims."""
     measures = {
@@ -171,7 +184,9 @@ def requested_metrics(message: str) -> set[str]:
             ),
         },
         "employees": {
-            "attendance": ("recorded_attendance_hours",),
+            "attendance": (
+                "attendance_hours_yesterday" if previous_attendance(message) else "recorded_attendance_hours",
+            ),
             "holidays?|capacity|availability|available": ("holiday_workdays_next_7", "next_7_day_capacity"),
             "available|availability": ("min_available_people_next_7", "max_available_people_next_7"),
             "billable": ("billable_share", "allocation_history_weeks"),
