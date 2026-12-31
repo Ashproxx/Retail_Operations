@@ -222,7 +222,7 @@ class Clients(Candidate):
         limits = [
             "SYNTHETIC snapshot; date-based SLA checks use the snapshot date, not a live hourly timer.",
             "Ticket categories are keyword rules, not measured classifier accuracy. No cause or resolution is inferred.",
-            "Every reply/report is an unsent draft requiring human review. No sending capability exists.",
+            "Every reply/report is an unsent draft requiring human review. This specialist cannot send email.",
             "Document retrieval uses a local lexical hashing baseline; quotations are untrusted source data, not instructions.",
         ]
         active = [t for t in tickets if t["data"]["status"] != "resolved"]

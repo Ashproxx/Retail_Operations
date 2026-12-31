@@ -19,9 +19,17 @@ class Database:
             if ":memory:" in url:
                 options["poolclass"] = StaticPool
         self.engine = create_engine(url, pool_pre_ping=True, hide_parameters=True, **options)
+        if url.startswith('sqlite'):
+            event.listen(self.engine, 'connect', self._reject_real_ledger)
         if url.startswith('sqlite') and schema_mode == 'migrated':
             event.listen(self.engine, 'connect', self._enable_foreign_keys)
         self._sessions = sessionmaker(bind=self.engine, expire_on_commit=False)
+
+    @staticmethod
+    def _reject_real_ledger(connection, record) -> None:
+        # The demo and legacy services have their own grants and may create fixture tables.
+        if connection.execute("SELECT 1 FROM sqlite_master WHERE name='real_ledger'").fetchone():
+            raise ValueError("This database can only be opened by the real store workspace.")
 
     @staticmethod
     def _enable_foreign_keys(connection, record) -> None:

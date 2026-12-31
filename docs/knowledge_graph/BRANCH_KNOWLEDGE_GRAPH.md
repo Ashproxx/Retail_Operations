@@ -1,5 +1,7 @@
 # Integrated knowledge graph
 
+The `phase-7` delta adds the real supervisor and ledger. Both the signed POS route and the authenticated store page use one transactional writer. The synthetic client inbox connects to an explicit reviewer command and the shared STARTTLS transport. No assistant tool can dispatch messages. Historical graph counts below exclude this delta.
+
 528 nodes / 846 edges. M13 INCOMPLETE; 95% weighted completion. See `docs/integration/REPORT.md` for validation and blockers. Source records are immutable under `docs/integration/sources/`; their milestone statements are historical.
 
 # Integrated architecture

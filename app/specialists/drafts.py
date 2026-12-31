@@ -12,6 +12,13 @@ def verified_draft(result: SpecialistResult, project_id: str | None, tone: str) 
     return drafts == [draft_row(result.as_of, project_id, tone, result.metrics, result.rows)]
 
 
+def email_body(verified_body: str) -> str:
+    """Prepare client-facing text before review. Dispatch never changes the saved body."""
+    return verified_body.removeprefix("DRAFT — SYNTHETIC — NOT SENT\n").replace(
+        " Review the cited ticket evidence before agreeing any next steps.", ""
+    )
+
+
 def draft_row(
     as_of: date, project_id: str | None, tone: str, metrics: dict[str, Metric], rows: list[EvidenceRow]
 ) -> EvidenceRow:

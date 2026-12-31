@@ -8,7 +8,7 @@ from app.integration.config import RuntimeSettings
 from app.services.database_service import Database
 
 
-def load(path, mapping):
+def read_rows(path):
     if path.stat().st_size > 20_000_000: raise ValueError('File limit is 20 MB')
     if path.suffix.lower() == '.csv':
         with path.open(encoding='utf-8-sig', newline='') as f:
@@ -22,14 +22,21 @@ def load(path, mapping):
     if not rows or len(rows)>10001: raise ValueError('Supply a header and at most 10000 observations')
     headers = [str(x or '').strip() for x in rows[0]]
     if len(headers)>100 or len(headers)!=len(set(headers)): raise ValueError('Duplicate or too many headers')
-    if not set(mapping)<=set(Observation.model_fields): raise ValueError('Unknown target column')
-    if not set(mapping.values())<=set(headers): raise ValueError('Mapped source column is absent')
     result = []
     for values in rows[1:]:
         if not any(v is not None and v!='' for v in values): continue
         if len(values)!=len(headers): raise ValueError('Ragged row')
         if any(isinstance(v,str) and v.startswith('=') for v in values): raise ValueError('Formula cells are unsupported')
-        original = dict(zip(headers,values))
+        result.append(dict(zip(headers,values)))
+    return headers, result
+
+
+def load(path, mapping):
+    headers, rows = read_rows(path)
+    if not set(mapping)<=set(Observation.model_fields): raise ValueError('Unknown target column')
+    if not set(mapping.values())<=set(headers): raise ValueError('Mapped source column is absent')
+    result = []
+    for original in rows:
         mapped = {target:original[source] for target,source in mapping.items()}
         for field,value in list(mapped.items()):
             if hasattr(value,'date') and field=='date':mapped[field]=value.date().isoformat()

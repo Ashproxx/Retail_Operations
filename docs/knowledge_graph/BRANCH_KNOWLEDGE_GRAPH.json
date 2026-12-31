@@ -1,4 +1,13 @@
 {
+  "phase_7_delta": {
+    "base": "1bc10d0784a7a9dbab808500dbd71b9e837286ec",
+    "branch": "phase-7",
+    "paths": [
+      ["POS webhook or store entry", "Ledger.record", "real SQLite ledger", "RealSupervisor"],
+      ["synthetic clients", "Inbox.change", "Inbox.dispatch", "allowlisted Gmail STARTTLS"]
+    ],
+    "delivery_default": "local"
+  },
   "scope": "human-approved integration candidate",
   "status": "M13 INCOMPLETE / 95%",
   "nodes": [

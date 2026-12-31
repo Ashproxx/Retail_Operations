@@ -1,15 +1,29 @@
 """HTTP draft contracts with no database-model import side effects."""
 
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, model_validator
+from pydantic import Field, StrictBool, model_validator
 
 from app.specialists.contracts import ClientQuery, Strict
+
+Address = Annotated[
+    str,
+    Field(
+        max_length=254, pattern=r"^[a-zA-Z0-9_+%-]+(?:\.[a-zA-Z0-9_+%-]+)*@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$"
+    ),
+]
+
+
+class DispatchDraft(Strict):
+    operation_id: UUID
+    expected_version: int = Field(ge=1)
+    delivery: Literal["local", "gmail"]
 
 
 class CreateDraft(Strict):
     operation_id: UUID
+    recipient: Address | None = None
     query: ClientQuery
 
     @model_validator(mode="after")
@@ -21,8 +35,10 @@ class CreateDraft(Strict):
 
 class EditDraft(Strict):
     operation_id: UUID
+    recipient: Address | None = None
+    reopen: StrictBool = False
     expected_version: int = Field(ge=1)
-    subject: str = Field(min_length=1, max_length=200)
+    subject: str = Field(min_length=1, max_length=200, pattern=r"^[^\x00-\x1f\x7f]+$")
     body: str = Field(min_length=1, max_length=10000)
     reason: str = Field(min_length=1, max_length=1000)
 

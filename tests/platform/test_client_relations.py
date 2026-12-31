@@ -24,7 +24,7 @@ from app.security.policy import AccessDenied, Grant, TokenAuthenticator
 from app.specialists.clients import Clients
 from app.specialists.contracts import ClientQuery
 from app.specialists.inbox import Inbox, initialize
-from app.specialists.inbox_contracts import CreateDraft, EditDraft, ReviewDraft
+from app.specialists.inbox_contracts import CreateDraft, DispatchDraft, EditDraft, ReviewDraft
 from app.specialists.knowledge import Knowledge
 from app.specialists.operations import Operations
 from app.specialists.registry import Registry, audited
@@ -245,6 +245,114 @@ def test_draft_edit_review_history_retry_and_no_send(inbox):
     assert reopened.get(ctx(), first["id"]) == approved
     with pytest.raises(HTTPException):
         inbox.create(ctx(), body.model_copy(update={"query": query(tone="warm")}))
+
+
+def test_gmail_requires_approved_version_exact_recipient_and_explicit_enablement(
+    inbox, tmp_path, monkeypatch
+):
+    import secrets
+    from unittest.mock import MagicMock
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("SEND_EMAIL", raising=False)
+    monkeypatch.delenv("ALLOWED_RECIPIENTS", raising=False)
+    smtp = MagicMock()
+    monkeypatch.setattr("app.enterprise.email_auth.smtplib.SMTP", smtp)
+    reviewer = ctx(principal="reviewer")
+    target = "approved@example.test"
+    for invalid in (
+        "user@example.test,approved@example.test",
+        "John <approved@example.test>",
+        "approved@example.test\nBcc:bad@example.test",
+    ):
+        with pytest.raises(ValidationError):
+            CreateDraft(operation_id=uuid4(), query=query(), recipient=invalid)
+    item = inbox.create(ctx(), CreateDraft(operation_id=uuid4(), query=query(), recipient=target))
+    identity = item["id"]
+
+    def dispatch(version, delivery="gmail"):
+        return DispatchDraft(operation_id=uuid4(), expected_version=version, delivery=delivery)
+
+    with pytest.raises(HTTPException):
+        inbox.dispatch(reviewer, identity, dispatch(1))
+    approved = inbox.change(reviewer, identity, review())
+    assert approved["data"]["reviewed_at"]
+    with pytest.raises(HTTPException):
+        inbox.dispatch(reviewer, identity, dispatch(2))
+    local = inbox.dispatch(reviewer, identity, dispatch(2, "local"))
+    assert local["data"]["delivery_status"] == "local"
+    monkeypatch.setenv("SEND_EMAIL", "true")
+    monkeypatch.setenv("ALLOWED_RECIPIENTS", "other@example.test")
+    (tmp_path / ".env").write_text("GMAIL_APP_PASSWORD=" + secrets.token_urlsafe(20))
+    with pytest.raises(AccessDenied):
+        inbox.dispatch(reviewer, identity, dispatch(3))
+    changed = inbox.change(
+        ctx(),
+        identity,
+        EditDraft(
+            operation_id=uuid4(),
+            expected_version=3,
+            reopen=True,
+            subject="Updated",
+            body="Reviewed test",
+            reason="Revise",
+            recipient="other@example.test",
+        ),
+    )
+    assert changed["data"]["status"] == "pending" and changed["data"]["reviewed_by"] is None
+    for version in (3, 4):
+        with pytest.raises(HTTPException):
+            inbox.dispatch(reviewer, identity, dispatch(version))
+    inbox.change(reviewer, identity, review(4))
+    with pytest.raises(AccessDenied):
+        inbox.dispatch(ctx(), identity, dispatch(5))
+    smtp.assert_not_called()
+    command = dispatch(5)
+    sent = inbox.dispatch(reviewer, identity, command)
+    assert sent["data"]["delivery_status"] == "sent"
+    assert inbox.dispatch(reviewer, identity, command) == sent
+    with pytest.raises(HTTPException):
+        inbox.dispatch(reviewer, identity, dispatch(sent["version"]))
+    smtp.assert_called_once_with("smtp.gmail.com", 587, timeout=15)
+    server = smtp.return_value.__enter__.return_value
+    assert [call[0] for call in server.method_calls] == ["starttls", "login", "send_message"]
+    message = server.send_message.call_args.args[0]
+    assert message["To"] == "other@example.test" and message["From"] == "projectmini2005@gmail.com"
+    assert "SYNTHETIC" in message["Subject"] and item["data"]["evidence"]["as_of"] in message["Subject"]
+    assert message.get_content().strip() == "Reviewed test"
+    assert inbox.verify()["valid"]
+
+
+def test_draft_edit_distinguishes_preserved_and_cleared_recipient(inbox):
+    address = "recipient@example.test"
+    item = inbox.create(ctx(), CreateDraft(operation_id=uuid4(), query=query(), recipient=address))
+    assert "NOT SENT" not in item["data"]["body"] and "Review the cited" not in item["data"]["body"]
+    edit = EditDraft(operation_id=uuid4(), expected_version=1, subject="New", body="Text", reason="Update")
+    assert inbox.change(ctx(), item["id"], edit)["data"]["recipient"] == address
+    with pytest.raises(HTTPException) as conflict:
+        inbox.change(ctx(), item["id"], edit.model_copy(update={"recipient": None}))
+    assert conflict.value.status_code == 409
+
+
+def test_uncertain_smtp_result_cannot_be_sent_twice(inbox, monkeypatch):
+    from unittest.mock import Mock
+
+    from app.specialists.outbox import Delivery
+
+    target = "recipient@example.test"
+    reviewer = ctx(principal="reviewer")
+    identity = inbox.create(ctx(), CreateDraft(operation_id=uuid4(), query=query(), recipient=target))["id"]
+    inbox.change(reviewer, identity, review())
+    monkeypatch.setattr(
+        Delivery, "local", lambda: Delivery(True, frozenset([target]), SecretStr(str(uuid4())))
+    )
+    send = Mock(side_effect=TimeoutError("private response"))
+    monkeypatch.setattr(Delivery, "send", send)
+    command = DispatchDraft(operation_id=uuid4(), expected_version=2, delivery="gmail")
+    result = inbox.dispatch(reviewer, identity, command)
+    assert "private response" not in str(result) and result["data"]["delivery_status"] == "uncertain"
+    assert inbox.dispatch(reviewer, identity, command) == result
+    send.assert_called_once()
 
 
 def test_scope_review_role_and_revoked_grants_apply_to_retries(inbox):

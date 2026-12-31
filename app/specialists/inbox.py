@@ -14,8 +14,9 @@ from app.business.store import connect, migrate, now, record
 from app.security.integrity import canonical
 from app.security.policy import AccessDenied
 from app.specialists.clients import APPROVAL_ROLES, CLIENT_ROLES, DRAFT_ROLES, Clients
-from app.specialists.drafts import verified_draft
-from app.specialists.inbox_contracts import CreateDraft, EditDraft, ReviewDraft
+from app.specialists.drafts import email_body, verified_draft
+from app.specialists.inbox_contracts import CreateDraft, DispatchDraft, EditDraft, ReviewDraft
+from app.specialists.outbox import Delivery
 
 PURPOSE = "synthetic-client-inbox-v1"
 
@@ -174,11 +175,12 @@ class Inbox:
                 raise HTTPException(409, "Insufficient verified evidence to save this draft.")
             stamp, identity = now(), str(uuid4())
             data = {
+                "recipient": body.recipient,
                 "status": "pending",
                 "delivery_status": "not_sent",
                 "created_by": ctx.principal_id,
                 "subject": drafts[0].fields["subject"],
-                "body": drafts[0].fields["body"],
+                "body": email_body(drafts[0].fields["body"]) if body.recipient else drafts[0].fields["body"],
                 "tone": body.query.tone,
                 "reviewer_notes": drafts[0].fields["reviewer_notes"],
                 "human_edited": False,
@@ -205,7 +207,10 @@ class Inbox:
 
     def change(self, ctx: RequestContext, identity: str, body: EditDraft | ReviewDraft) -> dict:
         action = "edit" if isinstance(body, EditDraft) else "review"
-        digest = hashlib.sha256(canonical([action, identity, body.model_dump(mode="json")])).hexdigest()
+        fields = body.model_dump(mode="json")
+        if isinstance(body, EditDraft) and "recipient" not in body.model_fields_set:
+            fields.pop("recipient")
+        digest = hashlib.sha256(canonical([action, identity, fields])).hexdigest()
         with connect(self.path, write=True) as db:
             item = self._get(db, ctx, identity)
             owner = item["data"]["created_by"] == ctx.principal_id
@@ -220,19 +225,89 @@ class Inbox:
             retry = self._receipt(db, ctx, body.operation_id, digest)
             if retry:
                 return retry
-            if item["version"] != body.expected_version or item["data"]["status"] != "pending":
+            data = item["data"]
+            reopen = (
+                isinstance(body, EditDraft)
+                and body.reopen
+                and data["status"] == "approved"
+                and data["delivery_status"] in {"not_sent", "local"}
+            )
+            if item["version"] != body.expected_version or (data["status"] != "pending" and not reopen):
                 raise HTTPException(409, "Draft changed or is already decided; reload before reviewing.")
             if isinstance(body, EditDraft):
-                item["data"].update(subject=body.subject, body=body.body, human_edited=True)
+                data.update(
+                    subject=body.subject,
+                    body=body.body,
+                    human_edited=True,
+                    status="pending",
+                    delivery_status="not_sent",
+                    reviewed_by=None,
+                    reviewed_at=None,
+                )
+                if "recipient" in body.model_fields_set:
+                    data["recipient"] = body.recipient
             else:
-                item["data"].update(status=body.decision, reviewed_by=ctx.principal_id)
-            item["version"] += 1
-            item["updated_at"] = now()
-            db.execute(
-                "UPDATE business_records SET data=?,version=?,updated_at=? WHERE id=?",
-                (json.dumps(item["data"]), item["version"], item["updated_at"], identity),
-            )
-            return self._persist(db, ctx, item, body.reason, body.operation_id, digest)
+                data.update(status=body.decision, reviewed_by=ctx.principal_id, reviewed_at=now())
+            return self._revise(db, ctx, item, body.reason, body.operation_id, digest)
+
+    def _revise(self, db, ctx, item, reason, operation, digest):
+        item["version"] += 1
+        item["updated_at"] = now()
+        db.execute(
+            "UPDATE business_records SET data=?,version=?,updated_at=? WHERE id=?",
+            (json.dumps(item["data"]), item["version"], item["updated_at"], item["id"]),
+        )
+        return self._persist(db, ctx, item, reason, operation, digest)
+
+    def dispatch(self, ctx, identity, body: DispatchDraft):
+        digest = hashlib.sha256(canonical(["dispatch", identity, body.model_dump(mode="json")])).hexdigest()
+        with connect(self.path, write=True) as db:
+            item = self._get(db, ctx, identity)
+            data = item["data"]
+            self._scope(ctx, item["store_id"], APPROVAL_ROLES)
+            if data["created_by"] == ctx.principal_id:
+                raise AccessDenied("A different authorized reviewer must release this message.")
+            retry = self._receipt(db, ctx, body.operation_id, digest)
+            if retry:
+                return item
+            if (
+                item["version"] != body.expected_version
+                or data["status"] != "approved"
+                or data["reviewed_by"] != ctx.principal_id
+                or data["delivery_status"] not in {"not_sent", "local"}
+            ):
+                raise HTTPException(
+                    409, "The approving reviewer must select the current unsent approved version."
+                )
+            latest = db.execute(
+                "SELECT snapshot FROM business_history WHERE id=? ORDER BY version DESC LIMIT 1", (identity,)
+            ).fetchone()
+            if not latest or json.loads(latest[0])["record"] != item:
+                raise HTTPException(409, "Saved draft differs from its approved history.")
+            if body.delivery == "local":
+                if data["delivery_status"] == "local":
+                    return item
+                data["delivery_status"] = "local"
+                return self._revise(
+                    db, ctx, item, "Retain approved draft in local outbox", body.operation_id, digest
+                )
+            delivery = Delivery.local()
+            message = delivery.prepare(data)
+            # Commit a unique reservation before SMTP. A crash or lost reply must never auto-retry.
+            data["delivery_status"] = "sending"
+            self._revise(db, ctx, item, "Reserve approved Gmail delivery", body.operation_id, digest)
+        try:
+            delivery.send(message)
+            outcome = "sent"
+        except Exception:
+            # SMTP errors can contain private message text or server responses.
+            outcome = "uncertain"
+        with connect(self.path, write=True) as db:
+            current = self._get(db, ctx, identity)
+            if current != item:
+                raise HTTPException(409, "Delivery needs manual reconciliation.")
+            current["data"]["delivery_status"] = outcome
+            return self._revise(db, ctx, current, "Gmail delivery " + outcome, uuid4(), digest)
 
     def verify(self) -> dict:
         count = 0

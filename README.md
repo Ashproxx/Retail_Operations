@@ -1,8 +1,18 @@
 # RetailOps AI
 
+## Phase 7 · Real store ledger and reviewed email
+
+Anonymous access checks cover the real assistant, POS and entry APIs, plus the explicit dispatch operation in the password workspace.
+
+Stock and sales are read together in one database snapshot. The signed webhook rejects sales predating the opening import. Legacy launchers refuse the real ledger. The inbox records each revision’s recipient and delivery state. See the [mobile workflow check](scripts/check_real_workspace.cjs) for the end-to-end sales example.
+
+The default workspace uses dated synthetic evidence. [Real mode and email setup](docs/multi-agent/PHASE_7.md) covers the separate CSV-initialized database, local token sign-in, store movements, signed POS events and optional Open-Meteo forecast. The real assistant reads current authorized unit totals directly from that ledger. Missing opening stock stays unknown. HR, project and client sources are unavailable there.
+
+Drafts stay in the local inbox by default. A separate reviewer must approve the exact text and recipient before explicit Gmail release. Changing either resets approval. Keep `SEND_EMAIL=false` for local use. No background delivery runs.
+
 ## Phase 6 · Supervisor and verified answers
 
-The current branch is [`phase-6`](https://github.com/Ashproxx/Retail_Operations/tree/phase-6), created from `codex/black-silver-ui` at `16233dd`. Pushes run both GitHub Actions workflows with all six jobs and the protected-source checks. The [Phase 6 guide](docs/multi-agent/PHASE_6.md) covers Qwen setup, [SQL comparison examples](docs/multi-agent/PHASE_6.md#reporting-scope) and evidence checks.
+The `phase-7` branch starts at `phase-6` commit `1bc10d0`. Pushes run both GitHub Actions workflows with all six jobs and the protected-source checks. The [Phase 6 guide](docs/multi-agent/PHASE_6.md) covers Qwen setup, [SQL comparison examples](docs/multi-agent/PHASE_6.md#reporting-scope) and evidence checks.
 
 - Ask “How many tickets were opened in the past 30 days?” with a client or project selected. The requested measurement includes its actual dates. Yesterday, this week, last calendar week and the previous 7 or 30 days use completed days before the snapshot. A week begins on Monday. The assistant asks for clarification for unsupported intervals.
 - Ask “Can this store cover a rise in demand of 12.5% for all SKUs?” with a store selected in **Narrow inventory analysis**. Without a clear current or prior store, the assistant asks for one before querying. Ask about all authorized stores with the location filter cleared for a portfolio calculation. “All stores” excludes the shared warehouse. “All locations” includes it in ordinary inventory totals where authorized. An individual product request needs a SKU and location and cannot use the whole store as a substitute.

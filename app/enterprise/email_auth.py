@@ -24,6 +24,13 @@ class EmailInput(BaseModel):
 class VerifyInput(EmailInput):
     token: str = Field(min_length=32, max_length=128)
 
+def send_starttls(message, host, port, username, password):
+    with smtplib.SMTP(host, port, timeout=15) as smtp:
+        smtp.starttls(context=ssl.create_default_context())
+        smtp.login(username, password.get_secret_value())
+        smtp.send_message(message)
+
+
 class EmailAuth:
     # shortcut: sessions are process-local; use shared storage before running multiple workers.
     def __init__(self, config):
@@ -41,10 +48,7 @@ class EmailAuth:
         msg['From'], msg['To'], msg['Subject'] = c.smtp_sender, email, 'RetailOps AI access token'
         msg.set_content(f'Your RetailOps AI access token is:\n\n{token}\n\nEnter this on the sign-in page within 10 minutes. It can be used once. Do not share it. If you did not request this, ignore this email.')
         try:
-            with smtplib.SMTP(c.smtp_host, c.smtp_port, timeout=15) as smtp:
-                smtp.starttls(context=ssl.create_default_context())
-                smtp.login(c.smtp_username, c.smtp_password.get_secret_value())
-                smtp.send_message(msg)
+            send_starttls(msg, c.smtp_host, c.smtp_port, c.smtp_username, c.smtp_password)
         except (OSError, smtplib.SMTPException):
             raise HTTPException(503, 'Email could not be sent. Ask the project owner to check the sender settings.') from None
 

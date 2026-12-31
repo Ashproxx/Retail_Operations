@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from app.api.schemas import AuditEvent
 from app.integration.routes import context
 from app.specialists.discovery import options
+from app.specialists.outbox import Delivery
 from app.specialists.supervisor_contracts import Answer, Question
 
 router = APIRouter(prefix="/api/supervisor")
@@ -21,6 +22,7 @@ def discover(request: Request, response: Response) -> dict:
         principal,
         inbox_enabled=getattr(request.app.state, "candidate_inbox", None) is not None,
     )
+    result["email_enabled"] = Delivery.local().enabled
     records = sorted(
         {row["id"] for key in ("clients", "projects", "locations", "skus") for row in result[key]}
     )

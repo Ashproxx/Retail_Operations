@@ -1,5 +1,13 @@
 # Development delivery
 
+## Phase 7
+
+- Isolated real ledger, signed and authenticated entries, authorized sales and stock answers, optional hourly forecast.
+- Local versioned outbox, approval reset, reviewer-only Gmail release with recipient allowlist and retry protection.
+- Focused import, access, concurrency, mock weather and SMTP tests. Both CI workflows recognize `phase-7`.
+
+## Inherited deliverables
+
 - All six approved ML checkpoints and original agent implementations/archives retained.
 - Isolated seasonal ledger, stock and synthetic attendance; scoped summaries/exports, audited idempotence/corrections, backup/restore and restart/catch-up.
 - Shared assistant/dashboard research answers with source/model/interval limits; scoped realtime service in the ML launcher.

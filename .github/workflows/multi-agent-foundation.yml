@@ -1,7 +1,7 @@
 name: Multi-agent foundation
 on:
   push:
-    branches: [codex/black-silver-ui, omer, phase-1, phase-2, phase-3, phase-4, phase-5, phase-6]
+    branches: [codex/black-silver-ui, omer, phase-1, phase-2, phase-3, phase-4, phase-5, phase-6, phase-7]
   pull_request:
 permissions:
   contents: read
@@ -104,6 +104,8 @@ jobs:
         run: node scripts/check_workspace.cjs
       - name: Exercise password enrollment and workspace sessions
         run: node scripts/check_workspace_sessions.cjs
+      - name: Check real mode with disposable local CSV files
+        run: node scripts/check_real_workspace.cjs
       - name: Preserve synthetic workspace acceptance evidence
         if: always()
         uses: actions/upload-artifact@v4
