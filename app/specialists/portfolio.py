@@ -24,11 +24,11 @@ if TYPE_CHECKING:
     from app.specialists.projects import ProjectAgent
 
 
-def inventory_portfolio(
-    owner: "Inventory", context: RequestContext, query: InventoryQuery
-) -> SpecialistResult:
+def inventory_cells(owner: "Inventory", context: RequestContext, query: InventoryQuery):
     from app.data_gen.models import WorldRecord
 
+    owner._authorize(context, query)
+    owner._verify_file()
     table = WorldRecord.__table__
     with owner.engine.connect() as db:
         client = db.execute(
@@ -65,15 +65,22 @@ def inventory_portfolio(
     sku_ids = {r["id"] for r in skus}
     expected = {(sku, location["id"]) for sku in sku_ids for location in locations}
     observed = {}
-    invalid = False
     counts = Counter((r["data"].get("sku_id"), r["data"].get("location_id")) for r in stocks)
     for row in stocks:
         data = row["data"]
         cell = (data.get("sku_id"), data.get("location_id"))
-        if cell not in expected or counts[cell] != 1 or not owner.valid_stock(row):
-            invalid = True
-        else:
+        if cell in expected and counts[cell] == 1 and owner.valid_stock(row):
             observed[cell] = row
+    return skus, locations, observed, stocks
+
+
+def inventory_portfolio(
+    owner: "Inventory", context: RequestContext, query: InventoryQuery
+) -> SpecialistResult:
+    skus, locations, observed, stocks = inventory_cells(owner, context, query)
+    invalid = len(stocks) != len(observed)
+    sku_ids = {r["id"] for r in skus}
+    expected = {(sku, location["id"]) for sku in sku_ids for location in locations}
     if query.mode == "stockout":
         from app.specialists.stockout import simulate
 

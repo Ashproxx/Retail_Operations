@@ -3,6 +3,7 @@ from datetime import timedelta
 import hashlib
 import json
 import re
+import secrets
 from fastapi import APIRouter, Request, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
@@ -14,6 +15,9 @@ from app.business.briefing import work_report
 from app.security.policy import AccessDenied
 
 router = APIRouter(prefix='/api/briefing')
+# Opaque, process-local identity for retaining unsent text on a same-scope refresh.
+# A restart intentionally forgets drafts. This value grants no access.
+_DRAFT_KEY = secrets.token_bytes(32)
 
 
 class Question(BaseModel):
@@ -91,7 +95,12 @@ def answer(data, question):
 @router.get('')
 def get_report(request:Request):
     ctx=context(request,'home-briefing')
-    result=assemble(request,ctx,now_utc())
+    now = now_utc()
+    result = assemble(request, ctx, now)
+    tomorrow = now.astimezone(TZ).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    result['valid_until'] = tomorrow.isoformat()
+    identity = json.dumps([ctx.principal_id, ctx.role.value, sorted(ctx.store_ids)])
+    result['draft_scope'] = hashlib.blake2b(identity.encode(), key=_DRAFT_KEY, digest_size=16).hexdigest()
     audit_operation(request.app.state.runtime,ctx,'briefing.read')
     return JSONResponse(result,headers={'Cache-Control':'no-store'})
 

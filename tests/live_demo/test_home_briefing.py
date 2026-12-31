@@ -11,11 +11,19 @@ def test_home_report_works_without_retail_access_and_rejects_stale_questions(cli
     r=http.get('/api/briefing',headers=headers('ADMIN'))
     assert r.status_code==200 and r.headers['Cache-Control']=='no-store'
     data=r.json();assert data['retail']['coverage']=='complete' and data['work']['status']=='available'
+    from app.live_demo.config import TZ
+    from datetime import datetime, timedelta
+    expiry = datetime.fromisoformat(data['valid_until'])
+    assert expiry.date() == NOW.astimezone(TZ).date() + timedelta(days=1)
+    assert expiry.hour == expiry.minute == expiry.second == 0
+    assert expiry.utcoffset() == timedelta(hours=5, minutes=30)
+    assert data['draft_scope'] == http.get('/api/briefing',headers=headers('ADMIN')).json()['draft_scope']
     body={'report_id':data['report_id'],'question':'What work was completed?'}
     a=http.post('/api/briefing/ask',json=body,headers=headers('ADMIN'))
     assert a.status_code==200 and 'does not mean no work' in a.json()['answer']
     assert http.post('/api/briefing/ask',json=body|{'report_id':'0'*64},headers=headers('ADMIN')).status_code==409
     hr=http.get('/api/briefing',headers=headers('HR_ADMIN')).json()
+    assert hr['draft_scope'] != data['draft_scope']
     assert hr['retail'] is None and hr['work']['status']=='available'
     assert http.post('/api/briefing/ask',json=body,headers=headers('HR_ADMIN')).status_code==409
     assert http.get('/api/briefing').status_code==401

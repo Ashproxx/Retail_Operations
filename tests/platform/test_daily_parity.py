@@ -65,6 +65,18 @@ def check_inventory(client, selection, as_of, day, sales, stocks):
         "previous_day_revenue_cents": sum(row["revenue_cents"] for row in sales.values()),
         "on_hand": sum(row["on_hand"] for row in stocks.values()),
     }
+    # The same selection and date must reconcile across SQL, reports and the assistant.
+    daily = client.post(
+        "/api/specialists/dashboard", json={**selection, "section": "sales", "start": day, "end": day}
+    )
+    assert daily.status_code == 200
+    row = daily.json()["rows"][0]
+    assert row["day"] == day and row["units"] == expected["previous_day_sold_units"]
+    assert row["revenue_paise"] == expected["previous_day_revenue_cents"]
+    counts = client.post("/api/specialists/dashboard", json={**selection, "section": "inventory"})
+    assert counts.status_code == 200
+    assert counts.json()["metrics"][0]["value"] == expected["on_hand"]
+    assert sum(r["on_hand"] for r in counts.json()["rows"]) == expected["on_hand"]
     claims = {claim["id"]: claim for claim in answer["claims"]}
     for key, value in expected.items():
         claim = claims[f"inventory.{key}"]
@@ -100,6 +112,20 @@ def reconcile_briefing(client, data, as_of):
             )
         }
         threshold = store.state(db, "config")["reorder_at"]
+        daily_changes = {
+            (sku, store_id): delta
+            for sku, store_id, delta in db.execute(
+                "SELECT sku_id,store_id,coalesce(sum(stock_delta),0) FROM demo_events "
+                "WHERE business_date=? AND kind!='opening' AND synthetic=1 GROUP BY sku_id,store_id",
+                (day,),
+            )
+        }
+    assert briefing["reorder_at"] == threshold
+    assert briefing["hours_recorded"] == briefing["hours_expected"] == 10
+    for flagged in briefing["low_stock"]:
+        assert flagged["name"]
+        movement = daily_changes.get((flagged["sku"], flagged["store"]), 0)
+        assert flagged["opening_units"] + movement == flagged["units"]
     assert briefing["known_stock_pairs"] == len(balances)
     assert {(row["sku"], row["store"]): row["units"] for row in briefing["low_stock"]} == {
         pair: units for pair, units in balances.items() if units <= threshold

@@ -1,5 +1,7 @@
 # Unified workspace integration
 
+See [Phase 7](PHASE_7.md) for the five interactive reports, source boundaries and download checks.
+
 The first React/Vite/Tailwind migration connects the existing daily briefing, supervisor and persistent draft inbox. It uses the same FastAPI process and authentication. `/models` and the HTML root serve this shell only when `candidate_database` explicitly configures the supervisor. Without that setting, existing entry points retain their legacy behavior. This is a partial Phase 7 checkpoint, not a finished PDF or production release.
 
 ## Build and run locally
@@ -38,4 +40,4 @@ Separate **5 password/session browser checks passed on 4 December**, after the l
 
 Logs and screenshots are local under `.retailops/multi-agent`: `workspace-inventory-browser-20261205.log`, `workspace-inventory-browser-20261205/report.json` and the inventory-scope screenshots; the previous cookie log is `workspace-cookie-final-20261204.log`. The new production build passed, and the mobile and desktop inventory screenshots were visually inspected. `RETAILOPS_PYTHON` selects the fixture interpreter; `WORKSPACE_OUTPUT_DIR` selects a local evidence directory. CI sets `WORKSPACE_BROWSER=chromium`; installed Chrome is the local default. All browser worlds are disposable synthetic fixtures and leave the active worker/data untouched.
 
-Current gaps: Recharts dashboards, fuller per-client/project exploration, PDF/Excel exports, active-candidate daily-data transition and remaining Phase 6/8/9 work. Existing role names remain explicit; the target Admin/HR/Manager/Viewer mapping is still pending. Real-model quality is unmeasured. No full-PDF or production-readiness claim is made. See STATUS.md for full regression sequencing and the unpushed CI fix.
+The [Phase 7 reports and verification notes](PHASE_7.md) supersede this baseline for dashboards, downloads, authorization and browser checks. See [STATUS.md](STATUS.md) for the current limitations and earlier milestones.

@@ -8,7 +8,7 @@ from app.api.schemas import Role
 from app.specialists.contracts import Metric, Source
 
 
-def sales_series(owner, context, query, days=28):
+def sales_series(owner, context, query, days=28, *, sku_filter=None):
     from app.data_gen.models import WorldRecord, WorldSale
 
     owner._authorize(context, query)
@@ -23,6 +23,8 @@ def sales_series(owner, context, query, days=28):
         predicates.append(home == query.location_id)
     if query.sku_id:
         predicates.append(sku.id == query.sku_id)
+    if sku_filter:
+        predicates.append(sku.id == sku_filter)
     start = owner.as_of - timedelta(days=days)
     with owner.engine.connect() as db:
         pairs = db.execute(select(sku.id, home).where(*predicates).order_by(sku.id)).all()

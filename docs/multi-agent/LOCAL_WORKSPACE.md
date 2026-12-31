@@ -44,6 +44,12 @@ Find the generated passwords in `secrets/local-workspace/accounts.txt`. On first
 | `reviewer@example.test` | Review a saved draft from a different account in another browser profile. Approval keeps it unsent. |
 | `hr@example.test` | Check HR access scoped to client 1. |
 
+## Review the simulation
+
+On the linked Retail operations screen, the completed date comes from the local apparel ledger. This workspace projects completed trading days during initialization and catch-up. No intraday worker runs against this ledger. A new demo has seven days of sales. Replenishment waits for 14 consecutive completed days. Until then, use the stock check, historical sales, source records and the previous-day briefing. Individual shifts require HR access. Current attendance can be unknown when today's shifts have not been recorded.
+
+See the [verified interface walkthrough](UI_REVAMP.md) for the separate short-history and extended-history checks.
+
 ## Check the supervisor
 
 In **Assistant**, choose the first client and project. Ask “How many units are in stock?” or “Give me an overall executive status update.” Under **How this answer was made**, look for **Local model routing**, `qwen2.5:7b` and token counts. Qwen classifies the question. The authorized specialists compute facts and citations. The model cannot change permissions or write records.

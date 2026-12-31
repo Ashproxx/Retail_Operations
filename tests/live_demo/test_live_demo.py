@@ -336,6 +336,11 @@ def test_landing_inventory_uses_movements_and_hr_attendance(client,demo,monkeypa
     with connect(demo) as db:
         expected=db.execute("SELECT COUNT(*) FROM demo_attendance a JOIN demo_shifts s ON s.id=a.shift_id WHERE s.business_date=? AND a.status='clock_in' AND a.occurred_at<=?",(str(DAY),midday.isoformat())).fetchone()[0]
     assert staff['metrics']['On duty']==expected
+    assert staff['can_view_shifts'] and not summary['can_view_shifts']
+    brief=client.get('/api/datasets/employees?summary_only=true',headers=headers('HR_USER')).json()
+    assert brief['as_of']==midday.isoformat()
+    assert brief['metrics']==staff['metrics'] and brief['rows']==[] and 'full_name' not in str(brief)
+    assert client.get('/api/datasets/employees?summary_only=true',headers=headers('ANALYST')).status_code==403
     assert sum(staff['groups'].values())==staff['metrics']['Employees']
     assert all(r['store_id']=='DEMO1' for r in staff['rows'])
     assert not any(r['current_status']=='Finished' for r in staff['rows'])

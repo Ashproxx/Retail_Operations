@@ -7,5 +7,5 @@ export default defineConfig({
   base: '/console-assets/',
   plugins: [tailwindcss()],
   build: {outDir: 'dist', sourcemap: false},
-  server: {proxy: {'/api': 'http://127.0.0.1:8005'}},
+  server: {proxy: {'/workspace-assets':'http://127.0.0.1:8005','/login':'http://127.0.0.1:8005','/api': 'http://127.0.0.1:8005'}},
 });

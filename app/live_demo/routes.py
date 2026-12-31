@@ -10,7 +10,7 @@ from app.enterprise.retail import permits
 from app.integration.routes import context, audit_operation
 from app.security.policy import AccessDenied
 from app.live_demo.config import Config, TZ, instant, factors
-from app.live_demo.store import connect, state, now_utc
+from app.live_demo.store import APPAREL_LEDGER, connect, state, now_utc
 from app.live_demo.worker import correct
 from app.live_demo.replenishment import Replenishment, plan
 
@@ -178,6 +178,17 @@ def install(api,path):
             if sku: stock_where+=' AND e.sku_id=?';stock_args.append(sku)
             stock_query="SELECT store_id,sku_id,CASE WHEN SUM(CASE WHEN kind='opening' THEN 1 ELSE 0 END)>0 THEN SUM(stock_delta) ELSE NULL END available FROM demo_events e WHERE "+stock_where+' AND occurred_at<=? GROUP BY store_id,sku_id'
             stock=[dict(r) for r in db.execute(stock_query+' ORDER BY available IS NULL,store_id,sku_id LIMIT 100',[*stock_args,high.isoformat()])]
+            # Only look up labels for the already scoped, bounded stock sample.
+            keys = sorted({r['sku_id'] for r in stock})
+            if keys:
+                marks = ','.join('?' for _ in keys)
+                labels = {}
+                for code, raw in db.execute(f'SELECT sku_id,payload FROM retail_products WHERE sku_id IN ({marks})', keys):
+                    product = json.loads(raw)
+                    parts = [product.get(k) for k in ('style_name', 'color', 'size')]
+                    labels[code] = ' · '.join(p for p in parts if isinstance(p, str) and p) or None
+                for item in stock:
+                    item['name'] = labels.get(item['sku_id'])
             stock_summary=dict(db.execute('SELECT COUNT(*) catalog_pairs,COUNT(available) known_pairs,SUM(available) known_units,SUM(CASE WHEN available<=? THEN 1 ELSE 0 END) low_stock_pairs FROM ('+stock_query+')',
                                           [cfg.reorder_at,*stock_args,high.isoformat()]).fetchone())
             catalog=[i for i in state(db,'catalog') if ctx.role==Role.ADMIN or i['store'] in ctx.store_ids]
@@ -187,6 +198,11 @@ def install(api,path):
             heartbeat=state(db,'worker_heartbeat')
             status='running' if heartbeat and (now-datetime.fromisoformat(heartbeat)).total_seconds()<120 else 'worker-stopped'
             next_due=state(db,'next_slot')
+            # The local workspace projects completed days only. An intraday worker
+            # cannot write this ledger, even when the laptop is awake.
+            closed_through = None
+            if cfg.version == APPAREL_LEDGER and next_due:
+                closed_through = datetime.fromisoformat(next_due).astimezone(TZ).date() - timedelta(days=1)
             generation_state='caught_up' if next_due and datetime.fromisoformat(next_due)>now else 'pending_slots'
             warnings=['No verified named festival calendar: missing years omit festival effects.',
                       'Baseline uses observed source days only; missing days were not treated as zero.',
@@ -196,16 +212,24 @@ def install(api,path):
             answer=dict(banner='SIMULATED DEMO DATA',timezone='Asia/Kolkata',source=source,start=str(start),end=str(end),
                 totals=result,today=current,yesterday_elapsed=yesterday,comparison='Today to now versus the same elapsed Kolkata time yesterday; both are partial days.',
                 revenue_definition='Integer paise; generated amounts after discount, before tax. Imported tax treatment unverified. Orders count distinct original sale order IDs; returns and reversals are separate signed lines.',
-                daily=trends,monthly=monthly,stock=stock,stock_summary=stock_summary,stock_as_of=high.isoformat(),stock_limit=100,
+                daily=trends,monthly=monthly,stock=stock,stock_summary=stock_summary,stock_as_of=high.isoformat(),stock_limit=100,reorder_at=cfg.reorder_at,
                 low_stock=[r for r in stock if r['available'] is not None and r['available']<=cfg.reorder_at],
                 stores=sorted({i['store'] for i in catalog}),categories=categories,seasonal_overlay=overlay,
                 events=[e.model_dump(mode='json') for e in cfg.events],warnings=warnings,
                 last_received=last,last_success=state(db,'last_success'),next_due=next_due,
+                completed_through=str(closed_through) if closed_through else None,
                 generation_state=generation_state,
                 generation_note=('All due simulation slots are committed. No new slot is due until '+next_due+'. The laptop must be awake and worker running then.' if generation_state=='caught_up' else 'Simulation slots are pending. Start or inspect the local worker to catch up.'),
                 worker=status,scenario=cfg.scenario,now=now.isoformat(),
                 freshness='unavailable' if not last else 'fresh' if (now-datetime.fromisoformat(last)).total_seconds()<7200 else 'stale',
                 can_review_runs=ctx.role==Role.ADMIN,can_correct=ctx.role==Role.ADMIN)
+            if closed_through:
+                answer.update(
+                    worker='completed-days-only',
+                    generation_state='caught_up' if closed_through >= today - timedelta(days=1) else 'pending_days',
+                    generation_note='This workspace imports completed simulated days during local catch-up. Today is excluded.',
+                    next_due=None,
+                )
         audit_operation(request.app.state.runtime,ctx,'demo.summary')
         return JSONResponse(answer,headers={'Cache-Control':'no-store'})
 

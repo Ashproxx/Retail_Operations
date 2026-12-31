@@ -15,7 +15,7 @@ class Element {
     fetch:async()=>({ok:true}),setTimeout(){return 1;},clearTimeout(){}});
   vm.runInContext(fs.readFileSync('app/enterprise/static/demo.js','utf8'),context);
   await context.window.demoWorkspace.start((url,body)=>new Promise((resolve,reject)=>pending.push({url,body,resolve,reject})),'retail');
-  const root=main.children[0],panel=root.children.find(n=>n.tag==='details'),form=panel.children.find(n=>n.tag==='form');
+  const root=main.children[0],panel=root.children.find(n=>n.className==='replenishment-plan'),form=panel.children.find(n=>n.tag==='form');
   const inputs=form.children.filter(n=>n.tag==='label').map(n=>n.children[0]);
   ['S1','P1','2','7','10'].forEach((v,i)=>inputs[i].value=v);
   const button=form.children.at(-1),notice=panel.children.at(-2),out=panel.children.at(-1);

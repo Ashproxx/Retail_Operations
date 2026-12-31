@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-:root {color-scheme:dark; font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif; background:#101113; color:#f2f4f7; font-size:16px; --line:#41464f; --muted:#b0b6c0; --silver:#e3e6eb; scrollbar-color:#707783 #181a1d;}
+:root {color-scheme:dark; font-family:var(--text-face,system-ui); background:#101113; color:#f2f4f7; font-size:16px; --line:#41464f; --muted:#b0b6c0; --silver:#e3e6eb; scrollbar-color:#707783 #181a1d;}
 * {box-sizing:border-box;}
 ::selection {background:#e3e6eb;color:#101113;}
 body {margin:0;line-height:1.65;}
@@ -31,7 +31,6 @@ pre {white-space:pre-wrap;overflow-wrap:anywhere;background:#181a1d;padding:16px
 .app-shell {display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100vh;}
 .sidebar {background:#151619;border-right:1px solid var(--line);padding:32px 20px;display:flex;flex-direction:column;gap:40px;}
 .brand {display:flex;align-items:center;gap:10px;font-size:22px;font-weight:700;text-decoration:none;}
-.brand-mark {background:var(--silver);color:#101113;border-radius:8px;width:34px;height:34px;text-align:center;line-height:34px;}
 nav {display:grid;gap:8px;}
 nav button {justify-content:flex-start;background:none;border-color:transparent;color:var(--muted);}
 nav [aria-current=page] {background:#30343b;color:#fff;}
@@ -98,19 +97,9 @@ main#main {padding:40px 36px 72px;max-width:1550px;margin:auto;}
 .inventory-selectors {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:16px;margin:16px 0;}
 .inventory-selectors label,.inventory-selectors select {min-width:0;}
 @media(max-width:760px) {.inventory-selectors {grid-template-columns:1fr;}}
-.connect-page {max-width:640px;margin:auto;padding:64px 24px;}
-.connect-page h1 {margin-top:64px;}
-.connect-page form {display:grid;gap:16px;margin:20px 0;}
-.connect-page details {margin-top:40px;}
 .skip {position:absolute;left:16px;top:-100px;z-index:10;background:var(--silver);color:#101113;padding:12px 20px;border-radius:8px;}
 .skip:focus {top:12px;}
 footer {border-top:1px solid var(--line);padding:24px 36px;color:var(--muted);font-size:12px;}
-#daily-briefing {max-width:74ch;margin-top:28px;}
-#daily-briefing h2 {font-size:21px;margin-top:36px;}
-#daily-briefing dl {display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:20px 0;}
-#daily-briefing dd {text-align:right;font-variant-numeric:tabular-nums;}
-#daily-briefing form {display:grid;gap:12px;margin:24px 0;}
-#daily-briefing form button {justify-self:start;}
 @media(max-width:1100px) {.answer-layout {grid-template-columns:1fr;}.execution {order:-1;}.execution ol {display:flex;flex-wrap:wrap;gap:20px;}}
 @media(max-width:760px) {.app-shell {display:block;}.sidebar {border-right:0;border-bottom:1px solid var(--line);padding:20px;gap:20px;}.sidebar nav {display:flex;flex-wrap:wrap;}.sidebar-foot {display:none;}.more-workflows {margin:0;}.topbar {padding:12px 20px;min-height:64px;}main#main {padding:28px 20px 48px;}.section-heading {display:block;}.section-heading>button {margin-top:16px;}.metrics {grid-template-columns:1fr;}.page-heading {padding-bottom:24px;}.record dl>div {grid-template-columns:1fr;gap:0;}footer {padding:20px;}.composer {padding:16px;}}
 @media(prefers-reduced-motion:reduce) {*,*::before,*::after {animation:none!important;transition:none!important;scroll-behavior:auto!important;}}

@@ -43,7 +43,7 @@ class EmployeeAgent(StaffingSnapshot):
             ).mappings()
         ]
 
-    def _company(self):
+    def _company(self, department=None):
         self._verify_file()
         table = WorldRecord.__table__
         groups = defaultdict(list)
@@ -75,6 +75,15 @@ class EmployeeAgent(StaffingSnapshot):
             and matches_ids(plan.get("assignment_ids"), groups["assignment"])
         ):
             raise CandidateChanged("Company staffing evidence is incomplete.")
+        if department:
+            # This synthetic snapshot has four reporting lines, no HR department field.
+            head = f"employee-{int(department):03}"
+            groups["employee"] = [
+                row for row in groups["employee"] if (row["data"].get("manager_id") or row["id"]) == head
+            ]
+            roster = {row["id"] for row in groups["employee"]}
+            for kind in ("assignment", "work_week", "leave", "attendance", "work_calendar"):
+                groups[kind] = [r for r in groups[kind] if r["data"].get("employee_id") in roster]
         return (
             plans + groups["work_week"],
             groups["assignment"],
@@ -92,7 +101,7 @@ class EmployeeAgent(StaffingSnapshot):
         if query.mode == "private" and context.role != Role.HR_ADMIN:
             raise AccessDenied("Individual private fields require the HR administrator role.")
         records, assignments, staff, observations = (
-            self._company() if company else self._read(query.client_id, query.project_id)
+            self._company(query.department) if company else self._read(query.client_id, query.project_id)
         )
         sources = self._sources(
             "company-staffing" if company else query.client_id, records, assignments, staff, observations
@@ -100,6 +109,8 @@ class EmployeeAgent(StaffingSnapshot):
         if company:
             sources["client"].description = "Approved company staffing scope"
             sources["staff"].description = "Company roster including unassigned staff"
+            if query.department:
+                sources["staff"].description = f"Simulated department {query.department} by reporting line"
             sources["records"].description = "Company staffing plan and weekly work records"
         metrics = {}
         rows = []

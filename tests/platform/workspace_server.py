@@ -126,6 +126,32 @@ if __name__ == "__main__":
                 candidate_inbox_database=root / "inbox.db",
             )
         )
+        if not password:
+            # Separate synthetic ledger for testing real closing checks. This is
+            # intentionally independent of the dated specialist report fixture.
+            from datetime import timedelta
+
+            from app.live_demo import actions, store, worker
+            from app.live_demo.config import TZ
+            from app.live_demo.config import Config as DailyConfig
+            from app.live_demo.routes import install
+            from app.local_workspace import apparel_catalog
+            from app.ml import lifecycle, shopper_history, shopper_models
+
+            daily = root / "daily.db"
+            now = store.now_utc()
+            scenario = DailyConfig(
+                start_date=now.astimezone(TZ).date() - timedelta(days=1),
+                opening_units=6,
+                reorder_at=3,
+            )
+            store.initialize(
+                daily, config=scenario, now=now, synthetic_catalog=apparel_catalog(root / "world.db")
+            )
+            for component in (actions, lifecycle, shopper_history, shopper_models):
+                component.migrate(daily)
+            worker.run_once(daily, now=now)
+            install(app, daily)
         server = uvicorn.Server(
             uvicorn.Config(
                 app,

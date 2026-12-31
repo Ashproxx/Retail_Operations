@@ -46,6 +46,7 @@ class AggregateWorkforceQuery(WorkforceScope):
 
 class CompanyWorkforceQuery(Strict):
     mode: Literal["company"]
+    department: Literal["1", "2", "3", "4"] | None = None
 
 
 class WorkforceQuery(WorkforceScope):

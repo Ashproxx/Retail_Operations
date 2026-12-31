@@ -1,10 +1,11 @@
 """Current demo inventory and attendance for the existing dataset cards."""
 from collections import Counter
+from datetime import datetime, timedelta
 from app.api.schemas import Role
 from app.employees.security import FULL
 from app.security.policy import AccessDenied
 from app.live_demo.config import TZ
-from app.live_demo.store import connect, now_utc
+from app.live_demo.store import APPAREL_LEDGER, connect, now_utc, state
 
 
 def dataset(path,ctx,kind,offset,limit):
@@ -24,7 +25,7 @@ def dataset(path,ctx,kind,offset,limit):
         for row in records:
             if row['available_units'] is not None: counts[row['category']]+=row['available_units']
         known=sum(r['available_units'] is not None for r in records)
-        return dict(live=True,title='Available inventory',total=len(records),rows=records[offset:offset+limit],
+        return dict(live=True,as_of=stamp,title='Available inventory',total=len(records),rows=records[offset:offset+limit],
                     metrics={'Known available units':sum(counts.values()) if known else None,
                              'Known store/product balances':known,'Unknown balances':len(records)-known},groups=dict(counts),
                     note='SIMULATED DEMO DATA. Signed stock movements as of '+stamp+'. Unknown opening balances are excluded from the pie, not counted as zero.',
@@ -36,6 +37,10 @@ def dataset(path,ctx,kind,offset,limit):
         where='e.store_id IN ('+','.join('?' for _ in ctx.store_ids)+')';args=list(ctx.store_ids)
     with connect(path) as db:
         rows=[];counts=Counter()
+        completed_through = None
+        if state(db,'config')['version'] == APPAREL_LEDGER:
+            next_slot = datetime.fromisoformat(state(db,'next_slot')).astimezone(TZ)
+            completed_through = str(next_slot.date() - timedelta(days=1))
         fields='e.employee_id,e.store_id'
         if ctx.role in FULL:fields+=",json_extract(e.payload,'$.full_name') AS full_name"
         for index,employee in enumerate(db.execute('SELECT '+fields+' FROM employees e WHERE '+where+' ORDER BY e.employee_id',args)):
@@ -51,7 +56,7 @@ def dataset(path,ctx,kind,offset,limit):
             counts[status]+=1
             if ctx.role in FULL and offset<=index<offset+limit:
                 rows.append({**dict(employee),'current_status':status})
-    return dict(live=True,title='Current staff',total=counts.total(),rows=rows,
+    return dict(live=True,as_of=stamp,can_view_shifts=ctx.role in FULL,completed_through=completed_through,title='Current staff',total=counts.total(),rows=rows,
                 metrics={'Employees':counts.total(),'On duty':counts.get('On duty',0),'Unknown attendance':counts.get('Unknown',0)},
                 groups=dict(counts),note='SIMULATED DEMO DATA. Attendance as of '+stamp+'. Employment status is not attendance; no recorded shift or attendance means unknown.',
                 chart_title='Current recorded attendance',source='Simulated shifts and attendance')

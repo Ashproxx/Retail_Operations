@@ -1,4 +1,5 @@
 import React from 'react';
+import {motion, useReducedMotion} from 'motion/react';
 import {display, title} from './api';
 
 export function Sources({refs = [], sources = {}}) {
@@ -13,7 +14,7 @@ export function Specialist({name, result, requested = []}) {
   const metrics = Object.entries(result.metrics);
   const highlighted = metrics.filter(([key]) => requested.includes(name + '.' + key));
   const headings = metrics.filter(([key]) => preferred.includes(key) && !requested.includes(name + '.' + key));
-  const measurement = ([key, metric]) => <div key={key}><dt>{title(key)}</dt><dd>{display(metric.value)} <small>{metric.unit}</small></dd><Sources refs={metric.sources} sources={result.sources}/></div>;
+  const measurement = ([key, metric]) => <div key={key}><dt>{title(key)}</dt><dd>{display(metric.value)} <small>{metric.unit}</small><Sources refs={metric.sources} sources={result.sources}/></dd></div>;
   return <section className="specialist">
     <div className="flex items-center justify-between gap-4 flex-wrap"><h3>{title(name)}</h3><span className="tag">{title(result.status)}</span></div>
     <p>{result.summary}</p><Sources refs={result.summary_sources} sources={result.sources}/>
@@ -31,6 +32,7 @@ export function Specialist({name, result, requested = []}) {
 }
 
 export function Answer({answer}) {
+  const reduced = useReducedMotion();
   const velocities = answer.claims.filter(c => c.id.startsWith('projects.velocity.'));
   const details = answer.claims.filter(c => c.id.startsWith('projects.detail.'));
   const focus = answer.claims.filter(c => ['inventory.lead_explanation','projects.lead_explanation','clients.ticket_status'].includes(c.id));
@@ -57,13 +59,17 @@ export function Answer({answer}) {
     <aside className="execution" aria-label="Execution details"><h3>How this answer was made</h3>
       <p>{answer.routing === 'local_model' ? 'Local model routing' : answer.routing === 'local_rules_fallback' ? 'Local rules fallback' : 'Local rules routing'}</p>
       {answer.routing === 'local_model' && answer.routing_model && <p className="tag">{answer.routing_model}</p>}
-      <ol>{answer.steps.map(s => <li key={s.agent}><strong>{title(s.agent)}</strong><span>{title(s.status)} · {display(s.elapsed_ms)} ms{s.cached ? ' · Cached, scope rechecked' : ''}</span></li>)}</ol>
+      <ol className="check-log">{answer.steps.map((s,index) => <motion.li key={s.agent}
+          initial={reduced?false:{opacity:.65,x:5}} animate={{opacity:1,x:0}}
+          transition={{duration:.24,delay:index*.05,ease:'easeOut'}}><strong>{title(s.agent)}</strong><span>{title(s.status)} · {display(s.elapsed_ms)} ms{s.cached ? ' · Cached, scope rechecked' : ''}</span></motion.li>)}</ol>
       {!answer.steps.length && <p>No specialist was run.</p>}
       {answer.view && answer.claims.length > 0 && <p className="verified-claims">
         {answer.claims.length} {answer.claims.length === 1 ? 'claim' : 'claims'} checked against the authorized snapshot.
       </p>}
+      <details className="timing"><summary>Run details · {display(answer.elapsed_ms)} ms</summary>
       <dl><div><dt>Total time</dt><dd>{display(answer.elapsed_ms)} ms</dd></div><div><dt>Routing time</dt><dd>{display(answer.routing_ms)} ms</dd></div><div><dt>Model tokens in / out</dt><dd>{answer.input_tokens ?? 'Not measured'} / {answer.output_tokens ?? 'Not measured'}</dd></div><div><dt>Cost</dt><dd>{answer.cost ?? 'Not measured'}</dd></div></dl>
-      <p>No operational changes made.</p><small>Request {answer.request_id}</small>
+      <small>Request {answer.request_id}</small></details>
+      <p>No operational changes made.</p>
     </aside>
   </div>;
 }

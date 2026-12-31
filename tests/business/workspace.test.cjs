@@ -219,6 +219,24 @@ const tick=()=>new Promise(setImmediate);
   for(const text of ['Follow Up Aging','Counts By Band','Source Version','follow-up-1','Overdue Days'])assert(agingNodes.some(n=>n.textContent===text));
   assert(agingNodes.some(n=>n.tagName==='SPAN'&&n.textContent==='<b>Owner</b>'));
   ctx.window.businessWorkspace.stop();
+  for(const [workspace,kind,status,review,all] of [
+    ['employee-work','task','blocked','Review blocked tasks','Show all tasks'],
+    ['management','issue','open','Review open issues','Show all issues']
+  ]){
+    const start=ctx.window.businessWorkspace.start(api,workspace);await tick();
+    const flagged={...item,kind,data:{...item.data,status,title:'Review this',due:'2026-11-20'}};
+    const other={...item,id:'other',kind,data:{...item.data,title:'Already done',status:kind==='issue'?'resolved':'done'}};
+    pending.shift().resolve({records:[flagged,other]});await start;
+    assert(find(review));find(review).onclick();
+    assert(find('Review this'));assert(!find('Already done'));
+    find(all).onclick();assert(find('Already done'));
+    const picker=byId('business-source');
+    picker.value='copied-unverified';picker.onchange();assert(!find(review));
+    pending.shift().resolve({records:[]});await tick();
+    assert(!find(review));assert(find('No '+(kind==='task'?'tasks':'issues')+' in scope'));
+    ctx.window.businessWorkspace.stop();
+  }
+  console.log('PASS: automatic blocker and issue review, reset and source isolation');
   console.log('PASS: follow-up aging counts and source revisions render safely');
   console.log('PASS: client review evidence and draft render as inert text');
   console.log('PASS: account overview scope, state filters, source evidence and stale-response protection');

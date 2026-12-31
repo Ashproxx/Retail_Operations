@@ -3,7 +3,10 @@ from contextlib import asynccontextmanager
 from uuid import uuid4
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from app.dashboard.errors import browser_error
 from app.core.config import Settings
 from app.integration.config import RuntimeSettings
 from app.integration.runtime import Runtime
@@ -175,8 +178,18 @@ def create_app(settings: Settings | None = None, runtime_factory=None) -> FastAP
         return await call_next(request)
 
     def error(request: Request, status: int, code: str, message: str):
+        page = browser_error(request, status)
+        if page is not None:
+            return page
         return JSONResponse(status_code=status, content={"code": code, "message": message,
                             "request_id": request.state.request_id})
+
+    @api.exception_handler(StarletteHTTPException)
+    async def http_error(request: Request, exc: StarletteHTTPException):
+        page = browser_error(request, exc.status_code)
+        if page is not None:
+            return page
+        return await http_exception_handler(request, exc)
 
     @api.exception_handler(RetailOpsError)
     async def domain_error(request: Request, exc: RetailOpsError):

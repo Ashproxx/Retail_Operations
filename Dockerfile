@@ -5,6 +5,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web web
 COPY app/enterprise/static/briefing.js app/enterprise/static/session-controls.js app/enterprise/static/
+COPY app/enterprise/static/studio/opening.js app/enterprise/static/studio/
 RUN npm run build:workspace
 
 FROM python:${PYTHON_VERSION}-slim

@@ -33,6 +33,22 @@ def lab(*, ollama=False):
 
 @contextmanager
 def supervisor_lab(*, ollama=False):
+    with http_lab(ollama=ollama) as (api, tokens, snapshot):
+
+        def ask(body, role=Role.ADMIN):
+            response = api.post(
+                "/api/supervisor/chat", json=body, headers={"Authorization": "Bearer " + tokens[role]}
+            )
+            response.raise_for_status()
+            if response.headers.get("Cache-Control") != "no-store":
+                raise RuntimeError("Expected uncached response")
+            return Answer.model_validate(response.json())
+
+        yield ask, snapshot, api.app.state.candidate_supervisor
+
+
+@contextmanager
+def http_lab(*, ollama=False):
     # Even if the operator's normal .env enables other services, isolate this process.
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("RETAILOPS_")}
     with patch.dict(os.environ, env, clear=True), TemporaryDirectory(prefix="retailops-phase6-") as folder:
@@ -75,15 +91,6 @@ def supervisor_lab(*, ollama=False):
                 ]
             )
 
-            def ask(body, role=Role.ADMIN):
-                response = api.post(
-                    "/api/supervisor/chat", json=body, headers={"Authorization": "Bearer " + tokens[role]}
-                )
-                response.raise_for_status()
-                if response.headers.get("Cache-Control") != "no-store":
-                    raise RuntimeError("Expected uncached response")
-                return Answer.model_validate(response.json())
-
-            yield ask, snapshot, api.app.state.candidate_supervisor
+            yield api, tokens, snapshot
         if hashlib.sha256(snapshot.read_bytes()).hexdigest() != digest:
             raise RuntimeError("Read-only evidence changed")
