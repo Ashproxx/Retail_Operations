@@ -5,7 +5,7 @@ export class ApiError extends Error {
 export function createApi(token, expired) {
   const pending = new Set();
   let closed = false;
-  const request = async (path, body, method = 'POST') => {
+  const request = async (path, body, method = 'POST', exportRevision = null) => {
     if (closed) throw new DOMException('Workspace closed', 'AbortError');
     const controller = new AbortController();
     pending.add(controller);
@@ -13,7 +13,8 @@ export function createApi(token, expired) {
       const response = await fetch('/api/' + path, {
         method: body === undefined ? 'GET' : method,
         cache: 'no-store', credentials: 'same-origin', signal: controller.signal,
-        headers: {'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {})},
+        headers: {'Content-Type': 'application/json', ...(token ? {Authorization: 'Bearer ' + token} : {}),
+          ...(exportRevision ? {'If-Match':'"'+exportRevision+'"'} : {})},
         ...(body === undefined ? {} : {body: JSON.stringify(body)}),
       });
       if (closed) throw new DOMException('Workspace closed', 'AbortError');
@@ -26,7 +27,7 @@ export function createApi(token, expired) {
         const fallback = response.status === 409 ? 'This record changed. Refresh it before trying again.' : 'The request could not be completed. Try again.';
         throw new ApiError(typeof data.detail === 'string' ? data.detail : fallback, response.status);
       }
-      const data = await response.json();
+      const data = exportRevision ? await response.blob() : await response.json();
       if (closed) throw new DOMException('Workspace closed', 'AbortError');
       return data;
     } finally {pending.delete(controller);}

@@ -4,39 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Account access · RetailOps</title>
-  <link rel="stylesheet" href="/workspace-assets/style.css">
-  <link rel="stylesheet" href="/workspace-assets/theme.css">
-  <style>
-    .login-main {min-width:0}
-    .login-main h2 {font-size:1.15rem;margin-top:1.5rem}
-    .login-main input[type=checkbox] {width:auto;margin-right:.5rem}
-    .login-main a:not(.brand) {text-decoration:underline;text-underline-offset:.2em}
-    .login-main input, .login-main form {min-width:0}
-    .login-main form, #reset-factor {grid-template-columns:minmax(0,1fr)}
-    #reset-factor:not([hidden]) {display:grid;gap:12px}
-    .login-main [hidden] {display:none!important}
-    #setup-key, #codes {overflow-wrap:anywhere;white-space:pre-wrap}
-    #alerts {padding-left:1.2rem}
-    #alerts li {margin-bottom:.7rem}
-    #session-list button {margin-top:.5rem}
-  </style>
+  <link rel="stylesheet" href="/workspace-assets/studio/studio.css">
+  <script defer src="/workspace-assets/studio/opening.js"></script>
   <script defer src="/workspace-assets/session-controls.js"></script>
   <script defer src="/password-assets/login.js"></script>
 </head>
-<body class="login-page">
-<main class="login-main">
-  <a class="brand" href="/models">retailops</a>
-  <article class="answer">
-    <h1>Account access</h1>
+<body>
+<main class="studio">
+  <opening-story></opening-story>
+  <div class="access"><div class="entry" id="access" tabindex="-1">
+    <h1 id="entry-title">Sign in</h1>
     <form id="password-form">
-      <p>Sign in with your password and authenticator.</p>
+      <p>Use your work email and password. Have your authenticator ready.</p>
       <label for="email">Email address</label>
       <input id="email" type="email" maxlength="254" autocomplete="username" required>
       <label for="password">Password</label>
       <input id="password" type="password" minlength="15" maxlength="128" autocomplete="current-password" required>
       <button class="primary">Continue</button>
-      <a href="/login?reset">Forgot your password?</a>
-      <a href="/login?invite">Accept an invitation</a>
+      <div class="entry-links">
+        <a href="/login?reset">Forgot your password?</a>
+        <a href="/login?invite">Accept an invitation</a>
+      </div>
     </form>
     <form id="handoff-form" hidden>
       <h2 id="handoff-title"></h2>
@@ -96,8 +84,8 @@
       <p><a href="/models">Return to workspace</a></p>
     </section>
     <p id="status" role="status" aria-live="polite" tabindex="-1"></p>
-  </article>
-  <p class="fine">Access expires after 30 minutes of inactivity or 8 hours. Account access is managed by your local administrator.</p>
+    <p class="fine">Access expires after 30 minutes of inactivity or 8 hours. Account access is managed by your local administrator.</p>
+  </div></div>
 </main>
 </body>
 </html>

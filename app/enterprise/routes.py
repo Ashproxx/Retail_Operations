@@ -39,14 +39,16 @@ def mount(api):
 
 
 @router.get('/datasets/{kind}')
-def dataset(request:Request,kind:Literal['products','employees'],offset:int=Query(0,ge=0),limit:int=Query(25,ge=1,le=100)):
+def dataset(request:Request,kind:Literal['products','employees'],offset:int=Query(0,ge=0),limit:int=Query(25,ge=1,le=100),summary_only:bool=False):
     ctx=context(request,'dataset-browser');runtime=request.app.state.runtime
     subjects=[];fields=[];status='denied'
     try:
         demo_path=getattr(request.app.state.retail,'live_demo_path',None)
+        if summary_only and (not demo_path or kind != 'employees'):
+            raise HTTPException(422, 'Attendance summaries require simulated employee records.')
         if demo_path:
             from app.live_demo.datasets import dataset as live_dataset
-            result=live_dataset(demo_path,ctx,kind,offset,limit)
+            result=live_dataset(demo_path,ctx,kind,offset,0 if summary_only else limit)
             fields=list(result['rows'][0]) if result['rows'] else []
             subjects=[r['employee_id'] for r in result['rows']] if kind=='employees' else []
         elif kind=='products':

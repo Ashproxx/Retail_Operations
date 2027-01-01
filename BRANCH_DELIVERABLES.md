@@ -2,6 +2,9 @@
 
 ## Phase 7
 
+- Shared black-and-silver entry for sign-in, verification and token access, plus the briefing, assistant, draft review and linked workflows.
+- Five role-scoped synthetic reports with charts, records and server-generated CSV, XLSX and PDF downloads. Real ledger sessions bypass the synthetic workspace.
+
 - Isolated real ledger, signed and authenticated entries, authorized sales and stock answers, optional hourly forecast.
 - Local versioned outbox, approval reset, reviewer-only Gmail release with recipient allowlist and retry protection.
 - Focused import, access, concurrency, mock weather and SMTP tests. Both CI workflows recognize `phase-7`.

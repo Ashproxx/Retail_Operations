@@ -13,6 +13,9 @@ def test_report_and_questions_are_scoped_and_versioned(client,demo,monkeypatch):
     assert r.status_code==200 and r.headers['cache-control']=='no-store'
     data=r.json()
     assert data['date']=='2026-01-03' and data['coverage']=='complete'
+    assert data['hours_recorded'] == data['hours_expected'] == 10
+    assert data['reorder_at'] == 2
+    assert all(row['units'] <= data['reorder_at'] for row in data['low_stock'])
     with connect(demo) as db:
         total=db.execute("SELECT sum(net_paise) FROM demo_events WHERE business_date='2026-01-03' AND kind IN ('sale','return','damaged_return','reversal')").fetchone()[0] or 0
     assert data['net_paise']==total
@@ -35,6 +38,7 @@ def test_missing_slot_not_zero_and_legacy_entries(client,demo,monkeypatch):
     with connect(demo,write=True) as db: db.execute("DELETE FROM demo_checkpoints WHERE slot LIKE '2026-01-03%'")
     r=http.get('/api/demo/briefing',headers=headers('ADMIN')).json()
     assert r['coverage']=='incomplete_or_unavailable' and r['net_paise'] is None
+    assert r['hours_recorded'] == 0 and r['hours_expected'] == 10 and not r['low_stock']
     for url in ['/assistant','/dashboard']:
         response=http.get(url,follow_redirects=False)
         assert response.status_code==307 and response.headers['location']=='/models'

@@ -13,7 +13,7 @@ window.shopperModels=(()=>{
       finally{busy=false;if(ticket===epoch&&valid())save.disabled=conflict;}
     };return save;
   }
-  function offer(saved){if(!api||!selection)return;selection(saved);root.querySelector('details').open=true;root.scrollIntoView({block:'nearest'});}
+  function offer(saved){if(!api||!selection)return;window.workflowViews?.show('models');selection(saved);root.querySelector('details').open=true;root.scrollIntoView({block:'nearest'});}
   function start(client,workspace){
     stop();if(workspace!=='retail')return;api=client;root.hidden=false;
     const disclosure=n('details');disclosure.append(n('summary','Shopper models and saved predictions'),n('p','Select a saved shopper snapshot to prepare an evaluation or prediction batch. Models use inactivity proxy labels, not independently verified churn. Approval does not send messages.'));

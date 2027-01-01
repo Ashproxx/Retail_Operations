@@ -136,9 +136,13 @@ async function checkAdmin(page,base,token){
   assert.match(await page.locator('.answer').last().innerText(),/cannot access individual compensation/i);
   assert.equal(await page.locator('.profile-grid, .answer .choices button').count(),0);
   await page.setViewportSize(mobile);
-  await page.locator('nav a[href="/employee-work"]').click();await page.locator('#business').waitFor();assert.match(await page.locator('#business').textContent(),/Teams & projects/);await page.locator('nav a[href="/management"]').click();assert.match(await page.locator('#business').textContent(),/Business & clients/);
+  await page.locator('#workspace-menu').click();
+  await page.keyboard.press('Escape');
+  assert(await page.locator('#workspace-menu').evaluate(node=>node===document.activeElement));
+  await page.locator('#workspace-menu').click();
+  await page.locator('nav a[href="/employee-work"]').click();await page.locator('#business').waitFor();assert.match(await page.locator('#business').textContent(),/Teams & projects/);await page.locator('#workspace-menu').click();await page.locator('nav a[href="/management"]').click();assert.match(await page.locator('#business').textContent(),/Business & clients/);
   await page.locator('a.brand').click();await page.screenshot({path:path.join(output,'models-mobile.png'),fullPage:true});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
-  await page.emulateMedia({reducedMotion:'reduce'});await page.locator('nav a[href="/management"]').click();assert.equal(await page.locator('#main').evaluate(n=>n.getAnimations().length),0);await page.locator('a.brand').click();assert.equal(await page.locator('#selector').isVisible(),true);
+  await page.emulateMedia({reducedMotion:'reduce'});await page.locator('#workspace-menu').click();await page.locator('nav a[href="/management"]').click();assert.equal(await page.locator('#main').evaluate(n=>n.getAnimations().length),0);await page.locator('a.brand').click();assert.equal(await page.locator('#selector').isVisible(),true);
 }
 
 async function checkHR(page,base,token){

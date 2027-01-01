@@ -2,6 +2,7 @@
 // Reuse the workspace's authenticated request function; never persist bearer tokens.
 window.businessWorkspace = (() => {
   let epoch=0, loadVersion=0, api, model, rows=[], schemas={}, session={}, selected=null, source='simulated', reportVersion=0, collection='task', filterText='';
+  let checkedAt=null, attentionOnly=false;
   const root=()=>document.getElementById('business');
   const loadingButtons=new WeakMap();
   const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;if(cls)n.className=cls;return n;};
@@ -15,13 +16,13 @@ window.businessWorkspace = (() => {
     if(typeof value==='object'){const dl=node('dl');Object.entries(value).forEach(([k,v])=>{dl.append(node('dt',label(k)));const dd=node('dd');show(dd,v);dl.append(dd);});parent.append(dl);return;}
     parent.append(node('span',String(value)));
   }
-  function stop(){epoch++;selected=null;rows=[];filterText='';if(root())root().replaceChildren();}
+  function stop(){epoch++;checkedAt=null;attentionOnly=false;selected=null;rows=[];filterText='';if(root())root().replaceChildren();}
   function status(text){const n=document.getElementById('business-status');if(n)n.textContent=text;}
   async function load(){
     const ticket=epoch, version=++loadVersion;status('Loading authorized records…');
     const actions=Array.from(root().querySelectorAll('button'));actions.forEach(b=>{if(!loadingButtons.has(b))loadingButtons.set(b,b.disabled);b.disabled=true;});
     try{const result=await api('business/records?source='+encodeURIComponent(source));if(ticket!==epoch||version!==loadVersion)return;
-      rows=result.records;draw();status(rows.length+' authorized records · '+source+' · Refreshed '+new Date().toLocaleTimeString());
+      checkedAt=new Date();rows=result.records;draw();status(rows.length+' authorized records · '+source);
     }catch(e){if(ticket===epoch&&version===loadVersion)status(e.message);}
     finally{if(ticket===epoch&&version===loadVersion)actions.forEach(b=>{b.disabled=loadingButtons.get(b);loadingButtons.delete(b);});}
   }
@@ -184,12 +185,49 @@ window.businessWorkspace = (() => {
     host.append(node('p','Dates are recorded plans and meeting timestamps, not actual delivery or a client-risk score. No messages or commitments are created.','fine'));
     host.tabIndex=-1;host.focus();host.scrollIntoView({block:'start'});status('Account overview loaded from authorized records.');
   }
+  function needsReview(item){
+    return model==='management' ? item.kind==='issue'&&item.data.status==='open'
+      : item.kind==='task'&&item.data.status==='blocked';
+  }
+  function attention(host){
+    if(!checkedAt)return;
+    const management=model==='management', kind=management?'issue':'task';
+    const scope=rows.filter(item=>item.kind===kind);
+    const flagged=scope.filter(needsReview).sort((a,b)=>String(a.data.due||'~').localeCompare(b.data.due||'~'));
+    const subject=management?'open issue':'blocked task';
+    const heading=flagged.length?flagged.length+' '+subject+(flagged.length===1?'':'s')
+      :scope.length?'No '+subject+'s recorded':'No '+plural(kind).toLowerCase()+' in scope';
+    const first=flagged[0]?.data;
+    const lead=node('div'), section=node('section',null,'work-finding');
+    const when=checkedAt.toLocaleString('en-GB',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+    lead.append(node('p',label(source)+' · Checked '+when+' IST','work-label'),node('h2',heading));
+    if(first){
+      lead.append(node('p',[first.title||label(kind),first.owner?'Owner '+first.owner:null,first.due?'Due '+first.due:null].filter(Boolean).join(' · ')));
+      button(lead,'Review '+subject+'s',()=>{
+        collection=kind;filterText='';attentionOnly=true;draw();
+        const result=document.getElementById('review-results');
+        result.focus();result.scrollIntoView({block:'nearest'});
+      });
+    }else{
+      lead.append(node('p',scope.length?'Checked the status of each authorized '+kind+' in this source.':'There are no authorized '+plural(kind).toLowerCase()+' to check for this source.'));
+    }
+    if(!scope.length){
+      section.className+=' empty-check';
+      section.append(lead);host.append(section);return;
+    }
+    const facts=node('dl');
+    for(const [name,total] of [[management?'Accounts':'Projects',rows.filter(r=>r.kind===(management?'account':'project')).length],
+      [plural(kind)+' checked',scope.length],[management?'Open':'Blocked',scope.length?flagged.length:'—']]){
+      facts.append(node('dt',name),node('dd',total));
+    }
+    section.append(lead,facts);host.append(section);
+  }
   function draw(){
     reportVersion++;
     const host=root();host.replaceChildren(node('h1',model==='management'?'Business & clients':'Teams & projects'));
-    host.append(node('p','Plan work, review evidence and retain changes. '+(source==='simulated'?'SIMULATED planning records':'Source: '+source)+'. No messages, purchases or contracts are sent.','lead'));
+    attention(host);
     const st=node('p');st.id='business-status';st.role='status';host.append(st);
-    const controls=node('div',null,'business-controls');const sourceLabel=node('label','Record source'),select=node('select');select.id='business-source';sourceLabel.htmlFor=select.id;['simulated','operational','copied-unverified'].forEach(v=>select.append(new Option(label(v),v)));select.value=source;select.onchange=()=>{source=select.value;filterText='';epoch++;rows=[];draw();load();};sourceLabel.append(select);controls.append(sourceLabel);
+    const controls=node('div',null,'business-controls');const sourceLabel=node('label','Record source'),select=node('select');select.id='business-source';sourceLabel.htmlFor=select.id;['simulated','operational','copied-unverified'].forEach(v=>select.append(new Option(label(v),v)));select.value=source;select.onchange=()=>{source=select.value;filterText='';checkedAt=null;attentionOnly=false;epoch++;rows=[];draw();load();};sourceLabel.append(select);controls.append(sourceLabel);
     button(controls,'Refresh',load);button(controls,'Planning insights',()=>inspect('Capacity, blockers & follow-ups','business/planning?source='+source));
     if(['ADMIN','MANAGEMENT','STORE_MANAGER','TEAM_LEAD'].includes(session.role))button(controls,'Search notes',evidenceForm);
     host.append(controls);
@@ -197,23 +235,26 @@ window.businessWorkspace = (() => {
     const writable=kind=>['ADMIN','MANAGEMENT','STORE_MANAGER'].includes(session.role)||(session.role==='HR_ADMIN'&&kind==='member')||(session.role==='TEAM_LEAD'&&['project','task','milestone','allocation','communication','decision','change','deliverable','issue','requirement','artifact'].includes(kind));
     const create=node('div',null,'business-collection'),collectionLabel=node('label','View records'),picker=node('select');picker.id='business-collection';collectionLabel.htmlFor=picker.id;
     kinds().forEach(kind=>picker.append(new Option(plural(kind)+' · '+rows.filter(r=>r.kind===kind).length,kind)));picker.value=collection;
-    picker.onchange=()=>{collection=picker.value;filterText='';draw();document.getElementById('business-collection').focus();status('Showing '+label(collection).toLowerCase()+' records · '+source);};collectionLabel.append(picker);create.append(collectionLabel);
+    picker.onchange=()=>{collection=picker.value;attentionOnly=false;filterText='';draw();document.getElementById('business-collection').focus();status('Showing '+label(collection).toLowerCase()+' records · '+source);};collectionLabel.append(picker);create.append(collectionLabel);
     if(writable(collection))button(create,'New '+label(collection),()=>editor(collection)).className='primary';host.append(create);
     const search=node('form',null,'business-search'),searchLabel=node('label','Find in '+plural(collection).toLowerCase()),query=node('input');
     query.type='search';query.id='business-filter';query.maxLength=200;query.value=filterText;query.placeholder='Name, owner or status';searchLabel.htmlFor=query.id;searchLabel.append(query);search.append(searchLabel);
     const submit=node('button','Find records');submit.type='submit';search.append(submit);
+    if(attentionOnly)button(search,'Show all '+plural(collection).toLowerCase(),()=>{attentionOnly=false;filterText='';draw();document.getElementById('business-filter').focus();});
     if(filterText)button(search,'Clear search',()=>{filterText='';draw();document.getElementById('business-filter').focus();});
-    search.onsubmit=e=>{e.preventDefault();filterText=query.value.trim();draw();document.getElementById('business-filter').focus();};host.append(search);
+    search.onsubmit=e=>{e.preventDefault();filterText=query.value.trim();draw();document.getElementById('business-filter').focus();};search.hidden=!rows.some(r=>r.kind===collection);host.append(search);
     const edit=node('section');edit.id='business-editor';host.append(edit);
     const listing=node('div',null,'business-records');
     for(const kind of [collection]){
       const all=rows.filter(r=>r.kind===kind),needle=filterText.toLocaleLowerCase().replaceAll('_',' ');
-      const records=all.filter(r=>!needle||['name','title','principal','owner','status','stage'].some(k=>String(r.data[k]??'').toLocaleLowerCase().replaceAll('_',' ').includes(needle)));
-      const count=node('p',records.length+' of '+all.length+' '+plural(kind).toLowerCase()+' in this source and access scope.','fine');count.role='status';listing.append(count);
+      const records=all.filter(r=>!attentionOnly||needsReview(r)).filter(r=>!needle||['name','title','principal','owner','status','stage'].some(k=>String(r.data[k]??'').toLocaleLowerCase().replaceAll('_',' ').includes(needle)));
+      const count=node('p',records.length+' of '+all.length+' '+plural(kind).toLowerCase()+' in this source and access scope.','fine');count.role='status';count.id='review-results';count.tabIndex=-1;
+      if(attentionOnly)count.textContent+=(model==='management'?' Open issues only.':' Blocked tasks only.');
+      listing.append(count);
       const section=node('section',null,'answer');section.append(node('h2',plural(kind)));
       if(!records.length)section.append(node('p',filterText?'No matching records. Clear the search or try a name, owner or status.':'No '+label(kind).toLowerCase()+' records in this source and your current access scope. '+(writable(kind)?'Use New '+label(kind)+' to add one.':'Choose another record type or ask your manager about access.'),'business-empty'));
-      const board=kind==='task'?node('div',null,'task-board'):null,columns={};
-      if(board){for(const state of ['backlog','in_progress','blocked','done']){const column=node('section'),count=records.filter(r=>r.data.status===state).length;column.append(node('h3',label(state)+' · '+count));if(!count)column.append(node('p','No matching tasks','board-empty'));columns[state]=column;board.append(column);}section.append(board);}
+      const board=kind==='task'&&records.length?node('div',null,'task-board'):null,columns={};
+      if(board){if(attentionOnly)board.className+=' focused-board';for(const state of (attentionOnly?['blocked']:['backlog','in_progress','blocked','done'])){const column=node('section'),count=records.filter(r=>r.data.status===state).length;column.append(node('h3',label(state)+' · '+count));if(!count)column.append(node('p','No matching tasks','board-empty'));columns[state]=column;board.append(column);}section.append(board);}
       for(const item of records){const card=node('article',null,'business-record');card.append(node('h3',item.data.name||item.data.title||item.data.principal||item.data.statement||label(kind)),node('p',label(item.data.status||item.data.stage||item.data.method||'Recorded')+' · Revision '+item.version,'fine'));
         if(kind==='task'){
           const facts=node('dl',null,'task-facts');
@@ -231,7 +272,9 @@ window.businessWorkspace = (() => {
         (board?columns[item.data.status]:section).append(card);
       }listing.append(section);
     }
-    host.append(listing);const insight=node('section',null,'answer');insight.id='business-insight';host.append(insight);
+    host.append(listing);
+    host.append(node('p','Only the selected source and authorized records were checked. Reviews never send messages, purchases or contracts.','fine'));
+    const insight=node('section',null,'answer');insight.id='business-insight';host.append(insight);
   }
   return {start,stop};
 })();

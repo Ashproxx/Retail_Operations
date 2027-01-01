@@ -103,7 +103,7 @@ export default function Inbox({api, options, client}) {
   const approved = item?.data.status==='approved' && ['not_sent','local'].includes(item.data.delivery_status);
   const reopen = approved && own && options.inbox.create;
   return <section aria-labelledby="inbox-title">
-    <div className="section-heading"><div><h2 id="inbox-title">Draft inbox</h2><p>Review the exact saved version. Approval records a decision; it does not send a message.</p></div><button onClick={() => load()} disabled={busy || Boolean(edit)}>Refresh inbox</button></div>
+    <div className="section-heading"><div><h2 id="inbox-title">Review before sending</h2><p>Check the saved text, recipient and evidence. Approval alone never sends a message.</p></div><button onClick={() => load()} disabled={busy || Boolean(edit)}>Refresh inbox</button></div>
     {options.inbox.create && <details><summary>Create an evidence-backed weekly draft</summary><form className="form-row" onSubmit={e => {e.preventDefault(); if (!edit) mutate(base,{recipient:recipient.trim()||null,query:{client_id:client,project_id:project,mode:'weekly_report',tone}});}}>
       <label>Project<select aria-label="Project" required value={project} onChange={e=>setProject(e.target.value)} disabled={busy || Boolean(edit)}><option value="">Choose a project</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name} · {p.id}</option>)}</select></label>
       <label>Recipient (optional)<input type="email" autoComplete="off" maxLength={254} value={recipient} onChange={e=>setRecipient(e.target.value)} disabled={busy || Boolean(edit)}/></label>
@@ -122,7 +122,12 @@ export default function Inbox({api, options, client}) {
       </div>}
       {stale && <p role="status" className="error">This draft has changed. Reload the saved draft before editing or reviewing. Reloading discards unsaved edits.</p>}
       {item.data.human_edited && <p className="muted">Author-edited text. Saved evidence is unchanged; check the statements against it.</p>}
-      <p className="prose">{item.data.body}</p><p>{item.data.reviewer_notes}</p>
+      <section className="draft-trail" aria-label="Draft checks">
+        <div><strong>Source records</strong><span>{Object.keys(item.data.evidence.sources || {}).length} saved references</span></div>
+        <div><strong>Text</strong><span>{item.data.human_edited?'Edited by author':'Generated draft'}</span></div>
+        <div><strong>Review</strong><span>{stale?'Reload required':item.data.status==='pending'?(own?'Awaiting another reviewer':'Awaiting review'):title(item.data.status)}</span></div>
+      </section>
+      <p className="prose draft-copy">{item.data.body}</p><p>{item.data.reviewer_notes}</p>
       <details><summary>Saved evidence</summary><Specialist name="clients" result={item.data.evidence}/></details>
       {(canEdit || reopen) && !edit && <button disabled={busy || stale} onClick={()=>{setEdit({recipient:item.data.recipient || '',subject:item.data.subject,body:item.data.body,reason:''}); setReason('');}}>{reopen?'Revise and cancel approval':'Edit draft'}</button>}
       {edit && <form className="draft-editor" aria-label="Edit saved draft" onSubmit={e=>{e.preventDefault(); if (!stale) mutate(base+'/'+item.id,{expected_version:item.version,recipient:edit.recipient.trim()||null,reopen:!!reopen,subject:edit.subject.trim(),body:edit.body.trim(),reason:edit.reason.trim()},'PATCH');}}>

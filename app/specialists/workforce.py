@@ -91,8 +91,9 @@ def calendar_days(today, assignments, staff, observations, require_calendar):
                 working_day=day in weekdays and closed < len(capacity),
                 holiday_people=closed,
                 available_people=len(available),
-                capacity_hours=sum(capacity[p] / 5 for p in available),
-                assigned_capacity_hours=sum(min(capacity[p], planned[p]) / 5 for p in available),
+                # Cap each person's hours first. Prorate once to avoid summing fractional days.
+                capacity_hours=sum(capacity[p] for p in available) / 5,
+                assigned_capacity_hours=sum(min(capacity[p], planned[p]) for p in available) / 5,
             )
         )
     return daily, planned, absence

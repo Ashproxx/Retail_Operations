@@ -1,6 +1,16 @@
 # RetailOps AI
 
-## Phase 7 · Real store ledger and reviewed email
+## Phase 7 · Black-and-silver workspace, real store ledger and reviewed email
+
+The [sign-in and workspace design](docs/multi-agent/UI_REVAMP.md) from `codex/black-silver-ui` at `c1f62cb` is integrated on `phase-7`. Rebuild with `npm ci` and `npm run build:workspace` after updating. Open `/login` for password and authenticator access or `/models` for the workspace. The stock check on the entry screen is an interactive illustration and never changes a balance.
+
+In synthetic mode, open the daily briefing, assistant, draft inbox and authorized [reports](docs/multi-agent/PHASE_7.md#try-the-reports) from the sidebar or mobile menu. The separate real store process opens the ledger directly after token sign-in.
+
+The browser checks cover the shared photo, typography and responsive sign-in layout, authenticator setup without saving setup keys, dated answers, recipient review and the real ledger’s isolation from the synthetic APIs. Run `node scripts/check_workspace.cjs`, `node scripts/check_workspace_sessions.cjs` and `node scripts/check_real_workspace.cjs` after the build with Playwright installed.
+
+Workforce reports cap each available person’s assigned hours at their weekly capacity, add those hours and divide once by five for the working day. The export regression compares the resulting daily hours across the API, CSV, Excel and PDF.
+
+See [integration checks](docs/multi-agent/PHASE_7.md#regression-checks) for the Chrome, Edge, session, store and export coverage of the combined workspace.
 
 Anonymous access checks cover the real assistant, POS and entry APIs, plus the explicit dispatch operation in the password workspace.
 

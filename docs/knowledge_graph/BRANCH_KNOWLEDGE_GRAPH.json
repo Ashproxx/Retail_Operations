@@ -2,7 +2,10 @@
   "phase_7_delta": {
     "base": "1bc10d0784a7a9dbab808500dbd71b9e837286ec",
     "branch": "phase-7",
+    "ui_source": "c1f62cb8d873fcbceec5afe3cff30f8930f9b9d1",
     "paths": [
+      ["shared sign-in", "supervisor/options", "RealWorkspace or SyntheticWorkspace"],
+      ["synthetic workspace", "specialists/dashboard", "scoped reports and downloads"],
       ["POS webhook or store entry", "Ledger.record", "real SQLite ledger", "RealSupervisor"],
       ["synthetic clients", "Inbox.change", "Inbox.dispatch", "allowlisted Gmail STARTTLS"]
     ],

@@ -68,6 +68,7 @@ BODIES = {
         ("orders_csv", "items_csv", "customers_csv", "reviews_csv", "licence_confirmation"), "test"
     ),
     "/api/specialists/inventory": ITEM,
+    "/api/specialists/dashboard": {"section": "inventory", "client_id": "client-1"},
     "/api/specialists/employees": PROJECT,
     "/api/specialists/projects": PROJECT,
     "/api/specialists/clients": CLIENT,

@@ -92,6 +92,14 @@ async function withEnrolledAuthor(port,checks,journey){
     async function enroll(){
       await page.getByRole('heading',{name:'Set up your authenticator',exact:true}).waitFor();
       await assertSignedOut();
+      if (checks.length===1) {
+        const viewport=page.viewportSize();
+        for (const width of [1440,390,320]) {
+          await page.setViewportSize({width,height:844});
+          await require('./workspace_accessibility.cjs').checkStudio(page);
+        }
+        await page.setViewportSize(viewport);
+      }
       const nextTotp=authenticator(await page.locator('#setup-key').innerText());
       await page.locator('#code').fill(await nextTotp());
       await submit(page,'Verify and sign in','enroll');
@@ -104,6 +112,17 @@ async function withEnrolledAuthor(port,checks,journey){
 
     await page.goto(base+'/models');
     assert.equal(new URL(page.url()).pathname,'/login');
+    if (!checks.length) {
+      fs.mkdirSync(output,{recursive:true});
+      const demo = page.locator('opening-story');
+      await demo.getByText('Review order',{exact:true}).waitFor();
+      await demo.getByRole('button',{name:/fewer blazer/}).press('Enter');
+      await demo.getByText('Stock OK',{exact:true}).waitFor();
+      await demo.getByRole('button',{name:/more blazer/}).press('Space');
+      await demo.getByText('Review order',{exact:true}).waitFor();
+      await require('./workspace_accessibility.cjs').checkEntry(page,'entry',output);
+      checks.push('Public demo threshold, keyboard controls and 320–1440 layouts and axe');
+    }
     await passwordStep();
     const {nextTotp,recovery}=await enroll();
     await click('I saved my codes — open workspace');
@@ -150,6 +169,13 @@ async function checkSessions({base,page,context,newPage,checks,password,recovery
   await click('Assistant');await page.getByLabel('Ask RetailOps').fill('Executive summary');await click('Ask assistant');await page.locator('.turn').waitFor();
   assert.equal(await page.locator('.specialist').count(),3);
   checks.push('missing access cookie triggers one real refresh rotation for parallel requests; scoped analysis still works');
+  await click('Projects');
+  await page.locator('.records tbody tr').first().waitFor();
+  await page.locator('.report-export summary').click();
+  const download=page.waitForEvent('download');
+  await click('CSV');
+  assert.match((await download).suggestedFilename(),/^retailops-projects-.*\.csv$/);
+  checks.push('authenticated manager can read and export a scoped project report with cookie and CSRF protection');
 
   await page.getByText('Existing workflows',{exact:true}).click();await page.getByRole('link',{name:'Account security',exact:true}).click();
   await page.getByRole('heading',{name:'Active sessions',exact:true}).waitFor();await click('Sign out here');await page.locator('#password-form').waitFor();

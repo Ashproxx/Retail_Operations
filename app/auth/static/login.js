@@ -18,6 +18,7 @@
     finally { busy = false; document.querySelectorAll('button').forEach(b => b.disabled = false); }
   }
   function showCodes(result) {
+    $('entry-title').textContent = 'Account recovery';
     $('codes').textContent = result.recovery_codes.join('\n');
     $('backup').hidden = false;
     requestAnimationFrame(() => $('saved').focus());
@@ -40,6 +41,7 @@
     history.replaceState(null, '', '/login');
     $('handoff-form').hidden = true;
     $('password-form').hidden = false;
+    $('entry-title').textContent = 'Sign in';
     status(resetting
       ? 'Password reset. Sign in again using a fresh authenticator code or another unused recovery code.'
       : 'Password saved. Sign in to set up your authenticator.');
@@ -53,6 +55,7 @@
     if (enrolling) $('setup-key').textContent = (await api('setup',{challenge})).setup_key;
     $('setup').hidden = !enrolling; $('recovery-label').hidden = enrolling;
     $('lost-factors').hidden = enrolling;
+    $('entry-title').textContent = 'Verify your identity';
     $('password-form').hidden = true; $('factor-form').hidden = false;
     $('status').textContent = 'Enter your code within five minutes.'; $('code').focus();
   }); });
@@ -77,6 +80,7 @@
   }); });
   async function sessions() {
     const [result, activity] = await Promise.all([api('sessions'), api('alerts')]);
+    $('entry-title').textContent = 'Account security';
     $('password-form').hidden = true; $('sessions').hidden = false; $('session-list').replaceChildren();
     $('alerts').replaceChildren();
     const messages = activity.alerts.map(row => new Date(row.at * 1000).toLocaleString() + ' · ' + row.message);
@@ -103,6 +107,7 @@
   window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
   if (resetting || mode.has('invite')) {
     $('password-form').hidden = true;
+    $('entry-title').textContent = 'Account access';
     $('handoff-title').textContent = resetting ? 'Reset your password' : 'Accept an invitation';
     $('reset-factor').hidden = $('reset-code').disabled = !resetting;
     $('handoff-form').hidden = false;

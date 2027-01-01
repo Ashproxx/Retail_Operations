@@ -27,7 +27,23 @@ def check(directory: Path, base_url: str | None = None) -> int:
     parser.feed(entry.read_text(encoding="utf-8"))
     files = {"/console-assets/index.html": entry}
     suffixes = set()
+    studio = Path(__file__).resolve().parents[1] / "app/enterprise/static/studio"
     for reference in parser.references:
+        if reference == "/workspace-assets/studio/studio.css":
+            for name in (
+                "studio.css",
+                "opening.js",
+                "mark.svg",
+                "rail.webp",
+                "dm-sans.woff2",
+                "newsreader.woff2",
+                "newsreader-italic.woff2",
+            ):
+                asset = (studio / name).resolve()
+                if not asset.is_relative_to(studio) or not asset.is_file():
+                    raise ValueError("Missing or unsafe sign-in asset.")
+                files["/workspace-assets/studio/" + name] = asset
+            continue
         if not reference.startswith("/console-assets/"):
             raise ValueError("Workspace script/style must use the local asset mount.")
         target = (directory / reference.removeprefix("/console-assets/")).resolve()

@@ -20,8 +20,21 @@ def report(path, ctx, now):
         stores = sorted({i['store'] for i in catalog})
         marks = ','.join('?' for _ in stores) or 'NULL'
         rows = [dict(r) for r in db.execute(f"SELECT id,digest,kind,store_id,sku_id,quantity,net_paise,stock_delta,business_date FROM demo_events WHERE synthetic=1 AND store_id IN ({marks}) AND occurred_at<? AND received_at<=? ORDER BY id", [*stores,end,now.isoformat()])]
+        # Restrict labels to inventory visible in this report. Never return raw payloads.
+        labels = {
+            sku: json.loads(payload)
+            for sku, payload in db.execute(
+                f"""SELECT sku_id, payload FROM retail_products
+                    WHERE sku_id IN (
+                        SELECT sku_id FROM demo_events WHERE synthetic=1 AND kind='opening'
+                        AND store_id IN ({marks}) AND occurred_at<? AND received_at<=?
+                    )""", [*stores, end, now.isoformat()]
+            )
+        }
         slots = {r[0] for r in db.execute('SELECT slot FROM demo_checkpoints WHERE committed_at<=?', (now.isoformat(),))}
-        complete = bool(stores) and all(instant(day,h).isoformat() in slots for h in range(10,20))
+        expected = {instant(day,h).isoformat() for h in range(10,20)}
+        covered = len(slots & expected) if stores else 0
+        complete = bool(stores) and covered == len(expected)
     today = [r for r in rows if r['business_date']==str(day)]
     sales = [r for r in today if r['kind'] in {'sale','return','damaged_return','reversal'}]
     balances = {}
@@ -31,13 +44,30 @@ def report(path, ctx, now):
     for r in rows:
         pair=(r['store_id'],r['sku_id'])
         if pair in balances: balances[pair]+=r['stock_delta'] or 0
-    low=[{'store':a,'sku':b,'units':n} for (a,b),n in sorted(balances.items()) if n<=cfg.reorder_at]
+    # Opening balances establish stock. Only subsequent movements contribute to the day's change.
+    changes = {}
+    for r in today:
+        if r['kind'] != 'opening':
+            key = (r['store_id'], r['sku_id'])
+            changes[key] = changes.get(key, 0) + (r['stock_delta'] or 0)
+    low = []
+    for (store, sku), units in sorted(balances.items()):
+        if units > cfg.reorder_at:
+            continue
+        label = labels.get(sku) or {}
+        parts = [label.get(k) for k in ('style_name', 'color', 'size')]
+        low.append({
+            'store': store, 'sku': sku, 'units': units,
+            'opening_units': units - changes.get((store, sku), 0),
+            'name': ' · '.join(part for part in parts if isinstance(part, str) and part) or None,
+        })
     result={'date':str(day),'timezone':'Asia/Kolkata','source':'Generated simulation only',
             'coverage':'complete' if complete else 'incomplete_or_unavailable', 'stores':stores,
             'net_paise':sum(r['net_paise'] for r in sales) if complete else None,
             'net_units':sum(r['quantity'] for r in sales) if complete else None,
             'returned_units':sum(-r['quantity'] for r in today if r['kind'] in {'return','damaged_return'}) if complete else None,
             'deliveries':sum(r['kind']=='delivery' for r in today) if complete else None,
+            'hours_recorded':covered,'hours_expected':len(expected),'reorder_at':cfg.reorder_at,
             'known_stock_pairs':len(balances),'low_stock':low if complete else [],
             'limitations':['This is a retrospective simulated retail report, not employee productivity or completed project work.',
                            'Missing generation is unknown, not zero. Stock covers generated pairs only.',

@@ -38,10 +38,18 @@ async function run() {
     assert(ready,'real fixture did not start');
     browser = await chromium.launch({headless:true,channel:process.env.WORKSPACE_BROWSER||'chrome'});
     const page = await browser.newPage({viewport:{width:390,height:844}});
+    const syntheticRequests = [];
+    page.on('request',request=>{
+      const path = new URL(request.url()).pathname;
+      if (/^\/api\/(briefing|specialists)(\/|$)/.test(path)) syntheticRequests.push(path);
+    });
     page.on('pageerror',err=>console.error(err.name,err.message));
     page.on('response',r=>{if(r.status()>=400) console.error(r.status(),new URL(r.url()).pathname);});
     page.setDefaultTimeout(10000);
     await page.goto(base+'/models');
+    await page.getByText(/Real store ledger · Connect/).waitFor();
+    await require('./workspace_accessibility.cjs').checkStudio(page);
+    assert.equal(await page.getByRole('link',{name:'Sign in'}).count(),0);
     await page.getByLabel('Access token').fill(token);
     await page.getByRole('button',{name:'Connect workspace'}).click();
     await page.getByLabel('Store',{exact:true}).selectOption('S1');
@@ -67,6 +75,7 @@ async function run() {
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),'horizontal overflow');
     await page.getByRole('button',{name:'Disconnect'}).click();
     await page.getByLabel('Access token').waitFor();
+    assert.deepEqual(syntheticRequests,[]);
     console.log('PASS real store login, balances, retries, sales answers, returns, restocks and disconnect');
   } finally {
     if(browser) await browser.close();

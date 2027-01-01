@@ -76,6 +76,12 @@ async function check(browser) {
   const page = await signIn(browser, 'admin');
   stage = 'daily briefing';
   await page.getByText('Complete trading-day coverage', {exact:false}).first().waitFor();
+  if(process.env.WORKSPACE_WORKFLOWS_ONLY==='1'){
+    stage='daily briefing and linked workflows';
+    await require('./check_linked_workflows.cjs')({page,base,openHR:()=>signIn(browser,'hr')});
+    assert.deepEqual(errors, []);
+    return;
+  }
   stage = 'linked workflows';
   const legacy = await page.context().newPage();
   legacy.on('pageerror', () => errors.push('legacy page exception'));

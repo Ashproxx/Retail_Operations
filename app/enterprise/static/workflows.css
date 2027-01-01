@@ -1,0 +1,169 @@
+/* Shared black-and-silver reading order on the linked workspaces. */
+.enterprise-ui [hidden] {display:none !important}
+.enterprise-ui .shell {min-width:0}
+.enterprise-ui :is(input,button,select,textarea) {border-radius:5px;min-width:0}
+.enterprise-ui :is(input,button,select) {font-size:14px;min-height:42px}
+.enterprise-ui :is(button,summary,a):focus-visible {outline:3px solid currentColor;outline-offset:3px}
+.enterprise-ui :is(.answer,.metric,.profile-section,.table-wrap) {border-radius:5px}
+.enterprise-ui .workspace-heading .lead {margin:4px 0 0}
+.enterprise-ui .source-strip {margin:16px 0 0;padding:10px 0;overflow-wrap:anywhere}
+.enterprise-ui #workspace[data-panel] .lead {display:none}
+.enterprise-ui :is(.answer,.workspace-heading,.metrics,.profile-section, #business) {min-width:0;overflow-wrap:anywhere}
+.enterprise-ui :is(th,td){padding:10px 12px}
+.enterprise-ui :is(input,select):disabled {opacity:.65}
+.enterprise-ui #live-demo {margin:16px 0;background:none;border:0;padding:0}
+#live-demo>.badge,#live-demo>h2 {display:none}
+#live-demo>p[role=status] {font-size:13px;color:var(--muted);margin:12px 0}
+#retail-switch {display:flex;flex-wrap:wrap;gap:4px 18px;padding-top:4px;border-bottom:1px solid var(--line)}
+#retail-switch button {background:none;border:0;border-radius:0;border-bottom:2px solid transparent;color:var(--muted);padding:10px 2px;font-weight:520}
+#retail-switch button[aria-pressed=true] {color:var(--ink);border-color:currentColor}
+#retail-switch button:is(:hover,:focus-visible){color:var(--ink)}
+#retail-switch button:focus-visible {outline-offset:0}
+#workspace[data-panel=stock] #live-demo>:is(.activity-summary,.activity-history,.activity-audit,button),
+#workspace[data-panel=activity] :is(.retail-flow,.replenishment-plan) {display:none}
+#retail-models>.answer,#retail-shoppers>.answer,#forecast-releases:not(:empty),#retail-decisions:not(:empty) {margin-top:20px}
+#retail-models .answer,#retail-shoppers .answer {padding:12px 20px}
+#retail-models .answer>details,#retail-shoppers .answer>details {border:0}
+#retail-models summary,#retail-shoppers summary {font-size:16px}
+#live-demo .demo-filters {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,178px),1fr));gap:12px;margin:12px 0}
+#live-demo .demo-filters :is(input,select,button,label) {width:100%;min-width:0;margin:0}
+#live-demo .demo-filters button {background:var(--silver);color:#141415}
+#live-demo .activity-controls {margin-bottom:0}
+#live-demo .activity-controls summary {overflow-wrap:anywhere}
+
+.retail-flow,.work-finding {
+  --text:#171718;--secondary:#4c4d50;--rule:#bcbcb9;
+  margin:18px 0 22px;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(240px,1fr);
+  gap:32px;background:var(--silver);color:var(--text);padding:clamp(22px,2.5vw,40px);
+  border:none;border-radius:5px;overflow-wrap:anywhere;line-height:1.45;
+}
+.enterprise-ui :is(.retail-flow,.work-finding) :is(h2,h3,summary){color:var(--text)}
+.enterprise-ui :is(.retail-flow,.work-finding) h2 {
+  font:450 clamp(36px,3.3vw,55px)/1.05 var(--display-face);
+  margin:8px 0;letter-spacing:-.04em;text-wrap:balance
+}
+.enterprise-ui :is(.retail-flow,.work-finding) p {font-size:14px;margin:6px 0;line-height:1.55}
+.enterprise-ui :is(.retail-flow,.work-finding) :is(.work-label,p[role=status]) {font-size:13px;color:var(--secondary)}
+.enterprise-ui .work-finding .work-label {margin-top:0}
+.enterprise-ui :is(.work-finding,.retail-flow) button {background:#19191b;color:#fff;font-weight:550;border-color:transparent;margin-top:14px}
+.enterprise-ui :is(.work-finding,.retail-flow) button:hover {background:#36363b}
+.enterprise-ui :is(.work-finding,.retail-flow) button:focus-visible {outline-color:#171718}
+#live-demo .retail-flow details {border-color:var(--rule);padding:0;margin:16px 0 4px}
+#live-demo .retail-flow summary {font-weight:600;padding:10px 0;min-height:40px}
+.retail-flow-result details dl {font-size:13px;gap:6px 12px}
+.retail-flow-result dt {color:var(--secondary)}
+.retail-flow-result .flow-units,.activity-totals {display:flex;flex-wrap:wrap;gap:12px 32px;margin:20px 0}
+:is(.flow-units,.activity-totals) dt {font-size:13px}
+:is(.flow-units,.activity-totals) dd {font-size:25px;letter-spacing:-.03em;margin:0;font-variant-numeric:tabular-nums}
+.flow-log {padding-left:28px;border-left:1px solid var(--rule)}
+.flow-log>h3 {margin:2px 0 20px;font-size:17px}
+.retail-flow-stages {list-style:none;display:block;padding:0;margin:0}
+.retail-flow-stages li {position:relative;padding:0 0 19px 22px}
+.retail-flow-stages li:last-child {padding-bottom:0}
+.retail-flow-stages li:not(:last-child)::after {content:"";position:absolute;left:4px;top:11px;bottom:-10px;width:1px;background:var(--rule)}
+.retail-flow-stages li::before {content:"";position:absolute;top:6px;left:0;width:9px;height:9px;background:#232326;border-radius:50%;z-index:1}
+.retail-flow-stages h3 {margin:0;font-size:14px}
+.enterprise-ui .retail-flow-stages p {font-size:13px;color:var(--secondary);margin:3px 0 0}
+.work-finding>dl {margin:0;display:grid;grid-template-columns:1fr auto;gap:0 12px;align-self:center;font-size:14px}
+.work-finding>dl :is(dt,dd){margin:0;border-top:1px solid var(--rule);padding:9px 0}
+.work-finding>dl dd {font-weight:650;text-align:right;font-variant-numeric:tabular-nums}
+#staff-activity #live-demo {display:flex;flex-wrap:wrap;align-items:center}
+#staff-activity #live-demo> :not(button) {flex-basis:100%;min-width:0}
+#staff-activity #live-demo>div:first-of-type {order:-1}
+#staff-activity .work-finding {margin:0}
+#staff-activity #live-demo details {margin:4px 0}
+#overview {gap:1px;background:var(--line);border-block:1px solid var(--line)}
+#overview:empty {display:none}
+#overview .metric {border-radius:0;padding:16px;background:var(--bg)}
+#overview .metric strong {font-size:21px;margin-top:4px}
+#workspace-questions #context:empty {margin:0}
+#workspace-questions .profile-grid {gap:8px}
+#workspace-questions .profile-section dl {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#workspace-questions .profile-section :is(dt,dd) {margin:0;font-size:14px}
+#workspace-questions .profile-section dd {text-align:right}
+#workspace-questions .profile-section {background:transparent;padding:16px}
+#workspace-questions .composer {position:static}
+#record-links {display:flex;gap:16px 36px;flex-wrap:wrap;margin:22px 0}
+#record-links a {display:grid;color:var(--ink);gap:4px}
+#record-links span {font-size:13px;color:var(--muted)}
+#datasets .dataset-grid {align-items:start}
+#datasets .answer>.table-wrap,.activity-history .table-wrap {max-height:420px}
+#datasets .metric {padding:0}
+#datasets .metric strong {font-size:22px;margin-top:6px}
+#record-audit {margin-top:24px}
+#datasets .chart,#live-demo .chart {height:260px}
+#business .business-controls {background:none;padding:0;margin:16px 0}
+#business .business-collection {margin:16px 0;justify-content:flex-start}
+#business .business-controls :is(select,input),#business .business-collection select {width:100%}
+#business :is(.business-controls,.business-collection) label {max-width:100%;min-width:0}
+#business .business-records .answer {border:0}
+#business #review-results:focus {outline:1px solid currentColor;outline-offset:4px}
+#business #business-status:empty {display:none}
+#business .business-records {gap:14px}
+#business .business-record button {min-height:40px}
+#business .task-board.focused-board {grid-template-columns:1fr}
+#business .focused-board .business-record {max-width:48rem}
+@media(max-width:600px){
+  #business .task-board>section:not(:has(.business-record)) {padding:8px 12px}
+  #business .task-board>section:not(:has(.business-record)) h3 {margin:0}
+  #business .task-board .board-empty {display:none}
+}
+#daily-briefing>p.expired-report {color:#151516;background:var(--silver);padding:12px;border-left:4px solid #8f8f96}
+@media(max-width:1050px) {
+  .retail-flow,.work-finding {gap:20px;grid-template-columns:minmax(0,1.35fr) minmax(215px,1fr)}
+  .flow-log {padding-left:18px}
+}
+@media(max-width:720px) {
+  .retail-flow,.work-finding {grid-template-columns:minmax(0,1fr);padding:20px;gap:16px}
+  .flow-log {border-left:0;padding:14px 0 0;border-top:1px solid var(--rule)}
+  .flow-log>h3 {margin:0 0 14px}
+  .retail-flow-stages li {padding-bottom:12px}
+  .retail-flow-result .flow-units {justify-content:space-between;gap:10px}
+  #retail-switch {gap:0 14px}
+  #retail-switch button {font-size:13px;min-height:40px}
+  .enterprise-ui #workspace .workspace-heading {gap:8px}
+  .enterprise-ui #workspace .source-strip {gap:4px}
+  .enterprise-ui .workspace-heading h1 {margin-bottom:4px}
+  .enterprise-ui aside .brand {margin-bottom:6px}
+  .enterprise-ui header {padding:8px 16px;min-height:52px}
+  .enterprise-ui #breadcrumb {display:none}
+  .enterprise-ui main {padding:20px 16px}
+  #workspace-questions .profile-section dl {grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  #business .business-controls button {flex-grow:1}
+  #business .business-collection {align-items:stretch}
+  .enterprise-ui .header-actions {gap:6px}
+  .enterprise-ui .header-actions :is(a,button){font-size:13px;padding:6px 9px}
+}
+@media(max-width:370px) {
+  #overview.metrics,#datasets .metrics {grid-template-columns:1fr}
+  #workspace-questions .composer-foot {display:none}
+  .enterprise-ui #ask-form {padding:6px;gap:6px}
+}
+#workspace-menu {display:none}
+#business .work-finding dl {grid-template-columns:1fr auto;gap:0}
+#business .work-finding dt {color:var(--secondary)}
+.work-finding.empty-check {display:block;padding-block:22px}
+.work-finding.empty-check h2 {font-size:clamp(30px,3vw,42px)}
+.work-finding>dl {column-gap:0}
+@media(max-width:720px) {
+  .activity-totals {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .activity-totals dd {font-size:clamp(18px,5vw,24px);overflow-wrap:anywhere}
+}
+.work-finding dd {padding-left:12px}
+.enterprise-ui #datasets {border:0;padding:0}
+#datasets .table-wrap table {overflow-wrap:normal;min-width:430px}
+#datasets .table-wrap th {position:sticky;top:0}
+.enterprise-ui .table-wrap:focus-visible {outline:2px solid currentColor;outline-offset:2px}
+#main[data-view=employees] .workspace-heading p.lead {display:none}
+#main[data-view=employees] .workspace-heading {align-items:center}
+#main[data-view=employees] #reset {font-size:13px}
+#workspace-questions .profile-section dd {overflow-wrap:anywhere}
+@media(max-width:900px){
+  .enterprise-ui aside {display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;padding:12px 16px}
+  .enterprise-ui aside .brand {margin:0}
+  #workspace-menu {display:block;padding:6px 14px}
+  #workspace-menu[aria-expanded=false]+nav {display:none}
+  #workspace-list {display:grid;grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(min(100%,176px),1fr));gap:4px;padding:4px 0;overflow:visible}
+  #workspace-list a {white-space:normal}
+  .enterprise-ui header {min-height:42px;padding:6px 16px}
+}

@@ -1,0 +1,151 @@
+/* Shared visual language for the opening report, calculations and human review. */
+.app-shell {--sheet:#e9e9e6;--paper-ink:#18191a;--paper-rule:#b5b6b4;font-family:var(--text-face)}
+.app-shell .brand {font-size:22px;font-weight:650}
+.app-shell .page-heading button {background:transparent;border:0;padding:6px;font-size:14px;color:var(--silver)}
+.app-shell .page-heading button:hover {text-decoration:underline}
+.app-shell :is(.source-note,.section-heading p,.composer label,.turn,.draft-list,.draft,.prose) {overflow-wrap:anywhere}
+.app-shell .section-heading {margin:22px 0}
+.app-shell .section-heading h2 {font-size:21px;letter-spacing:-.025em}
+.section-heading p {font-size:15px}
+.app-shell label:has(select),.app-shell select {min-width:0}
+.app-shell select {max-width:100%}
+#daily-briefing {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:14px;font-size:14px}
+#daily-briefing>p {margin:0;color:#c1c1c5}
+#daily-briefing>p.expired-report {background:var(--silver);color:#171718;padding:12px 16px;border-left:4px solid #95959b}
+#daily-briefing>button {min-height:39px;font-size:13px;background:none;padding:7px 12px}
+#daily-briefing>div {display:grid;grid-column:1/-1;grid-template-columns:minmax(0,1.3fr) minmax(290px,1fr);gap:28px;align-items:start;overflow-wrap:anywhere}
+#daily-briefing h2 {margin:20px 0 8px;font-size:20px}
+#daily-briefing h2:first-child {margin-top:0}
+#daily-briefing p {color:#c4c4c9}
+#daily-briefing a {display:inline-block;text-decoration:underline;padding:6px 0}
+#daily-briefing dl {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0;margin:16px 0}
+#daily-briefing :is(dd,dt) {padding:10px 0;border-top:1px solid var(--line);min-width:0}
+#daily-briefing dd {font-variant-numeric:tabular-nums;text-align:right;font-weight:600}
+#daily-briefing form {display:grid;gap:10px;margin-top:18px}
+#daily-briefing form button {background:var(--silver);color:#171718;font-weight:600;justify-self:start;padding:7px 25px}
+.briefing-questions {background:var(--panel);padding:24px;border:1px solid var(--line);border-radius:5px}
+.briefing-questions h3 {margin-top:22px}
+
+/* The decision and the records that triggered it share one spread. */
+.closing-check,.auto-finding {background:var(--sheet);color:var(--paper-ink);display:grid;align-items:start;gap:clamp(25px,3.1vw,64px);padding:clamp(24px,2.3vw,42px);border-radius:5px;grid-template-columns:minmax(0,1.7fr) minmax(245px,1fr)}
+.closing-check {grid-column:1/-1;row-gap:0;grid-template-rows:auto 1fr}
+.stock-review {grid-column:1}
+#daily-briefing .closing-check h2 {font:450 clamp(32px,3.05vw,53px)/1.04 var(--display-face);letter-spacing:-.035em;max-width:21ch;text-wrap:balance}
+#daily-briefing .closing-summary p {color:#444549;max-width:60ch;margin:10px 0 15px;font-size:15px}
+.stock-review button {padding:9px 18px;min-height:42px;background:#18191b;color:white;border-radius:5px;border:0;margin-top:12px;font-weight:550}
+.stock-review button:hover {background:#363638}
+.closing-check :focus-visible,.auto-finding :focus-visible {outline-color:#101113}
+.stock-preview {width:100%;text-align:left;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.stock-preview th,.stock-preview td {padding:8px 0;font-weight:400;vertical-align:middle}
+.stock-preview tr {border-bottom:1px solid var(--paper-rule)}
+.stock-preview thead th,.stock-preview small {font-size:12px;color:#4d5053}
+.stock-preview small {display:block}
+.stock-preview th:not(:first-child),.stock-preview td {text-align:right;padding-left:12px;width:1%;white-space:nowrap}
+.stock-preview td:last-child {font-size:16px;font-weight:650}
+.stock-review details {border-color:var(--paper-rule);margin:0;border-top:none}
+.stock-review summary {color:var(--paper-ink);font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.stock-review details>div {overflow:auto;max-height:15rem;padding-right:8px}
+.automatic-log {grid-column:2;grid-row:1/3;border-left:1px solid var(--paper-rule);padding-left:clamp(20px,2.4vw,46px);align-self:stretch}
+.automatic-log h3,.execution h3 {font-size:18px;letter-spacing:-.025em;margin:3px 0 20px}
+.automatic-log .check-log,.execution .check-log {display:block;list-style:none;margin:0;padding:0}
+.check-log li,.execution .check-log li {margin:0;position:relative;border:none;padding:0 0 19px 28px;font-size:14px}
+.check-log li:last-child {padding-bottom:0}
+.check-log li::before {content:"";position:absolute;left:0;top:5px;width:12px;height:12px;background:currentColor;border-radius:50%}
+.check-log li:not(:last-child)::after {content:"";position:absolute;left:5.5px;top:17px;bottom:-5px;width:1px;background:currentColor;opacity:.35}
+.check-log strong,.check-log span {display:block}
+.check-log span {color:#494b4e;font-size:13px}
+.execution .check-log span {color:var(--muted)}
+.execution .check-log {margin:18px 0}
+.execution,.composer,.question {border-radius:5px}
+.execution {border-top:1px solid #797a7e}
+.execution dl>div {display:flex;justify-content:space-between;align-items:baseline;gap:8px;border-top:1px solid var(--line);padding-top:10px}
+.execution summary {font-size:13px}
+.app-shell .question {font:440 clamp(25px,2.1vw,39px)/1.22 var(--display-face);letter-spacing:-.025em;padding:0 0 10px;background:transparent}
+.starting-point {padding:8px 0 20px}
+.draft-list li {margin:0}
+.draft-list button {border:0;border-radius:0;background:none;border-top:1px solid var(--line);padding:18px 4px}
+.draft-list button:hover {background:var(--panel)}
+.draft-list span {font-weight:550;font-size:16px}
+.draft-copy {background:var(--sheet);color:var(--paper-ink);font:400 17px/1.65 var(--text-face);padding:clamp(18px,3vw,50px);border-radius:4px;margin:22px 0}
+
+/* Put the check before the controls so it remains visible on a phone. */
+.auto-finding {margin-top:22px;align-items:center;grid-template-columns:minmax(0,2fr) minmax(230px,1fr);padding-block:23px}
+.auto-finding>div:only-child {grid-column:1/-1}
+.auto-finding p {font:450 clamp(22px,1.96vw,34px)/1.18 var(--display-face);letter-spacing:-.02em;max-width:48ch;margin:0;overflow-wrap:anywhere}
+.finding-actions,.finding-actions span,.finding-actions button {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.finding-actions {margin-top:10px;color:#47484c;font-size:13px;gap:0 18px}
+.finding-actions button {background:none;padding:0;border:0;border-radius:0;min-height:38px;color:#121214;font-size:13px;text-decoration:underline;text-underline-offset:4px;font-weight:600}
+.finding-actions button:hover {text-decoration-thickness:2px}
+.auto-finding dl>div {display:flex;justify-content:space-between;align-items:baseline;gap:0 12px;padding:9px 0;flex-wrap:wrap}
+.auto-finding dl>div+div {border-top:1px solid var(--paper-rule)}
+.auto-finding dt {font-size:13px;color:#47484c}
+.auto-finding dd {font-size:16px;font-weight:620}
+.auto-finding .row-dialog :focus-visible {outline-color:var(--silver)}
+.analysis .section-heading {align-items:center;margin:0 0 12px}
+.analysis .section-heading h2 {margin:0}
+.analysis .source-note {border:none;padding:0;margin:6px 0 0;font-size:14px}
+.analysis-scope {display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:16px 0;border-block:1px solid var(--line)}
+.analysis-scope .project-choice {display:flex;align-items:center;gap:12px;white-space:nowrap;margin:0;width:min(360px,100%)}
+.analysis-scope select {font-size:14px}
+.analysis-scope details {border:none;margin:0}
+.analysis-scope details[open] {width:100%}
+.analysis-scope summary {font-size:14px}
+.analysis .starting-point {margin-top:22px}
+.analysis .starting-point button {gap:10px}
+.turn .question {scroll-margin-top:22px}
+.analysis .turn:first-child {border:0}
+.turn .question:focus {outline:none}
+.answer-layout {margin-top:5px;grid-template-columns:minmax(0,1fr) minmax(235px,28%)}
+.execution .check-log li {animation:none}
+.execution .timing summary {font-size:14px}
+.draft-trail {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:22px 0;gap:16px}
+.draft-trail div {border-top:1px solid #616163;padding-top:12px;min-width:0;font-size:14px}
+.draft-trail span {display:block;color:var(--muted)}
+@media(max-width:1100px) {
+  .answer-layout {grid-template-columns:minmax(0,1fr)}
+  .execution .check-log {display:flex;flex-wrap:wrap;gap:12px}
+  .execution .check-log li {padding:0 0 0 20px}
+  .execution .check-log li::after {display:none}
+}
+@media(max-width:1050px) {
+  #daily-briefing>div {grid-template-columns:minmax(0,1fr)}
+  .closing-check,.auto-finding {gap:22px}
+}
+@media(max-width:710px) {
+  #daily-briefing {gap:12px;font-size:13px}
+  #daily-briefing>p {font-size:12px}
+  #daily-briefing>button {white-space:nowrap}
+  .closing-check,.auto-finding {grid-template-columns:minmax(0,1fr);padding:20px;gap:18px}
+  .closing-check {row-gap:10px;grid-template-rows:auto}
+  .automatic-log {grid-column:1;grid-row:auto;padding:14px 0 0;border-left:none;border-top:1px solid var(--paper-rule)}
+  .automatic-log h3 {margin:0 0 12px}
+  .automatic-log .check-log li {padding-bottom:10px}
+  .automatic-log .check-log li:last-child {padding-bottom:0}
+  #daily-briefing .closing-summary p {font-size:14px}
+  .auto-finding {gap:6px;margin-top:14px}
+  .auto-finding dl>div {padding:5px 0}
+  .auto-finding dd {font-size:14px}
+  .finding-actions {gap:0 10px}
+  .finding-actions,.finding-actions button {font-size:12px}
+  .briefing-questions {padding:18px}
+  .analysis .section-heading {margin-top:16px}
+  .analysis .section-heading h2 {font-size:18px}
+  .analysis .source-note {font-size:13px}
+  .analysis-scope {padding:10px 0 2px;gap:4px}
+  .analysis .section-heading button {margin-top:8px;background:none;border:0;padding:0;color:var(--silver);min-height:36px;text-decoration:underline}
+  .execution .check-log {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .execution .check-log li span {overflow-wrap:anywhere}
+  .draft-trail {display:block}
+  .draft-trail div {display:flex;gap:10px;justify-content:space-between;padding-block:9px}
+  .draft-trail div span {text-align:right}
+  .app-shell .page-heading h1 {font-size:clamp(29px,8.5vw,36px)}
+  .app-shell .page-heading {margin-bottom:6px;gap:0}
+  .app-shell .page-heading button {font-size:13px;min-height:36px;padding:2px}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .check-log li {animation:show-check .36s cubic-bezier(.17,1,.32,1) backwards}
+  .check-log li:nth-child(2) {animation-delay:.06s}
+  .check-log li:nth-child(3) {animation-delay:.12s}
+  .check-log li:nth-child(n+4) {animation-delay:.18s}
+  @keyframes show-check {from{opacity:.65;transform:translateY(4px)}to{opacity:1;transform:none}}
+}
