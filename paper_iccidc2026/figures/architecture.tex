@@ -1,0 +1,21 @@
+% Source-derived architecture; dashed branch is optional and unmeasured.
+\begin{tikzpicture}[>=stealth, node distance=5mm,
+ box/.style={draw,rounded corners=2pt,align=center,font=\small,minimum height=9mm,text width=40mm},
+ flow/.style={->,thick}]
+\node[box,fill=blue!5] (input) at (0,0) {Bearer token + query};
+\node[box] (auth) at (5.2,0) {Trusted identity, role, store scope};
+\node[box] (route) at (10.4,0) {Rule router / explicit agent};
+\node[box] (sql) at (10.4,-1.5) {Authorized SQL records\\Eight domain adapters};
+\node[box,fill=blue!5] (rag) at (5.2,-1.5) {Support branch / RAG API\\Authorize before retrieval};
+\node[box] (vector) at (0,-1.5) {Chroma scope filter\\Local embedding + SHA-256};
+\node[box] (mac) at (0,-3) {SQL manifest HMAC check\\Recheck store and domain};
+\node[box] (gate) at (5.2,-3) {Similarity + coverage gate\\Bounded re-retrieval};
+\node[box,fill=blue!5] (out) at (10.4,-3) {Evidence or abstention\\Aggregate + audit + response};
+\node[box,dashed] (llm) at (10.4,-4.5) {Optional unverified LLM draft\\No tool authority};
+\draw[flow] (input)--(auth);\draw[flow] (auth)--(route);\draw[flow] (route)--(sql);
+\draw[flow] (sql)--(rag);\draw[flow] (rag)--(vector);\draw[flow] (vector)--(mac);
+\draw[flow] (mac)--(gate);\draw[flow] (gate)--(out);
+\draw[flow] (gate.north) -- (rag.south);
+\draw[flow] (sql.east) -- ++(.5,0) |- (out.east);
+\draw[flow,dashed] (out)--(llm);
+\end{tikzpicture}

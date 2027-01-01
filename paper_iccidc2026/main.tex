@@ -1,0 +1,210 @@
+% Editable initial-submission manuscript. Compile with XeLaTeX or Tectonic.
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=22mm]{geometry}
+\usepackage{fontspec}
+\IfFontExistsTF{Times New Roman}{\setmainfont{Times New Roman}}{\setmainfont{TeX Gyre Termes}\PackageWarning{paper}{Times New Roman unavailable: verify conference font compliance}}
+\usepackage{amsmath,amssymb,booktabs,tabularx,array,graphicx,tikz,float}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+\usepackage{microtype}
+\usetikzlibrary{arrows.meta,positioning}
+\hypersetup{pdftitle={Authorization and Evidence Integrity in a Retail Retrieval Pipeline},pdfauthor={}}
+\setlength{\parindent}{1em}
+\setlength{\parskip}{3pt}
+\setlength{\textfloatsep}{9pt}
+\setlength{\intextsep}{9pt}
+\renewcommand{\arraystretch}{1.15}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\input{results/metrics.tex}
+\title{\vspace{-12mm}\large\bfseries Authorization and Evidence Integrity in a Retail Retrieval Pipeline:\\An Implementation-Based Ablation Study}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+\vspace{-12mm}
+\begin{abstract}
+Retail retrieval systems need to distinguish relevant evidence from evidence that is authorized, authentic, and current. We investigate these boundaries in an existing local retail assistant with eight deterministic domain adapters, role/store authorization, scoped vector retrieval, and separately stored HMAC-SHA256 chunk manifests. The contribution is an implementation-based evaluation, rather than a new retrieval or cryptographic algorithm. Experiments execute the original components with a pinned local MiniLM model and disposable synthetic stores. Across 128 role--domain--store combinations, authorization prevents all 93 forbidden requests from returning evidence and from invoking the retrieval provider. A signed manifest detects all 42 tested protected-field or manifest corruptions; authorization with an unkeyed content hash detects six. However, both configurations accept six embedding-only modifications, and a valid older signed revision remains retrievable after deletion of its successor. On 12 authored positive queries, rank-one accuracy is 12/12, but the extractive pipeline returns relevant evidence for only 8/12; three retrieval passes offer no coverage gain over one. The full pipeline's warm median and 95th-percentile latencies are \FullMedian{} and \FullP{} ms over 280 calls. These bounded results demonstrate why authorization, payload authenticity, index integrity, and freshness require separate evaluation, while exposing the limits of a small development fixture.
+\end{abstract}
+\noindent\textbf{Keywords:} retrieval-augmented systems; access control; data provenance; HMAC; retail operations; reproducibility.
+
+\section{Introduction}
+Retail assistants combine operational records and policy documents to answer questions about stock, deliveries, promotions, and customer support. The same question may be relevant to several stores while only one store is within the requesting employee's scope. A highly ranked document may also contain a modified policy, an incorrect source label, or an obsolete but otherwise authentic revision. These are different failure modes. Measuring only retrieval relevance leaves the permitted use and integrity of the returned data unresolved.
+
+Retrieval-augmented generation (RAG) provides an explicit evidence channel to language models \cite{lewis2020}. Agent frameworks extend the surrounding workflow with tools and coordination \cite{react,autogen}. Neither concept alone determines whether the requester may see a retrieved document or whether the document still matches trusted ingestion. Those properties require checks at concrete data boundaries. Permission-aware orchestration is already established in recent work \cite{ogx,participant}; this study does not claim to originate it.
+
+We inspect a supplied retail implementation and evaluate the mechanisms it actually exposes. Its eight domain adapters perform deterministic calculations or policy checks. Its integrated graph routes, executes, and aggregates bounded tasks. Only the customer-support branch automatically augments structured output with document retrieval; an explicit RAG endpoint is also available. The measured retrieval pipeline quotes evidence or abstains. An optional language-model adapter produces a separate, unverified draft and is excluded from our experiments. Describing this implementation as a trained multi-agent reasoning system would therefore overstate its capabilities.
+
+The main question is: \emph{which evidence-boundary guarantees does this implementation enforce, and what is their cost in evidence availability and latency?} We examine four supporting questions: (RQ1) whether role/store checks stop forbidden retrieval; (RQ2) whether keyed manifests detect modifications that self-consistent hashes accept; (RQ3) whether repeated retrieval improves evidence return; and (RQ4) which index, revision, and audit properties remain unprotected.
+
+Our contributions are: a source-traced boundary model of a working retail prototype; executable authorization and integrity ablations using its original components; a measured separation between successful ranking and incomplete evidence return; and reproducible counterexamples for embeddings, older revisions, and audit rollback. These are applied evaluation contributions. The session relevance is data quality, provenance, traceability, and reproducibility. Synthetic data serve as transparent test fixtures, not as a proposed data-generation method or a substitute for operational validation.
+
+\section{Related Work and Research Position}
+RAG combines retrieval with language generation, while ReAct interleaves model-produced reasoning with actions \cite{lewis2020,react}. AutoGen provides configurable conversations among agents \cite{autogen}. These approaches explain possible application architectures, but their reported task gains cannot be transferred to this retail implementation. Here, dispatch rules and business adapters are deterministic, and the retrieval experiment contains no generated answer or autonomous action. The study therefore evaluates a retrieval subsystem within a multi-agent application, not the comparative intelligence of agent architectures.
+
+Self-RAG uses learned reflection tokens to regulate retrieval and generation \cite{selfrag}. The supplied pipeline instead applies fixed cosine-similarity and lexical-overlap thresholds, followed by missing-term re-querying. The resemblance is limited to conditional retrieval; there is no trained reflection model. This difference makes the one-pass ablation especially relevant: another pass is useful only if it changes the evidence accepted by the actual gate.
+
+Arceo and Narsing study server-side orchestration with tenant-aware retrieval gating \cite{ogx}. Their synthetic multitenant evaluation already demonstrates the importance of separating relevance from permission. Their corpus, inference providers, and experimental workload differ from ours, so we do not compare leakage percentages or milliseconds as if measured under shared conditions. Our narrower contribution is to separate ordinary access checks from authenticated payload verification and then test what the latter excludes. Participant-aware enterprise access control further considers every user receiving content \cite{participant}; this project binds a single principal and session and does not implement multi-participant policy intersections.
+
+Knowledge corruption and prompt injection introduce additional concerns. PoisonedRAG shows that malicious knowledge can steer generated answers \cite{poisonedrag}. A MAC cannot identify harmful text that a trusted ingestion service has willingly signed. AgentDojo supplies adversarial environments for tool-using agents, while CaMeL separates control and data flows and enforces capabilities \cite{agentdojo,camel}. We neither run these benchmarks nor infer resistance to their attacks from storage-tampering tests. The retail implementation limits tool authority, but the semantic behavior of its optional draft model remains unmeasured.
+
+RAGAs distinguishes dimensions of retrieval and generated-answer evaluation \cite{ragas}. We adopt that separation in the reporting, using direct relevance labels rather than an LLM judge. HMAC is an established message-authentication construction \cite{hmac}; provenance models such as PROV-DM distinguish entities, activities, and responsible agents \cite{prov}. The project implements lightweight source/version/hash metadata, not a complete PROV graph. It provides neither a novel cryptographic primitive nor proof that an authenticated statement is factually correct.
+
+\begin{table}[H]
+\centering\small
+\caption{Research positioning. Comparisons concern scope, not benchmark rankings.}
+\label{tab:gap}
+\begin{tabularx}{\linewidth}{>{\raggedright\arraybackslash}p{29mm}YY}
+\toprule
+Prior approach & Established capability & What this study evaluates \\
+\midrule
+RAG / Self-RAG & Retrieved context and adaptive generation & Local extractive evidence gate; one versus three passes \\
+ReAct / AutoGen & Model-based tool use and agent composition & Deterministic domain dispatch; no superiority claim \\
+Tenant / participant controls & Permission constraints on evidence use & Role/store matrix and pre-provider denial \\
+PoisonedRAG / AgentDojo & Semantic poisoning and agent attack settings & Post-ingestion payload changes; different threat model \\
+HMAC / provenance & Standard authentication and lineage concepts & Signed chunks versus unsigned embeddings and freshness \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The research gap addressed here is evidential rather than a claim that secure RAG is absent from the literature. A functioning application may combine reasonable controls while documentation attributes broader protection to them than the code supports. A reproducible, component-level study can identify precisely which boundary each control enforces and preserve negative findings that a single aggregate success rate would conceal.
+
+\section{Architecture and Technical Method}
+\subsection{Execution paths and trusted context}
+Figure~\ref{fig:architecture} depicts the integrated implementation. An API dependency maps an opaque bearer token to server-owned grants containing principal, role, store scope, and optional expiration. Request payloads cannot supply an authorization role. A rule router or explicit agent identifier selects registered adapters. SQL access checks the action before selecting records and constrains store identifiers. The support branch invokes the signed retrieval service; the direct RAG API enters that same service without routing. Accepted output includes source references, and the application records execution in a hash-linked audit log.
+
+\begin{figure}[H]
+\centering\resizebox{.98\linewidth}{!}{\input{figures/architecture.tex}}
+\caption{Source-derived application paths. The RAG loop returns to authorized retrieval when evidence coverage is insufficient. Domain adapters can return structured results directly. The dashed drafting branch is optional and unmeasured.}
+\label{fig:architecture}
+\end{figure}
+
+For principal $u$, domain action $a$, and requested store $s$, let $P(r_u)$ be the action set of role $r_u$ and $S_u$ its granted stores. The implemented decision is
+\begin{equation}
+A(u,a,s)=\mathbf{1}[a\in P(r_u)]\,\mathbf{1}[r_u=\mathrm{ADMIN}\ \lor\ s\in S_u].
+\end{equation}
+Unknown actions deny by default. HR roles have separate workspace permissions but no retail RAG actions. Authorization precedes the vector provider; a Chroma filter then requires both the requested store and domain. Returned hits are checked again for scope equality.
+
+\subsection{Authenticated ingestion and retrieval}
+Ingestion normalizes Unicode to NFC and collapses whitespace. It divides text into 160-word chunks with 24-word overlap. Each chunk contains document ID, version, source, domain, access tag, fixture flag, full-document digest, chunk ID, text, and content digest. Let $J$ denote canonical JSON bytes, $c^{-h}$ the chunk without its content-hash field, and $K$ a secret key of at least 32 bytes. The stored values are
+\begin{equation}
+h_c=\mathrm{SHA256}(J(c^{-h})),\qquad m_c=\mathrm{HMAC}_{K,\mathrm{SHA256}}(J(c)).
+\end{equation}
+The digest resides with the vector metadata; the MAC resides in a SQL manifest indexed by chunk ID. Retrieval first reconstructs and verifies the chunk digest, then compares the MAC against the independently keyed expected value. Missing or mismatched manifests reject the hit. An interruption after vector insertion but before manifest commit leaves unsigned chunks unusable. A repeated chunk ID with a different signature is rejected before revision mutation.
+
+This authenticates the serialized payload under the key assumption. It does not authenticate embedding coordinates, the search index, result completeness, or the latest permissible version. Chunk identity is derived from document metadata and the word offset, rather than a global version head. Multiple signed revisions can therefore coexist. The document digest is carried as provenance; retrieval does not reconstruct the entire source document to prove that every chunk remains present.
+
+\section{Implementation and Experimental Design}
+\subsection{Evidence gate and application limits}
+For query token set $W$ and gathered hits $G$, the pipeline computes
+\begin{equation}
+C(W,G)=\frac{|W\cap\bigcup_{g\in G}\mathrm{terms}(g.text)|}{|W|}.
+\end{equation}
+Tokens are lowercase alphanumeric strings after a small stop-word list. A hit needs cosine-derived similarity at least 0.35 and nonempty query-token overlap. Evidence is returned when coverage reaches 0.5, including a second coverage check on the actual top-four returned chunks. Otherwise, missing terms form the next query, up to three iterations. Coverage is a heuristic, not an entailment or truth probability. Sources are quoted, and fixture evidence is labelled.
+
+The application also exposes inventory, demand, analytics, pricing, supply, order and return adapters. They operate on typed records. Integrated dispatch is sequential and bounded to eight targets; cross-agent recommendations and conflicts use explicit rules. Human review is represented by escalation flags, with no operational approve-and-execute workflow. Optional Ollama drafting uses temperature zero and a 256-token generation limit, but was not invoked. This distinction prevents the evaluation from turning deterministic evidence return into an unsupported claim about answer faithfulness.
+
+\subsection{Environment, data, and controls}
+Experiments ran on Windows 11 with an AMD Ryzen 5 7600X CPU, 12 logical processors and approximately 31.1 GiB RAM. Python was 3.12.10; PyTorch 2.14.0+cpu used one intra-operation thread. Chroma 1.5.9, sentence-transformers 5.7.0, transformers 5.17.0, SQLAlchemy 2.0.54, and Pydantic 2.13.5 were recorded. Embeddings used the repository-pinned \texttt{all-MiniLM-L6-v2} revision \texttt{1110a243fdf4} (full commit in the artifact), downloaded explicitly and then loaded locally. The repository records its Apache-2.0 license. No private record or paid API was used.
+
+The existing authored fixture contains six short retail texts, 12 positive queries with one relevant document each, and two unrelated or unavailable-information questions. A seventh, other-store document concatenates the positive queries as a distractor. All six source texts fit in one chunk. The policy experiment separately constructs 16 short documents for eight domains and two stores. The integrity suite uses six source texts across nine isolated store scopes per text. Separate disposable databases prevent cross-suite contamination. There is no training or validation split: this is a development regression fixture, not a held-out learning benchmark. Corpus redistribution rights require author confirmation because no dataset license was supplied.
+
+\begin{table}[H]\centering\small
+\caption{Executed configurations; the ablations are experiment-only adapters.}
+\begin{tabularx}{\linewidth}{p{32mm}YYY}
+\toprule Configuration & Scope + SHA-256 & Role/store authorization & SQL HMAC / passes \\
+\midrule
+Hash only & Yes & No & No / 3 \\
+Authorization + hash & Yes & Yes & No / 3 \\
+Full signed & Yes & Yes & Yes / 3 \\
+Full, one pass & Yes & Yes & Yes / 1 \\
+\bottomrule\end{tabularx}\label{tab:modes}\end{table}
+
+All configurations share the model, corpus, index and thresholds within an experiment. Synchronization is retained for pipeline timing. The hash-only adapter is intentionally weaker and is not an exposed production endpoint. No purported single-agent or state-of-the-art baseline is simulated. Each query/configuration is warmed once; 20 measured repetitions are shuffled with seed 20261011. Direct top-three retrieval and complete extractive-pipeline timings are recorded separately. Each pipeline configuration has 280 timed calls, or 1,120 in total. Timings exclude model loading, ingestion, HTTP, routing, audit writes and generation. Repetitions characterize local runtime variation; they do not increase the 14-query sample size.
+
+\section{Results: Access Control and Evidence Availability}
+\subsection{RQ1: policy enforcement}
+The access matrix crosses all eight role values, eight retail domains, and two requested stores, for 128 cases per configuration. Each non-administrator has only store A. Expected permissions are specified independently of the production permission dictionary. Of these cases, 35 are allowed and 93 forbidden. A provider-call counter tests ordering, while exposure means a forbidden request returns at least one hit to the calling evaluation boundary. It does not mean an LLM generated or disclosed a secret.
+
+Hash-only retrieval returns evidence on all 93 forbidden requests: filtering on a requested scope is insufficient when the requester is not permitted to choose that scope. Both authorization-enabled variants reject all 93 before calling the retrieval provider, while all 35 allowed cases return evidence. These are exhaustive results for this finite matrix, not an estimated universal attack success probability. HMAC adds no further authorization benefit on these clean records; its separate role is measured in Section~\ref{sec:integrity}.
+
+\subsection{RQ3: ranking, evidence return, and latency}
+For positive query $q$, rank-one accuracy is $\mathbf{1}[r_q=1]$, Recall@3 is $\mathbf{1}[r_q\leq3]$, and reciprocal rank is $1/r_q$ when the relevant document appears in the first three hits, zero otherwise. All four configurations obtain 12/12 rank-one accuracy, Recall@3 of 1.0 and MRR@3 of 1.0. However, each returns the labelled relevant evidence for only eight positive queries. Both negative queries receive \texttt{insufficient\_evidence}. We report evidence availability, not generated-answer accuracy.
+
+\begin{table}[H]\centering\small
+\caption{Measured query outcomes and warm pipeline latency. Quality uses 12 unique positive and two negative queries; timing uses 280 calls per row.}
+\begin{tabular}{lrrrrr}\toprule
+Configuration & Rank 1 & Evidence & Neg. abstain & Median (ms) & P95 (ms)\\\midrule
+\input{results/retrieval_table.tex}
+\end{tabular}\label{tab:retrieval}\end{table}
+
+\begin{figure}[H]\centering
+\includegraphics[width=.98\linewidth]{figures/latency_quality.pdf}
+\caption{Runtime and utility from preserved measurements. The empirical latency distributions pool 20 repetitions of each of 14 queries. The right panel counts unique positive queries, not repetitions.}
+\label{fig:latency}\end{figure}
+
+The four unanswered positives concern returning clothes after purchase, parcel arrival, weekday opening hours, and replacement review for a broken product. Their correct top-ranked sources do not satisfy the full lexical gate. Inspection of saved traces shows no transition to sufficient evidence on later passes. The three-pass configuration averages 1.86 iterations over 14 questions, whereas the one-pass variant averages one, with identical statuses and source outcomes. Thus the extra passes provide no observed utility gain on this fixture. This does not establish that iterative retrieval is generally ineffective.
+
+The full pipeline median is \FullMedian{} ms compared with \AuthMedian{} ms for authorization plus hash, an observed difference of \Overhead{} ms. The difference includes manifest lookup and MAC verification in the shared query path; it is not a cryptographic microbenchmark. Descriptive Wilson intervals for 12/12 ranking and 8/12 evidence return are approximately [0.758, 1.000] and [0.391, 0.862]. They illustrate small-sample uncertainty under a binomial model; authored, dependent queries do not justify population-level coverage claims. No significance test is asserted.
+
+\section{Results: Integrity and Boundary Counterexamples}\label{sec:integrity}
+\subsection{RQ2: ordinary hashes versus signed manifests}
+Each of six fixture texts is subjected to seven protected-field or manifest disturbances: text changed without a replacement digest; text, source, version, or store tag changed with a recomputed digest; deleted manifest; and modified manifest signature. Mutation occurs in disposable storage after legitimate ingestion. For a store-retag test, the original document belongs to another scope before its tag is forged. A top-one lookup then records accepted and explicitly rejected hits. Detection requires a rejection, rather than merely failure to retrieve an item.
+
+\begin{figure}[H]\centering
+\includegraphics[width=.97\linewidth]{figures/controls.pdf}
+\caption{Component ablations on constructed cases. Left: 93 forbidden requests per configuration. Right: 42 protected-field/manifest disturbances per configuration (seven types across six texts). These denominators exclude embedding-only changes and clean controls.}
+\label{fig:controls}\end{figure}
+
+Authorization plus hash detects the six stale-digest text edits but accepts the other 36 disturbances. The full signed path rejects all 42. Both accept all six clean controls, giving zero false rejections on that limited set. The result follows from the trust boundary: an attacker can recompute an unkeyed digest, but cannot produce a matching keyed manifest under the experiment's key assumption. Missing manifests also fail closed. Repeating each disturbance across six texts tests distinct inputs; it does not constitute 42 independent adversarial strategies.
+
+\begin{table}[H]\centering\small
+\caption{Detected cases at the returned-hit boundary. Embedding changes are reported separately because their fields are outside the MAC.}
+\begin{tabularx}{\linewidth}{Yrr}\toprule
+Disturbance & Authorization + hash & Full signed\\\midrule
+Text change, stale digest & 6/6 & 6/6\\
+Rehashed text / source / version / store & 0/24 & 24/24\\
+Missing / corrupt SQL manifest & 0/12 & 12/12\\
+Embedding-only replacement & 0/6 & 0/6\\
+Clean controls falsely rejected & 0/6 & 0/6\\
+\bottomrule\end{tabularx}\label{tab:integrity}\end{table}
+
+\subsection{RQ4: index integrity, freshness, and audit continuity}
+Replacing each stored embedding with an unrelated-text embedding leaves chunk payloads and signatures valid. All six returned hits pass both verification configurations. The experiment uses one candidate in each scope, so it establishes absence of vector authentication, not the magnitude of ranking degradation in a large index. A separate probe ingests versions 1 and 2, deletes version 2 from the vector store, and retrieves version 1 successfully. An authentic older revision is not automatically current. The implementation has no trusted latest-version pointer to reject this replay.
+
+The audit experiment creates three events, then tests content alteration, reversed order, suffix truncation, complete deletion, and an altered log with fully recomputed hash links. Both anchored and unanchored verification detect ordinary mutation and reversal. Only verification against the retained trusted anchor detects truncation, deletion and recomputed-chain replacement. Clean logs pass in both modes. The runtime does not supply an independently retained anchor on restart; these counterexamples therefore matter to its deployment assumptions. An in-memory anchor is useful during one process lifetime but does not by itself provide cross-restart rollback resistance.
+
+Taken together, these results distinguish permission enforcement, payload authenticity, index authenticity, and freshness. Combining the first two does not imply the latter two. No confidentiality or non-repudiation property is attributed to SHA-256 or HMAC, and no claim of complete RAG security is supported by these constructed tests.
+
+\section{Discussion and Threats to Validity}
+\subsection{What the evidence supports}
+The policy ablation identifies the source of the access-control result: authorization, rather than semantic ranking or metadata filtering alone, prevents the caller from selecting a forbidden scope. The integrity ablation identifies a different source of protection: an independently keyed expected payload value rejects changes even when the accompanying content hash has been repaired. Both findings are consistent with established access-control and message-authentication principles. Their value here is a reproducible demonstration of which application boundary enforces each property.
+
+The counterexamples delimit that demonstration. A signed source label attests to what the ingestion service recorded, not whether a source is trustworthy. An authentic version label does not encode a rule for which version is active. A valid text signature does not commit to an embedding or to the set of results omitted by the index. A locally consistent audit chain does not identify the correct historical head after all independent state has been lost. Data-centric reliability requires these distinctions before metrics such as corruption detection can be interpreted.
+
+The retrieval result also cautions against reporting a single success rate. Every expected source ranks first, yet four answerable questions receive no evidence. The source texts and questions use semantically related but lexically different expressions; the downstream gate imposes a stricter condition than the retriever's relevance ranking. The implementation prioritizes abstention over a low-overlap quote, which may be reasonable, but the lost coverage must be visible. For this fixture, re-querying missing words adds work without changing the gate's decision. A future change should evaluate a better sufficiency criterion on a held-out set, rather than lower the threshold solely to improve these known examples.
+
+\subsection{Internal and measurement validity}
+The policy suite measures the real verification wrapper with a counter around the real vector provider, while the full existing test suite exercises API authentication, routing, imports, ownership and tampering. All 210 tests pass in the inspected checkout. Passing tests corroborate implemented contracts; they are not 210 independent security guarantees. Our ablation adapters deliberately remove controls without changing production files. This improves component attribution but does not represent alternative deployed products.
+
+The MAC experiment assumes an attacker can modify persisted vector data or manifests but does not know the signing key and cannot change application code. Manifest deletion and mutation are tested; arbitrary signing-service compromise is not. The matrix spans the implemented role enum and domain actions, but not grant races, policy reload, concurrent access, denial of service, transport security, or adaptive adversarial prompts. RAG ingest validation and tabular atomicity receive regression coverage, not a new distributional data-quality study.
+
+Warm timing is measured serially with one intra-operation thread on one machine, using randomized configuration/query order. Background operating-system activity and caches remain possible confounders. Direct retrieval immediately precedes the independently timed pipeline call, so the latter is particularly warm. Reported P95 values use linear percentile interpolation. They exclude network, model initialization, audit growth and generation, and cannot establish production throughput or interactive response time. No causal claim is made from a small difference between timing medians.
+
+\subsection{External validity and scope}
+Six policy texts and 14 authored questions are insufficient for generalization across languages, document lengths, stores, or real customer requests. Query labels predate this evaluation, but belong to the development fixture and are not an independent held-out benchmark. Every text fits one chunk, leaving overlap behavior and long-document completeness untested here. The isolated integrity scopes intentionally remove ranking uncertainty; they do not quantify attack discoverability in a crowded index. Repetitions increase timing observations, not corpus diversity.
+
+The later sales and HR interfaces follow separate SQL and field-access paths. Their historical synthetic workbook reports are not fresh evidence for this RAG study. No actual retail sales improvement, forecasting accuracy, inventory reduction, economic benefit, privacy certification, or compliance result is claimed. No live LLM, cloud adapter, or operational side effect was exercised. Human escalation is available, but a human-approval execution protocol is not. The absence of a supplied literature-review manuscript also prevents validating its earlier claims or bibliography; references in this paper were verified independently.
+
+\section{Conclusion and Reproducibility}
+This implementation-based study shows that a small retail retrieval system can enforce role/store permissions and authenticate returned chunk payloads with separable, testable controls. Authorization blocks 93/93 forbidden cases, and the keyed manifest detects 42/42 tested protected-field or manifest disturbances. Those results coexist with unprotected embeddings, accepted older signed revisions, and audit rollback exposure when no independent anchor survives. Relevant ranking also coexists with incomplete evidence return: only 8/12 positive queries pass the extraction gate, with no benefit from additional passes on this fixture.
+
+The contribution is the empirical separation of these boundaries and a reproducible artifact, not a new cryptographic or agent-learning method. Next steps are an independently authored policy benchmark, long-document and multi-store scaling tests, a trusted active-version record, and a clear decision about index authentication and externally retained audit anchors. Optional generation requires its own groundedness and adaptive-injection evaluation before any model-level security claim.
+
+The artifact contains source evidence, environment details, executable experiments, raw measurements, derived figures and a claims matrix. Tables and latency macros are generated from CSV records; application source is unchanged. The private author package records the exact source revision. Authors must confirm redistribution rights and prepare an anonymous supplement before submission.
+
+\setlength{\bibsep}{2pt}
+\setlength{\parskip}{0pt}
+\bibliographystyle{abbrvnat}
+\bibliography{references}
+\end{document}

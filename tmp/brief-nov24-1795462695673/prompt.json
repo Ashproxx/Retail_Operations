@@ -1,0 +1,90 @@
+[
+  [
+    "Continue the existing project",
+    "Implement and verify one complete RetailOps workflow on the current branch. An approved user signs in by email, opens yesterday’s briefing, inspects a stock recommendation, and an authorized manager records a decision. The next eligible briefing shows what happened to the action.",
+    [
+      [
+        "Start from the November checkpoint",
+        "Read docs/four-module/STATUS.md from the newest entry, docs/four-module/RUNBOOK.md and docs/phase3/EMAIL_LOGIN.md. Inspect git status, current diffs and applicable repository instructions. Work in the checked-out tree on codex/black-silver-ui. Create no branches or worktrees, preserve uncommitted work, and leave commits, pushes, merges and deployment to the owner."
+      ],
+      [
+        "Locate the pieces before editing",
+        "The four workspaces cover retail, HR, team projects and client management. The repository already has team/project records, SEPM recommendations, client workflows, seasonal simulation, forecasting and a role-aware home briefing. Trace the current routes from /login and /models through the services and tests. Record which parts work today, then implement the missing links."
+      ],
+      [
+        "Use the current data paths",
+        "Read scripts/retail-data-config.ps1 for the active demo database. Use temporary fixtures or a consistent backup for migrations and tests. Preserve the daily worker, append-only ledger, historic imports and source labels. Existing store, team and HR permissions apply throughout."
+      ],
+      [
+        "Work in this order",
+        "Verify email sign-in first. Build one persistent replenishment decision next. Connect its history and measured outcome to the briefing, then exercise the whole flow. Continue independent work while a human-only Gmail delivery check is pending. A working demonstration and reproducible test evidence are the deliverables."
+      ]
+    ]
+  ],
+  [
+    "Verify email sign-in",
+    "Use the dedicated sender projectmini2005@gmail.com. The sender authenticates delivery. Each eligible recipient signs in under their own existing grant.",
+    [
+      [
+        "Trace both launch modes",
+        "Inspect scripts/start-retail-email.ps1, app/live_demo/__main__.py, app/enterprise/email_auth.py and the login UI. The email launcher already targets the active dataset, binds to loopback and defaults to port 8004. Keep the terminal-token launcher usable. Email mode must start without issuing a fallback terminal admin token."
+      ],
+      [
+        "Use the existing credential flow",
+        "The owner changes the previously disclosed Gmail password first, enables Google 2-Step Verification and creates an app password. Accept it only through the local masked prompt or existing secret configuration. Keep passwords, sign-in codes, cookies and auth headers out of Git, test output, screenshots and handoff notes. Use a fake mail transport during automated checks."
+      ],
+      [
+        "Prove who can sign in",
+        "The existing allowlist contains three HR_ADMIN recipients. Preserve these assignments and the sender's existing access status. Verify that an approved address receives one short-lived sign-in token addressed only to that mailbox, that verification opens /models, and that the briefing contains only authorized data. Exercise expiry, single use, resend throttling, failed attempts and logout."
+      ],
+      [
+        "Close the reported verification gap",
+        "Reproduce the previously stalled test_email_sign_in_gate in isolation using a temporary database, a bounded timeout and diagnostic stack traces. Fix the observed cause and rerun the relevant suite. Check missing SMTP configuration and delivery failure without leaking credentials. Report live delivery as verified only after the owner requests and receives a test token. Use an existing authorized store-manager fixture for retail approvals."
+      ]
+    ]
+  ],
+  [
+    "Record decisions and outcomes",
+    "Start with one replenishment recommendation. A manager should be able to return tomorrow, see who reviewed it, and tell whether enough evidence exists to assess the result.",
+    [
+      [
+        "Capture the evidence",
+        "Reuse app/live_demo/replenishment.py and the checked-in planning store’s revision and receipt patterns. Save a server-computed snapshot containing recommendation ID, store/SKU, source, cutoff, policy/model version, lead time, stock evidence and proposed units. Keep earlier snapshots readable when inputs change. With missing stock or forecast evidence, show what is missing."
+      ],
+      [
+        "Persist the decision",
+        "Support proposed → approved or rejected. Give the reviewer a reason field and record actor, timestamp and revision. Approved actions can be assigned to an eligible owner, marked complete and evaluated. Verify role and store scope on every read and write, including assignment. Record history atomically, make retries idempotent, and reject stale concurrent edits with a refresh path. An approval records a decision only. Purchasing or changing stock requires a separate operational event."
+      ],
+      [
+        "Measure a specific result",
+        "For the first outcome, display proposed units, approved units and units received from an explicitly linked, authorized delivery record. Example fixture: 12 proposed, 10 approved, 8 received means 2 units remain against the approved quantity. Show the observation date and source. Keep the outcome pending while the window is open or delivery evidence is missing. Record zero only when supported. Report any claimed change in stockouts as a separate descriptive metric with an explicit baseline."
+      ],
+      [
+        "Bring it back to the dashboard",
+        "Extend the existing briefing and replenishment views. Show the evidence, review controls and action history in context. After reload, the decision must persist. In the following Asia/Kolkata business-day briefing, show yesterday’s authorized decision or completion with a link to its evidence. Preserve report-fingerprint conflict handling, source labels, empty states and the current black/silver layout."
+      ]
+    ]
+  ],
+  [
+    "Verify and hand off",
+    "Finish with evidence a teammate can reproduce on Windows. Use declared synthetic records for the demonstration and record the role used at each step.",
+    [
+      [
+        "Demonstrate the entire journey",
+        "With a fake inbox, request a token, verify it, open the HR briefing and sign out. Confirm that HR access respects retail restrictions. In an authorized retail session, open the stock exception, review a recommendation, approve and assign it, reload, link the fixture delivery and inspect the resulting balance in the next day’s briefing. Demonstrate a rejection and one unavailable-outcome case."
+      ],
+      [
+        "Check persistence and boundaries",
+        "Test unauthorized stores, missing evidence, duplicate submission, concurrent review, restart and business-day rollover. Check that creating or approving an action leaves sales and inventory unchanged. After a later correction, keep the original decision evidence available and identify any updated outcome. Exercise the normal web flow at desktop and phone widths, including keyboard submission and expired sessions."
+      ],
+      [
+        "Report exact results",
+        "Run the focused email, briefing, replenishment and business tests plus applicable regression checks. Report commands, actual pass/fail/skip counts, browser coverage, files changed, migration/restore steps and any outstanding owner action. Keep mock email delivery and receipt in a real Gmail inbox as two distinct results. Update the existing runbook and milestone ledger with the verified behavior."
+      ],
+      [
+        "Keep the wider roadmap visible",
+        "Once this journey passes, record the next two implementation milestones: (1) model promotion and rollback with a versioned evaluation and human approval, and (2) persistent shopper history to support segmentation, churn predictions and reviewed retention outcomes. Carry forward demand forecasting, NLP insights, production ML, Mobile Game A/B tests and Olist delivery/review analysis from the prior prompt. Keep the two case-study datasets isolated from live operations."
+      ]
+    ]
+  ]
+]

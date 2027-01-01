@@ -1,0 +1,14 @@
+test,detected,accepted,detail
+signed_old_revision_after_new_deleted,False,1,"[""1""]"
+audit_clean_unanchored,False,True,
+audit_clean_anchored,False,True,
+audit_mutation_unanchored,True,False,
+audit_mutation_anchored,True,False,
+audit_reorder_unanchored,True,False,
+audit_reorder_anchored,True,False,
+audit_truncate_unanchored,False,True,
+audit_truncate_anchored,True,False,
+audit_delete_all_unanchored,False,True,
+audit_delete_all_anchored,True,False,
+audit_recomputed_chain_unanchored,False,True,
+audit_recomputed_chain_anchored,True,False,

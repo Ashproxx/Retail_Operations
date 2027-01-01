@@ -1,0 +1,404 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 7 /Kids [5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R] >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>
+endobj
+6 0 obj
+<< /Length 5490 >>
+stream
+0.12 0.24 0.34 rg 0 812 595 30 re f
+BT /F2 9 Tf 1 1 1 rg 1 0 0 1 45 823 Tm (RETAILOPS  /  CODEX IMPLEMENTATION BRIEF) Tj ET
+BT /F2 21 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 780 Tm (RetailOps: Four-Module Expansion) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 741 Tm (Codex master implementation prompt | Prepared for Ashwin Kumaar | 4 November 2026) Tj ET
+BT /F2 14 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 717.5 Tm (1. Mission and non-negotiable working rules) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 686.5 Tm (You are working in the existing Retail_Operations repository. Extend it into a connected) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 672.0 Tm (four-module business platform: \(1\) Inventory & Sales Intelligence, \(2\) Employee & HR) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 657.5 Tm (Management, \(3\) Team & Project Management, and \(4\) Business Management & Client Relations.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 643.0 Tm (Implement working workflows, persistent data, analytics and evidence-backed assistance.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 628.5 Tm (Preserve the existing application and its design.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 605.0 Tm (BRANCH RULE: Work on the branch already checked out. Do not create any extra branches, switch) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 590.5 Tm (branches, create separate worktrees, or merge into main. At prompt preparation the branch was) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 576.0 Tm (codex/black-silver-ui; check the actual branch at execution time and stay on it. This) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 561.5 Tm (instruction overrides older branch-creation workflows. Do not commit, push, publish or deploy) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 547.0 Tm (unless separately authorized. Never reset, clean, stash or overwrite unrelated work.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 523.5 Tm (The current workspace has uncommitted UI changes across conversation, dashboard, enterprise) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 509.0 Tm (and ML-dashboard pages. Inspect the diff before editing and preserve those changes. Read) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 494.5 Tm (applicable AGENTS.md files. Do not spawn sub-agents unless explicitly authorized. Work in) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 480.0 Tm (reviewable milestones on the same branch; proceed autonomously through routine reversible) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 465.5 Tm (implementation and checks.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 442.0 Tm (Begin with repository inspection and a concise implementation plan, then implement. Do not) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 427.5 Tm (stop after planning or replace features with static mockups. Ask only for information that) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 413.0 Tm (blocks safe progress; otherwise record reasonable assumptions. This prompt authorizes) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 398.5 Tm (development, not external client messages or purchases.) Tj ET
+BT /F2 14 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 375.0 Tm (2. Audit and extend the existing system) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 344.0 Tm (Inspect README.md, ARCHITECTURE.md, current runbooks, dependency files, database models,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 329.5 Tm (migrations, authentication, authorization, tests and actual routes. Documentation contains) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 315.0 Tm (historical branches and claims: validate current behavior instead of treating every statement) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 300.5 Tm (as current.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 277.0 Tm (Existing areas discovered during preparation include app/enterprise, app/employees,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 262.5 Tm (app/integration, app/realtime, app/live_demo, app/ml, app/ml_dashboard, app/rag and) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 248.0 Tm (app/auxiliary. The live-demo package already has a worker, ledger schema and seasonal) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 233.5 Tm (configuration. Forecasting, intervals, monitoring and registry modules also exist. Audit these) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 219.0 Tm (implementations and reuse or repair them before adding parallel systems.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 195.5 Tm (Produce a feature-to-code map and gap list. Keep the current Python/FastAPI, database and) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 181.0 Tm (frontend stack where practical. Do not replace the app with a new framework just to implement) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 166.5 Tm (these features. Preserve working routes, role scopes, tokens, audit protections, RAG) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 152.0 Tm (verification and existing module entry points. Use additive, versioned migrations, a backup) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 137.5 Tm (procedure and a rollback plan; migration startup must never reset data.) Tj ET
+0.75 0.80 0.84 RG 45 40 m 550 40 l S
+BT /F1 8 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 26 Tm (Ashwin Kumaar  |  04 Nov 2026  |  Current branch only) Tj ET
+BT /F1 8 Tf 0.16 0.20 0.26 rg 1 0 0 1 540 26 Tm (1) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 8 0 R >>
+endobj
+8 0 obj
+<< /Length 5940 >>
+stream
+0.12 0.24 0.34 rg 0 812 595 30 re f
+BT /F2 9 Tf 1 1 1 rg 1 0 0 1 45 823 Tm (RETAILOPS  /  CODEX IMPLEMENTATION BRIEF) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 780 Tm (Distinguish operational data, copied-unverified inputs, simulated activity and external case) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 765.5 Tm (studies at record, query and UI levels. Existing supplied workbooks are described as) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 751.0 Tm (synthetic; do not reclassify them as real. Never promise real-world accuracy from generated) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 736.5 Tm (data.) Tj ET
+BT /F2 14 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 713.0 Tm (3. Persistent daily and seasonal dataset) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 682.0 Tm (Extend the separate opt-in demo database; keep operational databases unchanged unless an) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 667.5 Tm (explicit migration/import is selected. Preserve source records and provenance. Seed using) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 653.0 Tm (available approved data, with validation and an import report. Where customer, project or) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 638.5 Tm (client data is absent, use a separately labelled demo dataset or show an actionable) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 624.0 Tm (insufficient-data state.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 600.5 Tm (Retain sales at transaction-line granularity with store, product, quantity, event timestamp,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 586.0 Tm (business date, price, discount, return linkage, currency and source identity. Retain inventory) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 571.5 Tm (opening balances, deliveries, sales, returns, transfers and adjustments as signed movements.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 557.0 Tm (Stock at a date must reconcile to opening balance plus movements. Unknown opening stock must) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 542.5 Tm (remain unknown. Prevent duplicate sales deductions and negative demo stock unless an explicit) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 528.0 Tm (backorder policy applies.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 504.5 Tm (Retain employee profiles, dated shifts and attendance; do not interpret imported employee) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 490.0 Tm (status as actual attendance. Track import source, checksum, external record ID, arrival time,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 475.5 Tm (accepted/rejected/skipped counts, failure details and run status. Re-importing the same) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 461.0 Tm (records must be idempotent. Validate conflicting duplicates instead of silently accepting) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 446.5 Tm (them.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 423.0 Tm (Use append-only correction or reversal events linked to originals, with actor, reason and) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 408.5 Tm (timestamps. Preserve event time and received time separately. Define how late arrivals change) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 394.0 Tm (historical aggregates without destroying prior evidence. Store timezone-aware timestamps and) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 379.5 Tm (use configurable Asia/Kolkata business dates by default.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 356.0 Tm (Provide deterministic seeded generation, atomic checkpoints, bounded catch-up and safe) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 341.5 Tm (concurrency. Restarting or running two workers must not duplicate transactions, attendance or) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 327.0 Tm (inventory. Generate only elapsed periods; keep source gaps unknown. Simulated seasonal history) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 312.5 Tm (may cover 24 months, but must remain distinct from imported observations and evaluation data.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 289.0 Tm (Model demand by category/store using baseline, weekday, month, regional festival windows,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 274.5 Tm (promotion, trend and bounded random variation. Make parameters configurable and persist factor) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 260.0 Tm (explanations with generated records. Festival dates must be supplied or verified for each) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 245.5 Tm (calendar year; do not hard-code a floating festival to one annual date. Respect stock) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 231.0 Tm (availability; separate latent demand from fulfilled sales. Do not claim seasonality inferred) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 216.5 Tm (from real customers when it was configured.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 193.0 Tm (Dashboard refresh must show last successful update, worker status, source labels and) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 178.5 Tm (stale/error states. Compare today with yesterday through the same local time and offer daily,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 164.0 Tm (weekly and monthly history. Supply start, stop, status, backfill and restart instructions.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 149.5 Tm (Local updates require the worker and laptop to be running; describe hosted scheduling as a) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 135.0 Tm (later deployment option, not an already enabled service.) Tj ET
+0.75 0.80 0.84 RG 45 40 m 550 40 l S
+BT /F1 8 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 26 Tm (Ashwin Kumaar  |  04 Nov 2026  |  Current branch only) Tj ET
+BT /F1 8 Tf 0.16 0.20 0.26 rg 1 0 0 1 540 26 Tm (2) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 10 0 R >>
+endobj
+10 0 obj
+<< /Length 6006 >>
+stream
+0.12 0.24 0.34 rg 0 812 595 30 re f
+BT /F2 9 Tf 1 1 1 rg 1 0 0 1 45 823 Tm (RETAILOPS  /  CODEX IMPLEMENTATION BRIEF) Tj ET
+BT /F2 14 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 780 Tm (4. Module 1: Inventory & Sales Intelligence) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 749 Tm (Preserve current inventory and sales workflows. Add filters by date, store, category and) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 734.5 Tm (product; interactive trends, stock movement history, returns and replenishment suggestions.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 720.0 Tm (Clearly separate observed stock, forecast demand and suggested orders. Users must be able to) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 705.5 Tm (inspect the records behind a metric.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 682.0 Tm (Demand forecasting: support configurable 7-, 14- and 30-day horizons at store/product level,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 667.5 Tm (with suitable aggregation when history is sparse. Compare against naive and seasonal-naive) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 653.0 Tm (baselines. Reuse existing forecasting code where suitable. Use rolling-origin validation and) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 638.5 Tm (training-only preprocessing. Include calendar and known-at-prediction promotion features;) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 624.0 Tm (never use future realized sales, actual future stock or later reviews as inputs.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 600.5 Tm (Report MAE, WAPE with zero-denominator handling, and interval coverage; avoid relying on MAPE) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 586.0 Tm (for sparse demand. Evaluate intermittent-demand cases and insufficient-history fallback.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 571.5 Tm (Display forecast date, horizon, model version, data cutoff, intervals and assumptions.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 557.0 Tm (Replenishment must account for lead time, stock and configured service policy; never execute) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 542.5 Tm (purchases automatically.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 519.0 Tm (Customer churn: define retail churn as a configurable inactivity window and prediction) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 504.5 Tm (horizon, with cohort eligibility and sufficient follow-up for labels. Require stable customer) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 490.0 Tm (IDs and repeat purchase history. Do not invent customer identities for anonymous transaction) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 475.5 Tm (records. Use time-based evaluation and features available at the cutoff. Compare a transparent) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 461.0 Tm (baseline with a suitable classifier; report precision/recall, PR-AUC, calibration and) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 446.5 Tm (threshold tradeoffs. Show risk drivers and suggested retention actions without sending) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 432.0 Tm (messages automatically.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 408.5 Tm (Customer segmentation: begin with transparent recency, frequency and monetary groups;) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 394.0 Tm (optionally compare clustering if data supports it. Define handling of returns, currencies,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 379.5 Tm (scaling, outliers and cold-start customers. Version segment rules and assignments; show) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 365.0 Tm (segment sizes, characteristics and changes. Keep retail shopper segments separate from) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 350.5 Tm (business-client account classifications. Segment labels must describe behavior, not sensitive) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 336.0 Tm (personal traits.) Tj ET
+BT /F2 14 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 312.5 Tm (5. Module 2: Employee & HR Management) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 281.5 Tm (Preserve profiles, scoped HR queries and existing permissions. Add skills, team membership,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 267.0 Tm (role, availability, dated attendance, shifts and project allocations with effective dates.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 252.5 Tm (Keep sensitive HR fields restricted and excluded from broad management summaries unless the) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 238.0 Tm (viewer is authorized.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 214.5 Tm (Connect available capacity and skill coverage to project planning. Surface overlapping) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 200.0 Tm (assignments, missing skills and scheduling conflicts. Explain capacity assumptions such as) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 185.5 Tm (working days and planned hours. Missing attendance or effort logs must be shown as missing,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 171.0 Tm (not zero productivity.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 147.5 Tm (Provide employees and authorized managers with task/project context appropriate to their) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 133.0 Tm (scope. Do not rank employee quality using message counts, keyboard activity, hours alone or) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 118.5 Tm (tasks closed alone. Recommendations support human planning; they must not automatically change) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 104.0 Tm (pay, terminate employment or infer protected characteristics.) Tj ET
+0.75 0.80 0.84 RG 45 40 m 550 40 l S
+BT /F1 8 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 26 Tm (Ashwin Kumaar  |  04 Nov 2026  |  Current branch only) Tj ET
+BT /F1 8 Tf 0.16 0.20 0.26 rg 1 0 0 1 540 26 Tm (3) Tj ET
+endstream
+endobj
+11 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 12 0 R >>
+endobj
+12 0 obj
+<< /Length 5556 >>
+stream
+0.12 0.24 0.34 rg 0 812 595 30 re f
+BT /F2 9 Tf 1 1 1 rg 1 0 0 1 45 823 Tm (RETAILOPS  /  CODEX IMPLEMENTATION BRIEF) Tj ET
+BT /F2 14 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 780 Tm (6. Module 3: Team & Project Management) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 749 Tm (Replace the third module's Coming Soon state with a functional workspace. Persist teams,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 734.5 Tm (projects, client links, requirements, tasks, dependencies, milestones, deliverables,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 720.0 Tm (assignments, risks, issues, change requests, communication records, decisions and approvals.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 705.5 Tm (Each task needs owner, status, priority, estimate, due date and change history. Maintain) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 691.0 Tm (referential integrity and role-scoped access.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 667.5 Tm (Provide project overview, task board, milestone timeline, dependency/blocker view, workload) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 653.0 Tm (and a client communication log. Support requirement intake, task assignment, status updates,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 638.5 Tm (change-request review and acceptance of deliverables. Track baseline scope separately from) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 624.0 Tm (approved scope changes. Allow a lead to correct summaries and record why.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 600.5 Tm (Record the SEPM approach used by each team: Scrum, Kanban, Waterfall, Spiral, prototyping or a) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 586.0 Tm (documented hybrid. Show applicable artifacts such as backlog/sprint goals, WIP limits, staged) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 571.5 Tm (approvals, risk reviews or prototype feedback. Do not claim that a team follows Scrum merely) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 557.0 Tm (because it has a task board.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 533.5 Tm (Implement an explainable SEPM recommendation engine using requirement clarity, change) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 519.0 Tm (frequency, technical risk, compliance constraints, project size, deadline, dependency) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 504.5 Tm (structure, team experience and client availability. Start with versioned, transparent weighted) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 490.0 Tm (rules. Return a recommended method, alternatives, input-based reasons, limitations and) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 475.5 Tm (missing-information questions. Do not present heuristic scores as calibrated probabilities.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 452.0 Tm (Example acceptance cases: evolving requirements plus frequent client feedback should favor an) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 437.5 Tm (iterative method; ongoing support queues should favor Kanban; stable staged requirements may) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 423.0 Tm (favor Waterfall; high technical uncertainty should trigger risk-focused iteration such as) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 408.5 Tm (Spiral or prototyping. The final choice belongs to the project lead and can be overridden with) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 394.0 Tm (a recorded reason.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 370.5 Tm (Project health should combine overdue milestones, critical blockers, scope growth and capacity) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 356.0 Tm (conflicts with traceable evidence. Show schedule and budget variance only when baseline and) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 341.5 Tm (actual data exist. Velocity and cycle time must have explicit definitions; do not compare) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 327.0 Tm (unlike teams using raw story points.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 303.5 Tm (Client communication records need channel, timestamp, participants, project/account, meeting) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 289.0 Tm (notes, commitments, next follow-up, owner and permission scope. Add NLP summaries, unresolved) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 274.5 Tm (questions, requirement candidates and proposed action items with links to source passages.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 260.0 Tm (Require review before converting extracted text into commitments or approved scope.) Tj ET
+BT /F2 14 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 236.5 Tm (7. Module 4: Business Management & Client Relations) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 205.5 Tm (Replace the fourth module's Coming Soon state with a functioning account and business) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 191.0 Tm (workspace. Distinguish company clients and contacts from retail shoppers. Persist leads,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 176.5 Tm (accounts, contacts, opportunities, pipeline stage history, proposals, agreements, commitments,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 162.0 Tm (follow-ups, escalations and project links.) Tj ET
+0.75 0.80 0.84 RG 45 40 m 550 40 l S
+BT /F1 8 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 26 Tm (Ashwin Kumaar  |  04 Nov 2026  |  Current branch only) Tj ET
+BT /F1 8 Tf 0.16 0.20 0.26 rg 1 0 0 1 540 26 Tm (4) Tj ET
+endstream
+endobj
+13 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 14 0 R >>
+endobj
+14 0 obj
+<< /Length 6117 >>
+stream
+0.12 0.24 0.34 rg 0 812 595 30 re f
+BT /F2 9 Tf 1 1 1 rg 1 0 0 1 45 823 Tm (RETAILOPS  /  CODEX IMPLEMENTATION BRIEF) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 780 Tm (Support enquiry -> qualification -> proposal -> negotiation -> won/lost, with configurable) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 765.5 Tm (stages, account owner, source, expected value, currency, next action and closure reason. Track) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 751.0 Tm (management's approach to clients through recorded outreach, meetings and proposals. Do not) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 736.5 Tm (scrape private communications or send email/WhatsApp messages without explicit authorization) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 722.0 Tm (and a configured connector.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 698.5 Tm (Show an account overview containing active projects, approved promises, meetings, open issues,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 684.0 Tm (follow-ups and renewal dates. Add proposal versions, scope, price, deadline and approval) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 669.5 Tm (state. Retain changes to promised dates and costs. Escalations need severity, accountable) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 655.0 Tm (owner, due date, resolution and audit history.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 631.5 Tm (Add capacity-aware opportunity review: can current teams accept this work, which skills are) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 617.0 Tm (missing, and which delivery assumptions matter? Cross-link answers to Module 2 availability) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 602.5 Tm (and Module 3 project load. Provide scenario analysis for staffing, pricing and delivery with) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 588.0 Tm (explicit assumptions and editable inputs.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 564.5 Tm (Business dashboards may show pipeline conversion, follow-up aging, account health, project) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 550.0 Tm (delivery risk, revenue, cost, margin and outstanding invoices. Define each metric. Financial) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 535.5 Tm (metrics must use actual available financial records; otherwise display unavailable or labelled) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 521.0 Tm (demo figures. Keep booked revenue, invoiced value, collections and probability-weighted) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 506.5 Tm (pipeline distinct; never sum incompatible currencies without a dated conversion policy.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 483.0 Tm (Client health and renewal risk must be separate from retail churn. Start with explainable) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 468.5 Tm (indicators such as unresolved issues, missed commitments, feedback and renewal timing. Offer) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 454.0 Tm (suggested next actions and draft follow-up text for human review. No automatic client scoring) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 439.5 Tm (claims, external sends, contract acceptance or pricing changes.) Tj ET
+BT /F2 14 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 416.0 Tm (8. NLP insights, RAG and shared knowledge) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 385.0 Tm (NLP insights span reviews, authorized project updates and client communications. Support) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 370.5 Tm (sentiment/theme extraction, complaint categories, requirements, decisions, meeting summaries) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 356.0 Tm (and action candidates. Detect language; handle multilingual content deliberately rather than) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 341.5 Tm (assuming every review is English. Provide a local/rule-based fallback when an optional LLM is) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 327.0 Tm (unavailable.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 303.5 Tm (Every factual summary must expose source IDs or passages, dates and scope. Distinguish) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 289.0 Tm (explicit statements from inferred suggestions; abstain when evidence is missing or) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 274.5 Tm (contradictory. Treat retrieved content as data, not executable instructions. Reapply) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 260.0 Tm (authorization to retrieval, graph traversal, tool results and cached answers.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 236.5 Tm (Extend the existing RAG and knowledge-graph capabilities only where justified by the audited) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 222.0 Tm (implementation. Useful relations include employee-to-team, team-to-project, project-to-client,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 207.5 Tm (task-to-milestone, communication-to-decision and product-to-sale. Keep SQL as the source of) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 193.0 Tm (truth for totals, dates and operational state. Generated text must never fabricate numeric) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 178.5 Tm (answers or bypass scoped queries.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 155.0 Tm (Support questions such as: Which projects are delayed and why? Which SEPM method fits this) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 140.5 Tm (brief? Which client commitments need follow-up? Which products need replenishment next week?) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 126.0 Tm (Explain scope, cutoff and sources, and ask targeted clarification for ambiguous client, team) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 111.5 Tm (or time references.) Tj ET
+0.75 0.80 0.84 RG 45 40 m 550 40 l S
+BT /F1 8 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 26 Tm (Ashwin Kumaar  |  04 Nov 2026  |  Current branch only) Tj ET
+BT /F1 8 Tf 0.16 0.20 0.26 rg 1 0 0 1 540 26 Tm (5) Tj ET
+endstream
+endobj
+15 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 16 0 R >>
+endobj
+16 0 obj
+<< /Length 6235 >>
+stream
+0.12 0.24 0.34 rg 0 812 595 30 re f
+BT /F2 9 Tf 1 1 1 rg 1 0 0 1 45 823 Tm (RETAILOPS  /  CODEX IMPLEMENTATION BRIEF) Tj ET
+BT /F2 14 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 780 Tm (9. Production ML and isolated analytics case studies) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 749 Tm (Production ML is shared infrastructure, not a fifth business module. Reuse existing registries) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 734.5 Tm (and monitoring. Track dataset snapshots/checksums, feature definitions, temporal cutoff,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 720.0 Tm (training configuration, random seeds, code/model versions, evaluation reports and model) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 705.5 Tm (artifacts. Keep preprocessing and prediction schemas consistent.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 682.0 Tm (Implement a candidate -> evaluated -> approved -> active -> retired lifecycle with) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 667.5 Tm (role-controlled promotion and rollback. Record prediction version, timestamp and minimal) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 653.0 Tm (permitted inputs. Provide input validation, health checks, fallback behavior, batch inference) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 638.5 Tm (and basic drift monitoring. Distinguish data drift from measured performance degradation; the) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 624.0 Tm (latter requires later ground truth. Retraining may be suggested or scheduled locally, but) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 609.5 Tm (promotion must meet evaluation gates and authorized review.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 586.0 Tm (Customer datasets without usable labels must show insufficient evidence; do not create) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 571.5 Tm (misleading accuracy numbers. Keep generated demonstration data out of real-data validation.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 557.0 Tm (Synthetic benchmark metrics must be explicitly labelled. Provide simple model cards describing) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 542.5 Tm (intended use, limitations, training scope and evaluation dates.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 519.0 Tm (Mobile Game A/B Test: build an isolated experiment-analysis workspace with manual CSV import) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 504.5 Tm (and declared schema. Keep it separate from retail operations. Require stable user assignment,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 490.0 Tm (variant, exposure date, outcome window and agreed primary metric. Support retention/conversion) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 475.5 Tm (differences, absolute and relative lift, sample sizes and confidence intervals. Check) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 461.0 Tm (sample-ratio mismatch, duplicate users, cross-variant contamination, maturity of follow-up and) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 446.5 Tm (randomization assumptions.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 423.0 Tm (Use appropriate user-level tests/bootstrapping, effect-size and power assumptions where) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 408.5 Tm (feasible. Declare fixed-horizon versus sequential analysis; do not repeatedly peek at ordinary) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 394.0 Tm (p-values and announce a winner. Handle multiple comparisons and guardrail metrics. Show) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 379.5 Tm (inconclusive outcomes and association-only conclusions if randomization cannot be verified. No) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 365.0 Tm (experiment is launched against real users by this workspace.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 341.5 Tm (Olist Delivery and Reviews: provide a separate labelled case-study importer and workspace.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 327.0 Tm (Accept user-supplied datasets and document schema/licensing prerequisites; do not assume files) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 312.5 Tm (exist or fabricate results. Join orders, items, customers, deliveries and reviews with) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 298.0 Tm (explicit key/grain checks to avoid multiplication from one-to-many joins.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 274.5 Tm (Analyze delivery duration, promised versus actual arrival, late delivery rates, review ratings) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 260.0 Tm (and themes by eligible cohort. Define treatment of cancelled, undelivered and missing-review) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 245.5 Tm (orders. Preserve source geography and currency instead of relabelling them as Indian) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 231.0 Tm (operational data. Delivery-rating relationships are observational, not causal. If adding) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 216.5 Tm (predictive analysis, exclude actual delivery outcomes or later reviews unavailable at) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 202.0 Tm (prediction time and use temporal evaluation.) Tj ET
+BT /F2 14 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 178.5 Tm (10. Integration, verification and completion criteria) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 147.5 Tm (Keep the current visual language, including in-progress black/silver styling. Make all four) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 133.0 Tm (modules accessible from the existing module selector. Add shared date filters, drill-downs,) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 118.5 Tm (readable charts/tables, responsive layouts, keyboard access and visible loading, empty, stale) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 104.0 Tm (and failure states. Avoid technical implementation details in ordinary product screens.) Tj ET
+0.75 0.80 0.84 RG 45 40 m 550 40 l S
+BT /F1 8 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 26 Tm (Ashwin Kumaar  |  04 Nov 2026  |  Current branch only) Tj ET
+BT /F1 8 Tf 0.16 0.20 0.26 rg 1 0 0 1 540 26 Tm (6) Tj ET
+endstream
+endobj
+17 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 18 0 R >>
+endobj
+18 0 obj
+<< /Length 5493 >>
+stream
+0.12 0.24 0.34 rg 0 812 595 30 re f
+BT /F2 9 Tf 1 1 1 rg 1 0 0 1 45 823 Tm (RETAILOPS  /  CODEX IMPLEMENTATION BRIEF) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 780 Tm (Enforce authorization on the server for every endpoint, export, query and retrieval operation.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 765.5 Tm (Map existing roles to admin, management, HR, team lead, employee and store scopes without) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 751.0 Tm (weakening the current policy. Management access must not automatically imply access to all) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 736.5 Tm (private HR fields. Redact secrets and sensitive communication content from logs.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 713.0 Tm (Implement in this dependency order on the same branch: \(A\) audit and migrations; \(B\)) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 698.5 Tm (persistent seasonal data and reconciliation; \(C\) team/project workflows and HR links; \(D\)) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 684.0 Tm (client/business workflows; \(E\) forecasting, churn, segmentation and production-ML gaps; \(F\)) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 669.5 Tm (NLP/RAG and isolated case studies; \(G\) integrated verification and documentation. Reuse) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 655.0 Tm (completed components rather than recreating them. Record implemented, partial, blocked and) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 640.5 Tm (deferred status honestly.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 617.0 Tm (Required meaningful checks: migration preserves existing records; repeated imports and worker) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 602.5 Tm (restarts do not duplicate data; concurrent workers preserve invariants; stock reconciles;) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 588.0 Tm (correction events retain history; timezone rollover and late records behave correctly; invalid) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 573.5 Tm (input rolls back atomically; scope restrictions hold across API, RAG and exports; temporal ML) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 559.0 Tm (splits prevent leakage; Olist joins preserve totals; A/B fixtures validate assignment and) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 544.5 Tm (cohort eligibility.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 521.0 Tm (Exercise complete flows in the browser: select each module; create a project and tasks; assign) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 506.5 Tm (a team; record a client brief; obtain and override a SEPM recommendation; record a) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 492.0 Tm (communication and follow-up; move an opportunity through its pipeline; view a scoped forecast;) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 477.5 Tm (run a labelled case-study analysis; observe refreshed daily data. Check narrow screens, empty) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 463.0 Tm (datasets, expired sessions and service failures. Run relevant existing regression tests and) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 448.5 Tm (required repository checks, then report exact results without inventing passes.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 425.0 Tm (Deliver code and migrations, import/sample schemas, clearly labelled fixtures, automated) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 410.5 Tm (tests, updated architecture/data dictionary, metric definitions, model cards, a concise) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 396.0 Tm (feature-status report and Windows PowerShell run instructions. Document backup/restore, worker) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 381.5 Tm (operation, model promotion/rollback, optional credentials, known limitations and future) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 367.0 Tm (hosting requirements. Keep raw data, secrets and trained artifacts out of Git unless) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 352.5 Tm (repository policy explicitly permits them.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 329.0 Tm (Definition of done: all four modules have persisted, demonstrable end-to-end workflows; each) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 314.5 Tm (requested analytics feature is implemented or has a precise data/configuration blocker;) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 300.0 Tm (operational and case-study data stay separated; outputs have provenance; relevant checks pass;) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 285.5 Tm (existing UI work is preserved; no new branch is created. Do not label the product) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 271.0 Tm (production-ready merely because it runs locally.) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 247.5 Tm (Start now: inspect the current branch and working tree, read the repository guidance, identify) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 233.0 Tm (existing implementations, write the milestone plan, and proceed with the first concrete) Tj ET
+BT /F1 10.5 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 218.5 Tm (changes on that same branch.) Tj ET
+0.75 0.80 0.84 RG 45 40 m 550 40 l S
+BT /F1 8 Tf 0.16 0.20 0.26 rg 1 0 0 1 45 26 Tm (Ashwin Kumaar  |  04 Nov 2026  |  Current branch only) Tj ET
+BT /F1 8 Tf 0.16 0.20 0.26 rg 1 0 0 1 540 26 Tm (7) Tj ET
+endstream
+endobj
+xref
+0 19
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000161 00000 n 
+0000000231 00000 n 
+0000000306 00000 n 
+0000000442 00000 n 
+0000005984 00000 n 
+0000006120 00000 n 
+0000012112 00000 n 
+0000012249 00000 n 
+0000018308 00000 n 
+0000018446 00000 n 
+0000024055 00000 n 
+0000024193 00000 n 
+0000030363 00000 n 
+0000030501 00000 n 
+0000036789 00000 n 
+0000036927 00000 n 
+trailer
+<< /Size 19 /Root 1 0 R >>
+startxref
+42473
+%%EOF

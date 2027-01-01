@@ -1,0 +1,157 @@
+{
+  "verification": "Saved prediction arithmetic only; no refitting or new holdout evaluation",
+  "successful_records_checked": 656,
+  "error_records": 60,
+  "archived_code_commit": "c1e872fd5f331f42010b56a7c3019dd1d597c278",
+  "archived_implementation_hash": "b744debb2a2b6806267fe8f40d2c606c1beceb1341e8b74a4974c856e03f9968",
+  "sha256": {
+    "validation-output/ml/forecast-benchmark-final/test.json": "1ce633b4ee0098a14b47fad8ecd82c5dcff452e25e50ca5707248492573c0298",
+    "docs/ml/FORECAST_RESULTS.json": "900e573645078f50f1109cbd3771c4993aa29d1762fc63a610c1628bb0b89038",
+    "docs/ml/DATA_AUDIT.json": "adae1519f1ff86a0c2070415ff8b5e1157f67097cf2e8c21fd0ccfbef00f2189",
+    "app/ml/operational_forecast.py": "e458f39887b6365aee7da32501ad798afff95e983e3e94c4f6b09aa7e2a018ac",
+    "scripts/benchmark_forecasting.py": "6b1add2a629405b4d8a4694fce5cd1248e454a13bcddc2cb7d4234edd7c89c5b"
+  },
+  "chain_decisions": [
+    {
+      "series": [
+        "chain",
+        "chain"
+      ],
+      "candidate": "sarima",
+      "baseline": "seasonal_naive_7",
+      "validation_wape": {
+        "naive": 0.16440677966101694,
+        "moving_average_7": 0.17990314769975788,
+        "exponential_0.3": 0.17367017927332307,
+        "seasonal_naive_7": 0.08983050847457627,
+        "weekday_mean_28": 0.1135593220338983,
+        "croston": 0.17701227752002546,
+        "sba": 0.15589108155549877,
+        "tsb": 0.17701227752002546,
+        "gamma_poisson": 0.25573196367143936,
+        "ets": 0.12979913863734588,
+        "sarima": 0.07745104509142532,
+        "ridge": 0.11508910028482243,
+        "lasso": 0.11528022875276725,
+        "hist_gradient": 0.11660825774068537
+      },
+      "horizon": 1,
+      "validation_comparison": {
+        "status": "INCONCLUSIVE",
+        "reason": "fewer than two temporal blocks"
+      },
+      "test_wape": 0.26036926356266554,
+      "baseline_test_wape": 0.05539358600583091,
+      "gate": "RETAIN_BASELINE",
+      "promoted": false
+    },
+    {
+      "series": [
+        "chain",
+        "chain"
+      ],
+      "candidate": "weekday_mean_28",
+      "baseline": "weekday_mean_28",
+      "validation_wape": {
+        "naive": 0.2751581955501123,
+        "moving_average_7": 0.23555827719942846,
+        "exponential_0.3": 0.23452204998725093,
+        "seasonal_naive_7": 0.10451112471933048,
+        "weekday_mean_28": 0.08680342927127985,
+        "croston": 0.23768901066060577,
+        "sba": 0.22923594542411968,
+        "tsb": 0.23768901066060577,
+        "gamma_poisson": 0.25369124319582964,
+        "ets": 0.0991341380182981,
+        "sarima": 0.15257446259412077,
+        "ridge": 0.1437983291019289,
+        "lasso": 0.14448492646969505,
+        "hist_gradient": 0.10417728559568598
+      },
+      "horizon": 7,
+      "validation_comparison": {
+        "status": "VERIFIED",
+        "mean_difference": 0.0,
+        "lower": 0.0,
+        "upper": 0.0,
+        "candidate_better": false
+      },
+      "test_wape": 0.13466183574879226,
+      "baseline_test_wape": 0.13466183574879226,
+      "gate": "RETAIN_BASELINE",
+      "promoted": false
+    },
+    {
+      "series": [
+        "chain",
+        "chain"
+      ],
+      "candidate": "ets",
+      "baseline": "weekday_mean_28",
+      "validation_wape": {
+        "naive": 0.24545358982445076,
+        "moving_average_7": 0.220675466654653,
+        "exponential_0.3": 0.2186319911425645,
+        "seasonal_naive_7": 0.09660464627352044,
+        "weekday_mean_28": 0.08493640281719753,
+        "croston": 0.23463196286877536,
+        "sba": 0.22034798765186359,
+        "tsb": 0.23463196286877536,
+        "gamma_poisson": 0.2613572113315353,
+        "ets": 0.08154204481121254,
+        "sarima": 0.18008160818798594,
+        "ridge": 0.11999227949477975,
+        "lasso": 0.12175212466700998,
+        "hist_gradient": 0.13517703117953744
+      },
+      "horizon": 14,
+      "validation_comparison": {
+        "status": "VERIFIED",
+        "mean_difference": -0.7688220883555988,
+        "lower": -3.6414031817868806,
+        "upper": 3.062112820502238,
+        "candidate_better": false
+      },
+      "test_wape": 0.12115454901053789,
+      "baseline_test_wape": 0.13339981589444616,
+      "gate": "RETAIN_BASELINE",
+      "promoted": false
+    },
+    {
+      "series": [
+        "chain",
+        "chain"
+      ],
+      "candidate": "weekday_mean_28",
+      "baseline": "weekday_mean_28",
+      "validation_wape": {
+        "naive": 0.26161266645695713,
+        "moving_average_7": 0.23044083943737922,
+        "exponential_0.3": 0.228539661901163,
+        "seasonal_naive_7": 0.09929747299989515,
+        "weekday_mean_28": 0.08503722344552794,
+        "croston": 0.2417845852600106,
+        "sba": 0.2314108008651588,
+        "tsb": 0.2417845852600106,
+        "gamma_poisson": 0.2636671656548353,
+        "ets": 0.0929162468678994,
+        "sarima": 0.23114295393518994,
+        "ridge": 0.1622209126512996,
+        "lasso": 0.160468797141125,
+        "hist_gradient": 0.18422741115901772
+      },
+      "horizon": 28,
+      "validation_comparison": {
+        "status": "VERIFIED",
+        "mean_difference": 0.0,
+        "lower": 0.0,
+        "upper": 0.0,
+        "candidate_better": false
+      },
+      "test_wape": 0.1356364206728884,
+      "baseline_test_wape": 0.1356364206728884,
+      "gate": "RETAIN_BASELINE",
+      "promoted": false
+    }
+  ]
+}

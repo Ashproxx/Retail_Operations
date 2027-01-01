@@ -1,0 +1,1 @@
+Compiled with Tectonic (XeLaTeX engine). Final output: six pages. All six pages visually inspected; no clipped tables, overlapping text or unresolved citations observed. The log contains no overfull boxes. Times New Roman is local; Overleaf may use the declared TeX Gyre Termes fallback. Conference-specific formatting was not checked.

@@ -1,0 +1,8 @@
+{
+  "cpu": "AMD Ryzen 5 7600X",
+  "physical_cores": 6,
+  "logical_processors": 12,
+  "physical_memory_bytes": 33443123200,
+  "measurement_date_local": "2026-10-11",
+  "timezone": "Asia/Calcutta"
+}
