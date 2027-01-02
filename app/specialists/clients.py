@@ -11,7 +11,8 @@ from app.api.schemas import RequestContext, Role
 from app.data_gen.models import WorldRecord
 from app.security.policy import AccessDenied
 from app.specialists.candidate import Candidate
-from app.specialists.client_documents import ClientDocument, cite, history_rows
+from app.specialists.client_documents import ClientDocument, cite, history_rows, meeting_selection
+from app.specialists.client_tickets import deadline_summary, event_day, resolution, ticket_report
 from app.specialists.contracts import (
     ClientQuery,
     EvidenceRow,
@@ -91,6 +92,9 @@ class Clients(Candidate):
                 self._scoped_documents(query.client_id), query.mode, self.as_of, query.project_id, sources
             )
             if query.mode == "meetings":
+                rows = meeting_selection(rows, query.request or "")
+                keep = {s for row in rows for s in row.sources}
+                sources = {k: v for k, v in sources.items() if k in keep or k == "client"}
                 limits.append(
                     "Only explicit summary lines and dated checklist actions are extracted. Completion reflects the recorded minutes."
                 )
@@ -190,9 +194,28 @@ class Clients(Candidate):
             tickets = [dict(r) for r in db.execute(statement).mappings()]
         if query.ticket_id and not tickets:
             raise AccessDenied("Client resource is outside permitted scope.")
+        invalid = [t["id"] for t in tickets if not event_day(t["data"].get("created_on"))]
+        if invalid:
+            return self.result(
+                agent="clients",
+                status="insufficient_data",
+                summary="A ticket opening date is missing or invalid. The reporting window cannot be verified.",
+                summary_sources=["unverified"],
+                metrics={},
+                alerts=[],
+                recommendations=[],
+                sources={
+                    "unverified": Source(
+                        record_ids=sorted(invalid), description="Missing or invalid ticket opening dates"
+                    )
+                },
+                limitations=["A complete dated history is required for this selection."],
+            )
         tickets = [t for t in tickets if t["data"]["created_on"] <= self.as_of.isoformat()]
         if query.ticket_id and not tickets:
             raise AccessDenied("Ticket is not present in this snapshot's observation window.")
+        if query.mode == "overview" and query.request:
+            return self.result(agent="clients", **ticket_report(query, tickets, self.as_of))
         if query.mode == "ticket_history":
             key = "ticket:" + query.ticket_id
             sources = {key: Source(record_ids=[query.ticket_id], description="Dated ticket events")}
@@ -200,7 +223,8 @@ class Clients(Candidate):
             return self.result(
                 agent="clients",
                 status="success",
-                summary=f"{len(events)} recorded events for {query.ticket_id}.",
+                summary=f"{len(events)} recorded events for {query.ticket_id}. "
+                + deadline_summary(tickets[0]["data"], self.as_of),
                 summary_sources=[key],
                 metrics={},
                 alerts=[],
@@ -306,6 +330,11 @@ class Clients(Candidate):
         )
         status = "success" if tickets else "insufficient_data"
         if query.mode == "ticket":
+            closed = resolution(tickets[0]["data"], self.as_of)
+            if closed:
+                metrics["resolution_date"] = Metric(
+                    value=closed.isoformat(), unit="recorded resolution date", sources=["tickets"]
+                )
             subject = tickets[0]["data"]["subject"]
             search = "stock mismatch support triage" if "stock mismatch" in subject.lower() else subject
             rows.extend(self._quotes(search, query.client_id, sources, alerts, limits))

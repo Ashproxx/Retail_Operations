@@ -85,6 +85,7 @@ ClientMode = Literal[
 
 class ClientQuery(WorkforceScope):
     mode: ClientMode = "overview"
+    request: str | None = Field(default=None, min_length=1, max_length=2000)
     ticket_id: str | None = Field(default=None, pattern=r"^ticket-\d{3}$")
     question: str | None = Field(default=None, min_length=1, max_length=2000)
     tone: Literal["neutral", "warm", "formal"] = "neutral"
@@ -93,6 +94,10 @@ class ClientQuery(WorkforceScope):
 
     @model_validator(mode="after")
     def selection(self):
+        if self.request is not None and (
+            self.mode not in {"overview", "meetings"} or not self.request.strip()
+        ):
+            raise ValueError("Ticket and meeting filters require a nonempty request.")
         if (self.mode in {"ticket", "ticket_history"}) != (self.ticket_id is not None):
             raise ValueError("Ticket mode requires one ticket selection.")
         if (self.mode == "faq") != (self.question is not None):

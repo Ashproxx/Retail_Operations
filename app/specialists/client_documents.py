@@ -69,6 +69,7 @@ def policy(documents: dict[str, ClientDocument], topic: Topic, as_of: date) -> D
     """Inspect all scoped revisions, even if the index omits a conflicting document."""
     active, expired = {}, {}
     values = set()
+    unresolved = False
     pattern = re.compile(r"(?:^|(?<=\. ))(" + CLAUSES[topic] + r"(?:\.(?= |$)|$))", re.I)
     for key, doc in documents.items():
         if doc.category not in {"agreement", "policy", "sop"} or doc.state(as_of) == "future":
@@ -78,16 +79,32 @@ def policy(documents: dict[str, ClientDocument], topic: Topic, as_of: date) -> D
         for line in doc.text.splitlines():
             text = re.sub(r"^(?:[-*•]|\d+[.)])\s+", "", clean(line))
             matches.extend(pattern.findall(text))
+            # A differently worded, current retention rule may qualify or contradict
+            # the indexed clause. Do not silently discard it or quote it as canonical.
+            if topic == Topic.RETENTION and doc.state(as_of) != "expired":
+                residual = pattern.sub("", text)
+                for sentence in re.split(r"[.!?]", residual):
+                    if re.search(r"\btickets?\b", sentence, re.I) and (
+                        re.search(
+                            r"\b(?:retention|retain\w*|kept|delet\w*|purg\w*|archiv\w*)\b", sentence, re.I
+                        )
+                        or (
+                            re.search(r"\b(?:keep|stored?)\b", sentence, re.I)
+                            and re.search(DURATION, sentence, re.I)
+                        )
+                    ):
+                        active[key] = sentence.strip()
+                        unresolved = True
         if not matches:
             continue
         if doc.state(as_of) == "expired":
             expired[key] = matches[0]
         else:
-            active[key] = matches[0]
+            active.setdefault(key, matches[0])
             values.update(text.removesuffix(".").casefold() for text in matches)
     if not active:
         return Decision("expired_policy" if expired else "unsupported_policy", expired)
-    if len(values) > 1:
+    if unresolved or len(values) > 1:
         return Decision("conflicting_policy", active)
     return Decision("current", active)
 
@@ -152,9 +169,53 @@ def history_rows(documents, mode, as_of, project_id, sources):
                             "owner": match[2].strip(),
                             "due_on": due.isoformat(),
                             "recorded_done": done,
+                            "action_status": "completed" if done else "unverified",
                             "past_due_at_snapshot": not done and due < as_of,
                         },
                         sources=[ref],
                     )
                 )
     return rows
+
+
+def meeting_selection(rows: list[EvidenceRow], request: str) -> list[EvidenceRow]:
+    """For action queries, compare revisions of the same dated action without dropping their citations."""
+    text = request.casefold()
+    if re.search(r"\b(?:last|latest|most recent) meeting\b", text):
+        latest = max((r.fields["effective_on"] for r in rows if r.fields.get("effective_on")), default=None)
+        rows = [r for r in rows if latest and r.fields["effective_on"] == latest]
+    if "action" not in text or "summar" in text or "minutes" in text:
+        return rows
+
+    grouped = {}
+    for row in rows:
+        if row.kind != "meeting_action":
+            continue
+        key = tuple(row.fields[k] for k in ("project_id", "effective_on", "owner", "due_on", "text"))
+        grouped.setdefault(key, []).append(row)
+    selected = []
+    for group in grouped.values():
+        current = max(group, key=lambda row: row.fields["revision"])
+        states = {
+            row.fields["recorded_done"]
+            for row in group
+            if row.fields["revision"] == current.fields["revision"]
+        }
+        fields = current.fields.copy()
+        if len(states) > 1:
+            fields.update(action_status="conflicting", recorded_done=None, past_due_at_snapshot=None)
+        if (
+            re.search(r"\b(?:pending|open|outstanding|unfinished)\b", text)
+            and fields["recorded_done"] is True
+        ):
+            continue
+        if re.search(r"\b(?:done|completed|finished)\b", text) and fields["recorded_done"] is not True:
+            continue
+        selected.append(
+            EvidenceRow(
+                kind="meeting_action",
+                fields=fields,
+                sources=sorted({ref for row in group for ref in row.sources}),
+            )
+        )
+    return selected

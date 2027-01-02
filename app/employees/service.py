@@ -108,9 +108,17 @@ class EmployeeService:
             return done({'status':'route','summary':'That question belongs to Retail Operations. Open that workspace to continue.','workspace':'/retail'})
         if re.search(r'\b(policy|policies|handbook|rules)\b',text):return done({'status':'unavailable','summary':'HR policy documents have not been supplied. No leave, benefits or employment policy is inferred from employee records. The existing signed RAG service is retained for authorized documents.'})
         selected={}
+        requested_shift = re.search(r'\b(night|overnight|evening|morning|afternoon|day|late)\s+shifts?\b',text)
         for dim in DIMENSIONS:
             values={r[dim] for r in all_rows if r.get(dim)}
             matches=[v for v in values if ' '+name_key(v)+' ' in ' '+text+' ' or dim=='shift' and name_key(v).split()[0] in text.split()]
+            if dim=='shift' and requested_shift:
+                matches=[v for v in values if requested_shift.group(1) in name_key(v).split()]
+                if len(matches)!=1:
+                    state.pop('employee_id',None)
+                    if not matches:
+                        return done({'status':'unavailable','summary':'No matching shift is recorded in your authorized roster.'})
+                    return done({'status':'needs_clarification','summary':'Which recorded shift do you mean?'})
             if matches:selected[dim]=max(matches,key=len)
         if turn.action=='overview' or not turn.message and turn.action in [None,'reset']:
             result=self.overview(ctx,selected)
@@ -137,7 +145,10 @@ class EmployeeService:
             rows=[r for r in all_rows if all(r.get(k)==v for k,v in selected.items())]
             if 'highest payroll' in text and ctx.role in FULL:result['staffing'].sort(key=lambda r:-(r.get('monthly_payroll_inr') or 0))
             return done({'status':'success','summary':f'{len(rows)} employees match your authorized filters.',**result,'choices':[choice(r) for r in rows[:50]],'more_results':len(rows)>50},[r['employee_id'] for r in rows[:50]],list(result['metrics'])+['full_name','designation','city','department'])
-        if not found and re.search(r'\b(tell me about|show me|find|search)\b',text) and not re.search(r'\b(her|his|their|this employee)\b',text):
+        # A previous subject is usable only for a profile follow-up without new name tokens.
+        profile_words = "what which about show tell me is are the a of for her his their this employee he she they please and s full profile details attendance salary performance rating benefits department manager shift schedule tenure designation age city pay status compensation birth date incentive hours weekly off gross monthly".split()
+        followup = set(text.split()).issubset(profile_words)
+        if not found and turn.action!='profile' and not followup:
             state.pop('employee_id',None)
         row=next((r for r in all_rows if r['employee_id']==state.get('employee_id')),None)
         if not row:

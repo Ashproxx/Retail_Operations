@@ -199,6 +199,13 @@ def report_topic(text: str, *, continuing: bool) -> Topic | None:
 def faq_topic(text: str) -> Topic | None:
     """Match complete questions after authorized names and selectors have been resolved."""
     text = without_selectors(text)
+    text = re.sub(r"\b(?:retension|retenton|retantion)\b", "retention", text)
+    text = re.sub(r"\b(?:retaned|retianed)\b", "retained", text)
+    text = re.sub(r"^(?:can|could|would) you ", "", text)
+    if re.fullmatch(
+        r"how long (?:are|will) (?:our |the )?(?:support )?tickets (?:be )?(?:retained|kept)", text
+    ):
+        return Topic.RETENTION
     text = re.sub(r"^(?:and |what about |how about )", "", text)
     text = re.sub(r" (?:for|at|under|in)(?: the)?(?: contract| agreement| sop)?$", "", text)
     if re.fullmatch(
@@ -362,6 +369,12 @@ def scenario_scope(text: str) -> bool:
 
 
 def client_history_topic(text: str) -> Topic | None:
+    if re.search(r"\bticket[- ]?\d+\b", text) and re.search(
+        r"\b(?:sla|deadline|on time|late|due|breach(?:ed)?)\b", text
+    ):
+        return Topic.TICKET_HISTORY
+    if re.search(r"\bmeeting\b", text) and re.search(r"\baction items?\b", text):
+        return Topic.MEETINGS
     text = without_selectors(re.sub(r"\bticket[- ]?\d{3}\b", "ticket", text))
     text = re.sub(r" (?:for|at|under|in)$", "", text)
     text = re.sub(

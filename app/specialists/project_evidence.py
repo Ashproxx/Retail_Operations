@@ -4,7 +4,80 @@ from datetime import date
 from statistics import mean
 
 from app.specialists.contracts import EvidenceRow
-from app.specialists.workforce import matches_ids, valid_day
+from app.specialists.workforce import hours, matches_ids, valid_day
+
+
+def reconciled_scope(tasks, sprints, reviews, today, require_review):
+    """Check approved IDs and per-sprint balances before publishing project health."""
+    if not tasks or not sprints:
+        return False
+    review = reviews[0]["data"] if len(reviews) == 1 else {}
+    if require_review or reviews:
+        if not (
+            review.get("approved") is True
+            and review.get("as_of") == today
+            and matches_ids(review.get("task_ids"), tasks)
+        ):
+            return False
+        if "task_points" in review:
+            points = review["task_points"]
+            if not (
+                isinstance(points, dict)
+                and len(points) == len(tasks)
+                and all(
+                    hours(points.get(t["id"])) and points[t["id"]] == t["data"].get("points") for t in tasks
+                )
+            ):
+                return False
+    groups = {s["id"]: [] for s in sprints}
+    for task in tasks:
+        data = task["data"]
+        sprint_id = data.get("sprint_id")
+        if not isinstance(sprint_id, str) or sprint_id not in groups or not hours(data.get("points")):
+            return False
+        groups[sprint_id].append(data)
+    for sprint in sprints:
+        data = sprint["data"]
+        selected = groups[sprint["id"]]
+        if not all(
+            hours(data.get(key)) for key in ("planned_points", "completed_points", "scope_added_points")
+        ):
+            return False
+        removed = data.get("scope_removed_points", 0)
+        if not hours(removed) or removed > data["planned_points"]:
+            return False
+        if (removed or data["scope_added_points"]) and not (
+            review.get("approved") is True
+            and valid_day(review.get("scope_changed_on"))
+            and data["start"] <= review["scope_changed_on"] <= today
+        ):
+            return False
+        if (
+            sum(t["points"] for t in selected)
+            != data["planned_points"] + data["scope_added_points"] - removed
+        ):
+            return False
+        if sum(t["points"] for t in selected if t.get("status") == "done") != data["completed_points"]:
+            return False
+    return True
+
+
+def engineering_density(reviews, today, complete):
+    review = reviews[0]["data"] if len(reviews) == 1 else {}
+    size = review.get("delivered_loc")
+    defects = review.get("verified_defects")
+    if (
+        complete
+        and review.get("approved") is True
+        and review.get("as_of") == today
+        and review.get("comparable_scope", True) is True
+        and type(size) is int
+        and size > 0
+        and type(defects) is int
+        and defects >= 0
+    ):
+        return round(defects * 1000 / size, 2)
+    return None
 
 
 def task_history(tasks, today, rows, metric):

@@ -26,6 +26,53 @@ def hours(value):
     return type(value) in (int, float) and isfinite(value) and value >= 0
 
 
+def attendance_hours(record):
+    value = record.get("hours")
+    return hours(value) and value <= 24
+
+
+def capacity_period(today, metric):
+    metric("capacity_start", today.isoformat(), "first day included", "calendar")
+    metric("capacity_end", (today + timedelta(days=6)).isoformat(), "last day included", "calendar")
+
+
+def skill_coverage(project, staff):
+    """A skill set is required on a single person only for an explicit combined role."""
+    duties = project.get("required_roles")
+    if duties is None:
+        required = project.get("required_skills")
+        if not isinstance(required, list):
+            return None
+        duties = [{"skills": [skill]} for skill in required]
+    if not isinstance(duties, list) or not duties:
+        return None
+    rows = []
+    for duty in duties:
+        if not isinstance(duty, dict):
+            return None
+        skills = duty.get("skills")
+        needed = duty.get("people", 1)
+        if (
+            not isinstance(skills, list)
+            or not skills
+            or not all(isinstance(s, str) and s.strip() for s in skills)
+            or type(needed) is not int
+            or needed < 1
+        ):
+            return None
+        covered = sum(set(skills).issubset(person["data"]["skills"]) for person in staff)
+        rows.append(
+            EvidenceRow(
+                kind="skill_duty",
+                fields=dict(
+                    duty=" + ".join(skills), required=needed, listed=covered, gap=max(0, needed - covered)
+                ),
+                sources=["staff", "records"],
+            )
+        )
+    return rows
+
+
 def calendar_days(today, assignments, staff, observations, require_calendar):
     unknown = None, None, None
     week = [(today + timedelta(days=i)).isoformat() for i in range(7)]
@@ -67,10 +114,14 @@ def calendar_days(today, assignments, staff, observations, require_calendar):
             holiday.update((person, d) for d in weekdays.intersection(c["holidays"]))
         for row in leaves:
             leave = row["data"]
-            if leave.get("status") is None:
+            status = leave.get("status")
+            if not isinstance(status, str):
                 return unknown
-            if leave.get("status") != "approved":
+            status = status.strip().casefold()
+            if status in {"pending", "rejected", "cancelled", "canceled", "denied", "withdrawn"}:
                 continue
+            if status != "approved":
+                return unknown
             if (
                 not valid_day(leave.get("start"))
                 or not valid_day(leave.get("end"))
@@ -118,6 +169,7 @@ def allocation_history(today, assignments, records):
             and all(e.get(k) == linked[e["assignment_id"]][k] for k in ("employee_id", "project_id"))
             and hours(e.get("allocated_hours"))
             and hours(e.get("billable_hours"))
+            and e["billable_hours"] <= e["allocated_hours"] <= 7 * 24
             for e in entries
         ):
             continue

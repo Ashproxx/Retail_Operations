@@ -1,5 +1,29 @@
 # RetailOps AI
 
+## AI and ML improvements
+
+Verification includes a disposable upgrade from an older Phase 7 snapshot, direct SQL comparisons, browser checks and two local Qwen outage and recovery trials. An upgrade preserves the latest verified observations. It cannot reconstruct older overwritten records. Tests use synthetic inputs and mocked delivery.
+
+The `improvements` branch builds on `phase-7` at `90f526c`. The black-and-silver interface and its assets are unchanged. The [56-item engineering checklist](docs/multi-agent/IMPROVEMENTS.md) tracks fixes, limits and follow-up work. Local review dashboards stay outside the repository.
+
+The supervisor checks explicit client, project, product and store selections. It declines unsupported comparisons, personal risk predictions and profit calculations without costs. Ticket reports separate opening and resolution dates, apply supported filters before counting, and page the matching records. A missing category stays unknown. Meeting actions carry completion evidence. A conflicting active retention rule prevents an automatic answer.
+
+Project ratings require task and sprint reconciliation. Capacity comparisons use matching periods and validated leave and attendance. Separate team skills can cover different duties. Individual combined roles still require the same person to have every skill. Synthetic refreshes preserve historical attendance, planning weeks and supplier dates for the original generation.
+
+Stock forecasts use the most recent 28 complete sales days. Backtests require 42, ABC classifications require 90 and inactivity checks require 120. Reorder gaps describe distance to a trigger. Run `python -m app.specialists.evaluate_forecast --challenger` for the offline promotion comparison. It leaves the operational model unchanged. Shopper release requires improvement over the training base rate on a later two-class cohort. Old artifacts with incompatible code fingerprints use the existing fallback until revalidated.
+
+In real mode, stores may declare an IANA `timezone` in the CSV. Existing imports default to Asia/Kolkata. Daily sales use store-local event times. An optional `--store-weather` JSON file maps stores to coordinates. An authorized manager can submit a physical count for unknown stock, and another authorized reviewer must approve it. Later movements are reconciled before publication. Administrator return exceptions require a unique reference, condition, destination and reason. Damaged or unverified goods remain quarantined.
+
+Gmail stays disabled by default. The reviewer can record provider evidence for an uncertain handoff through the [reconciliation API](docs/multi-agent/IMPROVEMENTS.md#delivery-review). Neither outcome resends the draft.
+
+Supplier feasibility checks run at the integration boundary so the original pinned supplier implementation stays unchanged. Missing inputs remain unknown in the integrated answer.
+
+Retail comparisons now scope sales and stock to the named stores before calculation. Missing fulfillment data leaves delivery counts unavailable. A new order identifier replaces the previous purchase selection or prompts for clarification.
+
+The classic analytics assistant preserves single-day requests, explicit forecast horizons and discount percentages. Return and support decisions carry human-review flags through aggregation. Vendor comparisons with missing demand or inventory withhold purchase recommendations. Client policy lookup withholds ambiguous active retention clauses, and project comparisons rank only reconciled overdue counts.
+
+The real ledger checks returns against sale receipts inside the stock transaction. Supply an original sale ID in \`sale_txn_id\` for a return when multiple sales are eligible. With a single eligible sale, the existing entry screen can return up to the remaining units. A missing or ambiguous receipt blocks the movement. Restocks leave the sales update time unchanged.
+
 ## Phase 7 · Black-and-silver workspace, real store ledger and reviewed email
 
 The [sign-in and workspace design](docs/multi-agent/UI_REVAMP.md) from `codex/black-silver-ui` at `c1f62cb` is integrated on `phase-7`. Rebuild with `npm ci` and `npm run build:workspace` after updating. Open `/login` for password and authenticator access or `/models` for the workspace. The stock check on the entry screen is an interactive illustration and never changes a balance.

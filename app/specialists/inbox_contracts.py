@@ -21,6 +21,13 @@ class DispatchDraft(Strict):
     delivery: Literal["local", "gmail"]
 
 
+class ReconcileDraft(Strict):
+    operation_id: UUID
+    expected_version: int = Field(ge=1)
+    outcome: Literal["server_accepted", "confirmed_failed"]
+    evidence_reference: str = Field(min_length=3, max_length=180, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9._/@:+-]+$")
+
+
 class CreateDraft(Strict):
     operation_id: UUID
     recipient: Address | None = None

@@ -7,9 +7,14 @@ from statistics import mean
 from app.api.schemas import RequestContext, Role
 from app.specialists.contracts import EvidenceRow, Finding, Metric, ProjectQuery, Source, SpecialistResult
 from app.specialists.planning import suggest_method
-from app.specialists.project_evidence import project_values, task_history
+from app.specialists.project_evidence import (
+    engineering_density,
+    project_values,
+    reconciled_scope,
+    task_history,
+)
 from app.specialists.staffing import StaffingSnapshot
-from app.specialists.workforce import hours, valid_day
+from app.specialists.workforce import capacity_period, hours, valid_day
 
 
 class ProjectAgent(StaffingSnapshot):
@@ -53,6 +58,18 @@ class ProjectAgent(StaffingSnapshot):
             for r in by_kind["sprint"]
         )
         sprints = sorted(by_kind["sprint"], key=lambda r: r["data"]["start"]) if sprint_dates_known else []
+        scope_known = reconciled_scope(
+            tasks, sprints, by_kind["project_review"], self.as_of.isoformat(), self.operations_evidence
+        )
+        if not scope_known:
+            alerts.append(
+                Finding(
+                    code="project_scope_incomplete",
+                    message="Insufficient evidence for a rating. Reconcile the approved task list, points and sprint totals before assessing progress.",
+                    sources=["project", "records"],
+                )
+            )
+            sprints = []
         if not sprint_dates_known:
             limits.append("Sprint dates are incomplete. Velocity and burndown are unavailable.")
         risks = by_kind["risk"]
@@ -67,12 +84,30 @@ class ProjectAgent(StaffingSnapshot):
             "records",
         )
         timeline, baseline, overdue = task_history(tasks, self.as_of.isoformat(), rows, metric)
+        if not scope_known:
+            overdue = None
+            for key in ("overdue_open_tasks", "max_delay_days"):
+                metrics[key].value = None
+        oldest = (
+            min(
+                (
+                    r["data"]["baseline_due"]
+                    for r in tasks
+                    if r["data"].get("status") != "done"
+                    and r["data"]["baseline_due"] < self.as_of.isoformat()
+                ),
+                default=None,
+            )
+            if overdue
+            else None
+        )
+        metric("oldest_overdue_due_date", oldest, "oldest missed baseline date among open tasks", "records")
         project_values(
             project,
             by_kind["project_review"],
             tasks,
             self.as_of.isoformat(),
-            timeline and baseline,
+            scope_known and timeline and baseline,
             metric,
             rows,
         )
@@ -93,11 +128,38 @@ class ProjectAgent(StaffingSnapshot):
             "added/planned points in recorded sprints",
             "records",
         )
-        for name in (
+        metric(
             "cocomo_ii",
+            None,
+            "estimation disabled pending local calibration and approved drivers",
+            "project",
+            "records",
+        )
+        density = engineering_density(by_kind["project_review"], self.as_of.isoformat(), scope_known)
+        metric(
             "defect_density",
-        ):
-            metric(name, None, "insufficient actual/estimation inputs", "project", "records")
+            density,
+            "verified defects per 1,000 delivered lines in the approved project review",
+            "project",
+            "records",
+        )
+        if density is not None:
+            review = by_kind["project_review"][0]
+            rows.append(
+                EvidenceRow(
+                    kind="defect_review",
+                    fields={
+                        "review_id": review["id"],
+                        "date": review["data"]["as_of"],
+                        "delivered_loc": review["data"]["delivered_loc"],
+                        "verified_defects": review["data"]["verified_defects"],
+                    },
+                    sources=["records"],
+                )
+            )
+            limits.append(
+                "Defect density excludes unverified defects and undelivered lines. It is not a measure of individual performance."
+            )
         allocated = [a["data"].get("hours_week") for a in assignments]
         roster = {person["id"] for person in staff}
         valid_team = (
@@ -113,6 +175,7 @@ class ProjectAgent(StaffingSnapshot):
             "assignments",
         )
         daily, _, _ = self._calendar(assignments, staff, observations)
+        capacity_period(self.as_of, metric)
         available = sum(d["assigned_capacity_hours"] for d in daily) if staff and daily is not None else None
         required = project.get("required_hours_week")
         if not hours(required):
@@ -222,7 +285,7 @@ class ProjectAgent(StaffingSnapshot):
             )
         advice = suggest_method(
             project,
-            len(blocked) / len(tasks) if tasks else None,
+            len(blocked) / len(tasks) if scope_known else None,
             metrics["scope_added_fraction"].value,
         )
         metric(
@@ -249,7 +312,9 @@ class ProjectAgent(StaffingSnapshot):
                 )
             )
         remaining = (
-            sum(t["data"]["points"] for t in tasks if t["data"].get("status") != "done") if tasks else None
+            sum(t["data"]["points"] for t in tasks if t["data"].get("status") != "done")
+            if scope_known and timeline
+            else None
         )
         velocity = metrics["velocity"].value
         metric(
@@ -301,8 +366,11 @@ class ProjectAgent(StaffingSnapshot):
                     fields={
                         "id": r["id"],
                         "title": r["data"]["title"],
-                        "points": r["data"]["points"],
-                        "sprint_id": r["data"]["sprint_id"],
+                        "points": r["data"].get("points") if hours(r["data"].get("points")) else None,
+                        "sprint_id": r["data"].get("sprint_id"),
+                        "dependency": r["data"].get("dependency_id")
+                        if r["data"].get("dependency_id") in {t["id"] for t in tasks}
+                        else None,
                     },
                     sources=["records"],
                 )
@@ -342,7 +410,9 @@ class ProjectAgent(StaffingSnapshot):
         return self.result(
             agent="projects",
             status="success" if complete else "insufficient_data",
-            summary="Scoped project metrics with source-linked workforce context and review-only method suggestions.",
+            summary="Scoped project metrics with source-linked workforce context and review-only method suggestions."
+            if complete
+            else "Insufficient evidence for a project health rating. Independently verified measurements remain available.",
             summary_sources=["project", "records", "staff", "calendar"],
             metrics=metrics,
             alerts=alerts,

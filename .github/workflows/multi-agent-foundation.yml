@@ -1,7 +1,7 @@
 name: Multi-agent foundation
 on:
   push:
-    branches: [codex/black-silver-ui, omer, phase-1, phase-2, phase-3, phase-4, phase-5, phase-6, phase-7]
+    branches: [codex/black-silver-ui, omer, phase-1, phase-2, phase-3, phase-4, phase-5, phase-6, phase-7, improvements]
   pull_request:
 permissions:
   contents: read

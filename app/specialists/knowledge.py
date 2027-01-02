@@ -168,7 +168,11 @@ class Knowledge:
                     Finding(
                         code=decision.status,
                         message=(
-                            "Current policy sources conflict. Ask a reviewer to reconcile them before answering."
+                            (
+                                "Current policy sources conflict. Ask the policy owner to verify the duration and whether retention starts at opening or closure."
+                                if topic.value == "ticket retention period"
+                                else "Current policy sources conflict. Ask a reviewer to reconcile them before answering."
+                            )
                             if decision.status == "conflicting_policy"
                             else "The matching policy has expired. Obtain a current revision before answering."
                         ),

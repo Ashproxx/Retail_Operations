@@ -142,9 +142,21 @@ def _gate(row):
               'features':report.get('features')==FEATURES,
               'coverage_declared':a['followup_complete']}
     if checks['evaluated']:
-        checks['finite_brier'] = isinstance(report['test']['logistic']['brier'],(float,int)) and math.isfinite(report['test']['logistic']['brier'])
-        checks['supported_threshold'] = report['selected_threshold'] in [.25,.5,.75]
-    return {'passed':all(checks.values()), 'checks':checks, 'note':'Engineering completeness gates, not independent accuracy, business superiority or causal retention benefit.'}
+        test = report['test']
+        candidate = test['logistic']['brier']
+        baseline = test['base_rate']['brier']
+        rate = test['training_base_rate']
+        observed = test['logistic']['positive_rate']
+        checks['finite_brier'] = all(type(v) in (float, int) and math.isfinite(v) and 0 <= v <= 1
+                                     for v in (candidate, baseline, rate, observed))
+        checks['same_holdout'] = test['logistic']['n'] == test['base_rate']['n'] == report['splits']['test']['n']
+        checks['both_test_classes'] = 0 < observed < 1
+        checks['valid_base_rate'] = math.isclose(baseline, observed * (1-rate)**2 + (1-observed)*rate**2)
+        checks['beats_training_base_rate'] = candidate < baseline
+        checks['supported_threshold'] = (report['selected_threshold'] in [.25,.5,.75]
+                                         and report['threshold_policy']=='validation-f1-025-050-075-v1')
+    return {'passed':all(checks.values()), 'checks':checks,
+            'note':'Approval requires lower holdout Brier error than the frozen training rate. Proxy results remain uncertain and do not establish a retention benefit.'}
 
 
 def gate(row):
@@ -192,7 +204,7 @@ def release(path, ctx, request, now):
             artifact = {'protocol':spec,'scope_revision':s['revision'],'coverage_import_id':latest['id'],'followup_complete':complete,
                         'code_sha256':LOADED_CODE,'python':platform.python_version(),'sklearn':sklearn.__version__,
                         'source':s['source'],'store_id':s['store_id'],'currency':s['currency'],
-                        'protocol_version':'fixed-logistic-inactivity-1','availability':'Retrospective supplied history; historical known_on and completeness are declarations, not independent vintages.'}
+                        'protocol_version':'fixed-logistic-inactivity-2','availability':'Retrospective supplied history; historical known_on and completeness are declarations, not independent vintages.'}
             artifact['data_sha256'] = frozen_hash(db,s,artifact)
             row = {'id':uuid.uuid4().hex,'scope_id':s['id'],'slot_id':fingerprint([s['id'],definition(spec)]),'revision':0,'status':'candidate','artifact':artifact,'artifact_sha256':fingerprint(artifact)}
         else:
@@ -273,6 +285,7 @@ def predict(path,ctx,request,now):
                 'model_id':model['id'] if computed else None,'active_reference':current['active_id'],'model_sha256':model['artifact_sha256'] if computed else None,
                 'method':'approved_local_logistic' if computed else 'inactivity_rule_fallback','fallback_reason':None if computed else reason,
                 'threshold':computed['selected_threshold'] if computed else None,'predictions':predictions,
+                'training_base_rate':model['artifact']['evaluation']['test']['training_base_rate'] if computed else None,
                 'exclusions':[{'customer_id':a['customer_id'],'reason':'not_an_active_repeat_shopper'} for a in assignments if a['customer_id'] not in features],
                 'data_shift':computed['data_shift'] if computed else None,
                 'limitations':['Saved local inference, not an independent accuracy claim. The source may be simulated or copied-unverified.',
@@ -311,7 +324,11 @@ def observe(path,ctx,request,now):
         if observed and rows:
             labels=[r['inactive_at_horizon'] for r in rows]
             flags=threshold_metrics(labels,[int(p['flagged_for_review']) for p in batch['predictions']],.5)
-            if batch['method']=='approved_local_logistic':metrics=classification_metrics(labels,[p['inactivity_probability'] for p in batch['predictions']])
+            if batch['method']=='approved_local_logistic':
+                metrics=classification_metrics(labels,[p['inactivity_probability'] for p in batch['predictions']])
+                if batch.get('training_base_rate') is not None:
+                    reference=classification_metrics(labels,[batch['training_base_rate']]*len(labels))
+                    metrics.update(base_rate_brier=reference['brier'],review_rollback=metrics['brier']>=reference['brier'])
         result={'batch_id':batch['id'],'revision':previous+1,'actor':ctx.principal_id,'at':now.isoformat(),'reason':request.reason,
                 'status':'observed_proxy_labels' if observed else 'pending','pending_reason':None if observed else 'Observation window is open.' if not mature else 'Latest import does not declare complete label-window coverage.',
                 'label_start_exclusive':str(start),'label_end':str(end),'coverage_import_id':latest['id'],'scope_revision':s['revision'],

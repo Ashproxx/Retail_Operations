@@ -6,6 +6,24 @@ from app.integration.registry import contracts
 class Clarification(ValueError):
     pass
 
+def forecast_horizon(message):
+    horizons=re.findall(r'\b(?:next|forecast(?: for)?|predict(?: for)?)\s+(\d+)[ -]days?\b|\b(\d+)[ -]days?\s+(?:sales\s+)?forecast\b',message,re.I)
+    days={int(a or b) for a,b in horizons}
+    if len(days)>1 or any(not 1<=n<=90 for n in days):
+        raise Clarification('Provide one forecast horizon from 1 to 90 days.')
+    return next(iter(days),None)
+
+def discount_percentage(message):
+    if not re.search(r'\b(?:discount|markdown|reduce|off)\b',message,re.I):
+        return None
+    amounts=re.findall(r'(?<![\w.+-])(\d+(?:\.\d+)?)\s*(?:%|percent\b)',message,re.I)
+    if len(amounts)>1 or (not amounts and re.search(r'%|\bpercent\b',message,re.I)):
+        raise Clarification('Provide one nonnegative discount percentage.')
+    if not amounts:return None
+    value=float(amounts[0])
+    if not 0<=value<=100:raise Clarification('Provide a discount between 0 and 100 percent.')
+    return value
+
 ALLOWED={'store_id','sku_id','order_id','as_of','start','end','action','mode','horizon','window','method',
          'alpha','top_n','review_days','service_z','overstock_factor','question','min_coverage','vendor_id',
          'daily_demand','stock_units','coverage_days','disruption_multiplier','discount_pct','min_margin',
@@ -15,6 +33,18 @@ ALLOWED={'store_id','sku_id','order_id','as_of','start','end','action','mode','h
 def extract(message, supplied, stores):
     if not set(supplied)<=ALLOWED:raise Clarification('Unknown query parameters; use the documented domain schema.')
     result=dict(supplied)
+    discount=discount_percentage(message)
+    if discount is not None:
+        try:
+            if isinstance(result.get('discount_pct'),bool) or float(result.get('discount_pct',discount))!=discount:
+                raise ValueError
+        except (TypeError,ValueError,OverflowError):
+            raise Clarification('Provide one consistent discount between 0 and 100 percent.') from None
+        result['discount_pct']=discount
+    horizon=forecast_horizon(message)
+    if horizon is not None:
+        if 'horizon' in result and result['horizon']!=horizon:raise Clarification('Specify a single forecast horizon.')
+        result['horizon']=horizon
     matches={sid for sid,name in stores.items() if any(re.search(r'(?<!\w)'+re.escape(v)+r'(?!\w)',message,re.I) for v in {sid,name})}
     if len(matches)>1:raise Clarification('Select one store, or use a structured query without a store filter for an authorized aggregate.')
     if matches:
@@ -25,11 +55,18 @@ def extract(message, supplied, stores):
         raise Clarification('Provide a recognized store_id; no store was guessed.')
     for field,pattern in [('sku_id',r'\bsku\s*[:=#]?\s+([\w-]+)'),('order_id',r'\border\s*[:=#]\s*([\w-]+)')]:
         found=re.search(pattern,message,re.I)
-        if found and field not in result:result[field]=found.group(1)
+        if found:
+            if field in result and result[field]!=found.group(1):raise Clarification('The requested identifier conflicts with the supplied parameters.')
+            result[field]=found.group(1)
     dates=re.findall(r'\b\d{4}-\d{2}-\d{2}\b',message)
-    if len(dates)==1:result.setdefault('as_of',dates[0])
-    elif len(dates)==2:result.setdefault('start',dates[0]);result.setdefault('end',dates[1])
-    elif len(dates)>2:raise Clarification('Specify the requested date range in parameters.')
+    if len(dates)>2:raise Clarification('Specify the requested date range in parameters.')
+    if dates:
+        expected={'start':dates[0],'end':dates[-1]}
+        if len(dates)==1:expected['as_of']=dates[0]
+        if any(k in result and str(result[k])[:10]!=v for k,v in expected.items()):
+            raise Clarification('The dates in the question and parameters conflict.')
+        if len(dates)==1:result.setdefault('as_of',dates[0])
+        else:result.update(expected)
     if re.search(r'\b(?:yesterday|last week|last month|next week|tomorrow)\b',message,re.I) and not dates and not any(k in supplied for k in ['as_of','start','end','horizon']):
         raise Clarification('Provide explicit dates or a forecast horizon for this relative-time request.')
     return result
@@ -47,6 +84,10 @@ def prepare(agent, message, params, rows):
         text=message.lower()
         values['action']='stockout_risk' if 'risk' in text else 'overstock' if 'overstock' in text else 'low_stock' if re.search(r'\blow\b|below|reorder|replenish',text) else 'summary'
     if agent=='analytics-reporting':
+        if params.get('as_of'):
+            if any(k in values and values[k]!=params['as_of'] for k in ('start','end')):
+                raise Clarification('Select one day or a consistent date range.')
+            values.update(start=params['as_of'],end=params['as_of'])
         dates=[r['day'] for r in rows if r['day']<=now.date().isoformat() and (not values.get('sku_id') or r['sku_id']==values['sku_id'])]
         if dates:
             if 'start' not in values:values['start']=min(dates);notes.append('start uses earliest available observation.')

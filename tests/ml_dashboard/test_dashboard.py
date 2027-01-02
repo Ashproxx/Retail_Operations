@@ -208,3 +208,49 @@ def test_review_answer_uses_scoped_frozen_comparison(dashboard):
     assert '20.0000%' in result['summary'] and '+10.0000' in result['summary']
     assert len(result['evidence']['store_comparisons']) == 1
     assert 'S2' not in json.dumps(result)
+
+
+def test_requested_benchmark_never_substitutes_a_different_horizon_or_store(dashboard):
+    client, headers, root = dashboard
+    def ask(message):
+        response = client.post('/api/conversation', headers=headers('STORE_MANAGER'),
+                               json={'session_id': 'horizons', 'message': message})
+        assert response.status_code == 200
+        assert 'S2' not in response.text
+        return response.json()
+    unavailable = ask('Compare forecast models at S1 for 7 days')
+    assert 'S1' in unavailable['summary'] and 'no 7-day' in unavailable['summary']
+    assert '28-day' in unavailable['summary'] and unavailable['evidence']['store_comparisons'] == []
+    assert ask('Compare 28-day forecast models for S2')['evidence']['store_ids'] == []
+    assert ask('Compare 7-day and 28-day forecast models')['evidence']['store_comparisons'] == []
+    assert ask('Compare monthly forecast models')['evidence']['horizon_days'] is None
+    report = json.loads((root/'forecast.json').read_text())
+    report['decisions'].append(dict(series=['store','S1'], horizon=7, candidate='moving',
+                                    baseline='naive',test_wape=.12,baseline_test_wape=.17))
+    report['curves'].append(dict(series=['store','S1'],horizon=7,folds=[dict(origin='2026-01-01')]))
+    raw = json.dumps(report).encode()
+    (root/'forecast.json').write_bytes(raw)
+    manifest = json.loads((root/'manifest.json').read_text())
+    manifest['forecast.json']['sha256'] = hashlib.sha256(raw).hexdigest()
+    (root/'manifest.json').write_text(json.dumps(manifest))
+    available = ask('Which forecast model has the best WAPE for 1 week?')
+    assert '7-day' in available['summary'] and '12.0000%' in available['summary']
+    assert '2026-01-01' in available['summary']
+    assert len(available['evidence']['store_comparisons']) == 1
+    assert ask('Compare seven-day forecasting models')['evidence']['horizon_days'] == 7
+
+
+def test_frozen_comparison_uses_only_reauthorized_session_stores(dashboard, monkeypatch):
+    client, headers, _ = dashboard
+    def prior(owner):
+        assert owner.session_id == 'conversation:active'
+        return {'version':2, 'context':{'store_id':'S2'}}
+    monkeypatch.setattr(client.app.state.runtime.repository, 'memory', prior)
+    def ask(role):
+        response = client.post('/api/conversation', headers=headers(role),
+                               json={'session_id':'active','message':'Compare 28-day forecast models'})
+        assert response.status_code == 200
+        return response.json()
+    assert ask('ADMIN')['evidence']['store_ids'] == ['S2']
+    restricted = ask('STORE_MANAGER')
+    assert restricted['evidence']['store_ids'] == [] and 'S2' not in json.dumps(restricted)

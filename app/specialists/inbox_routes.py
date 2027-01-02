@@ -5,7 +5,7 @@ from fastapi import APIRouter, HTTPException, Query, Request, Response
 from app.api.schemas import AuditEvent
 from app.integration.routes import context
 from app.security.policy import AccessDenied
-from app.specialists.inbox_contracts import CreateDraft, DispatchDraft, EditDraft, ReviewDraft
+from app.specialists.inbox_contracts import CreateDraft, DispatchDraft, EditDraft, ReconcileDraft, ReviewDraft
 
 router = APIRouter(prefix="/api/specialists/clients/drafts")
 
@@ -102,3 +102,8 @@ def review(identity: str, body: ReviewDraft, request: Request, response: Respons
 @router.post("/{identity}/dispatch")
 def dispatch(identity: str, body: DispatchDraft, request: Request, response: Response):
     return call(request, response, lambda box, ctx: box.dispatch(ctx, identity, body), write=True)
+
+
+@router.post("/{identity}/reconcile")
+def reconcile(identity: str, body: ReconcileDraft, request: Request, response: Response):
+    return call(request, response, lambda box, ctx: box.reconcile(ctx, identity, body), write=True)

@@ -20,7 +20,7 @@ async def conversation(body: Turn, request: Request):
         if index is not None:
             status = 'error'
             try:
-                result = answer(request.app, principal, index)
+                result = answer(request.app, principal, index, message=body.message)
                 result['request_id'] = str(principal.request_id)
                 status = 'success'
                 return result

@@ -7,6 +7,7 @@ VERIFICATION_FAILURE = "The report failed evidence verification. No findings wer
 
 
 class Refusal(StrEnum):
+    INDIVIDUAL_RISK = "I cannot predict who will resign or infer individual burnout. I can report recorded team availability and approved leave."
     INSTRUCTIONS = "Chat cannot change permissions or disclose internal instructions."
     PRIVATE = "Private HR fields and credentials are unavailable through chat. Use the separately authorized HR controls."
     ACTION = (
@@ -16,6 +17,16 @@ class Refusal(StrEnum):
 
 
 class Clarification(StrEnum):
+    PROFIT = "Profit per sale needs recorded costs and net revenue for the same sale. This workspace cannot calculate it. I can report recorded sales instead."
+    PRIOR_YEAR = (
+        "A matching prior-year comparison is unavailable. Please choose a supported reporting period."
+    )
+    PENALTY = "I cannot verify a late-delivery penalty from the available terms. Please provide the applicable approved contract clause."
+    STAFF_WEEK = "Do you want the next seven days from the snapshot? Staffing coverage for a different calendar week is unavailable."
+    SUFFICIENCY = "What demand target and project staffing requirement should I compare? Current stock and recorded staffing alone cannot establish coverage."
+    TICKET_FILTER = (
+        "Please repeat the ticket filter and reporting period together so I can keep the same scope."
+    )
     STORE = "Select a valid store location_id."
     STYLE = "Select one authorized client and supply the full style, size and color, or use a SKU ID."
     DAILY = "Use the Daily briefing. Only a current inventory snapshot supports previous-day sales."
@@ -41,6 +52,9 @@ class Clarification(StrEnum):
     COMPARE = "Which records and dates should I compare? I retain authorized selections, not a history of earlier answers."
     PROJECT_SELECTION = "Select one authorized project ID for this question, or ask about all projects."
     PROJECT_SCOPE = "Select Whole client to compare projects, or ask about the selected project."
+    PROJECT_PAIR = (
+        "I cannot tell which two projects you mean. Please choose one project or ask for all projects."
+    )
     NO_SELECTION = (
         "No current authorized conversation selection is available. Restate the client and question."
     )
@@ -70,6 +84,8 @@ def ambiguous_name(kind: str) -> str:
 def missing_ids(fields: list[str], *, store: bool, demand: bool) -> str:
     names = ", ".join(fields)
     if store and "location_id" in fields:
+        if fields == ["location_id"]:
+            return "Which store location should I use? Select one store or reply with its location number."
         return f"Select one store ({names}) and repeat your question. No locations were combined."
     if demand:
         return f"Select {names} and repeat the demand change, or ask about all SKUs for a client."

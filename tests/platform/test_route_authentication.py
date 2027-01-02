@@ -76,6 +76,12 @@ BODIES = {
     DRAFTS + "/{identity}": {**CHANGE, "subject": "test", "body": "test"},
     DRAFTS + "/{identity}/review": {**CHANGE, "decision": "approved"},
     DRAFTS + "/{identity}/dispatch": {"operation_id": ID, "expected_version": 1, "delivery": "local"},
+    DRAFTS + "/{identity}/reconcile": {
+        "operation_id": ID,
+        "expected_version": 1,
+        "outcome": "server_accepted",
+        "evidence_reference": "provider-ref-1",
+    },
     CHAT: TURN,
     "/api/supervisor/dashboard": CLIENT,
     "/api/supervisor/dashboard/{kind}": {**CLIENT, "report_id": "a" * 64},

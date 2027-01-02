@@ -4,7 +4,7 @@ import math
 from datetime import timedelta
 from statistics import mean, pstdev
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 
 from app.api.schemas import RequestContext, Role
 from app.data_gen.models import WorldRecord, WorldSale
@@ -12,7 +12,7 @@ from app.security.policy import PERMISSIONS, AccessDenied
 from app.specialists.candidate import Candidate
 from app.specialists.contracts import Finding, InventoryQuery, Metric, Source, SpecialistResult
 from app.specialists.errors import CandidateChanged as CandidateChanged
-from app.specialists.forecast import inventory_days, sales_comparison, valid_delivery
+from app.specialists.forecast import contiguous_sales, inventory_days, sales_comparison, valid_delivery
 from app.specialists.sales import previous_day
 from app.specialists.stockout import assumption, projection
 
@@ -120,16 +120,29 @@ class InventoryAgent(Candidate):
             ]
             values = (
                 connection.execute(
-                    select(sales.c.sku_id, func.sum(sales.c.revenue_cents).label("value"))
-                    .join(records, records.c.id == sales.c.sku_id)
-                    .where(
-                        records.c.client_id == query.client_id,
-                        sales.c.location_id == query.location_id,
-                        sales.c.day >= self.as_of - timedelta(days=90),
-                        sales.c.day < self.as_of,
+                    select(
+                        records.c.id.label("sku_id"),
+                        func.sum(sales.c.revenue_cents).label("value"),
+                        func.count(sales.c.day).label("days"),
                     )
-                    .group_by(sales.c.sku_id)
-                    .order_by(func.sum(sales.c.revenue_cents).desc(), sales.c.sku_id)
+                    .select_from(
+                        records.outerjoin(
+                            sales,
+                            and_(
+                                records.c.id == sales.c.sku_id,
+                                sales.c.location_id == query.location_id,
+                                sales.c.day >= self.as_of - timedelta(days=90),
+                                sales.c.day < self.as_of,
+                            ),
+                        )
+                    )
+                    .where(
+                        records.c.kind == "sku",
+                        records.c.client_id == query.client_id,
+                        records.c.data["home_location"].as_string() == query.location_id,
+                    )
+                    .group_by(records.c.id)
+                    .order_by(func.sum(sales.c.revenue_cents).desc(), records.c.id)
                 )
                 .mappings()
                 .all()
@@ -183,14 +196,33 @@ class InventoryAgent(Candidate):
             description="Exact daily sales composite keys, oldest first",
         )
         metrics["history_days"].sources = ["sales"]
-        contiguous = all(
-            r["day"] == self.as_of - timedelta(days=len(history) - i) for i, r in enumerate(history)
-        )
-        if len(history) < 42 or not contiguous:
+        history = contiguous_sales(history, self.as_of)
+        metric("contiguous_sales_days", len(history), "complete days through yesterday, up to 120", "sales")
+        if len(history) < 120:
+            missing = self.as_of - timedelta(days=len(history) + 1)
+            withheld = [
+                name
+                for days, name in (
+                    (14, "7-day comparison"),
+                    (28, "forecast and reorder point"),
+                    (42, "holdout errors"),
+                    (56, "28-day comparison"),
+                    (112, "56-day comparison"),
+                    (120, "dead-stock check"),
+                )
+                if len(history) < days
+            ]
+            limits.append(
+                f"Missing or invalid sales on {missing}. Unavailable calculations include "
+                + ", ".join(withheld)
+                + "."
+            )
+        promotional = sales_comparison(history, self.as_of, metric)
+        if promotional is None:
             return self.result(
                 agent="inventory",
                 status="insufficient_data",
-                summary="A complete 42-day sales window is required for this forecast and backtest.",
+                summary="The forecast and reorder point require 28 complete days of recorded sales.",
                 summary_sources=["sales"],
                 metrics=metrics,
                 alerts=alerts,
@@ -203,7 +235,6 @@ class InventoryAgent(Candidate):
         average = mean(quantities)
         deviation = pstdev(quantities)
         lead = sku["data"]["quoted_lead_days"]
-        promotional = sales_comparison(history, self.as_of, metric)
         rows = inventory_days(self.as_of, history, on_hand, promotional, query.demand_change, metric)
         limits.append(
             "Daily projections round cumulative sales up to whole units and assume no receipts, transfers or returns."
@@ -302,7 +333,7 @@ class InventoryAgent(Candidate):
             "sales",
             "stock",
         )
-        metric("forecast_14_days", round(average * 14, 4), "units", "sales")
+        metric("forecast_14_days", round(average * 14, 4), "fulfilled units before returns", "sales")
         sources["assumption"] = assumption(context, query.demand_change)
         scenario = (
             projection(sum(quantities), on_hand, query.demand_change)
@@ -335,17 +366,21 @@ class InventoryAgent(Candidate):
         )
         train = [r["quantity"] for r in history[-42:-14]]
         holdout = [r["quantity"] for r in history[-14:]]
-        prediction = mean(train)
+        prediction = mean(train) if len(train) == 28 else None
         positive = [v for v in holdout if v > 0]
         metric(
             "holdout_wape",
-            sum(abs(v - prediction) for v in holdout) / sum(holdout) if sum(holdout) else None,
+            sum(abs(v - prediction) for v in holdout) / sum(holdout)
+            if prediction is not None and sum(holdout)
+            else None,
             "fraction; last 14 days, preceding 28-day mean",
             "sales",
         )
         metric(
             "holdout_mape_nonzero",
-            mean([abs(v - prediction) / v for v in positive]) if positive else None,
+            mean([abs(v - prediction) / v for v in positive])
+            if prediction is not None and positive
+            else None,
             "fraction; zero-actual days excluded",
             "sales",
         )
@@ -353,7 +388,13 @@ class InventoryAgent(Candidate):
         limits.append(
             "The fixed backtest is on synthetic history, not independent accuracy; no hyperparameter tuning or model promotion occurs."
         )
-        total = sum(v["value"] for v in values)
+        # The composite primary key guarantees distinct dates for each SKU and store.
+        complete = bool(values) and all(v["days"] == 90 for v in values)
+        if not complete:
+            limits.append(
+                "ABC classification needs 90 complete days of revenue for every SKU at this home store."
+            )
+        total = sum(v["value"] for v in values) if complete else 0
         cumulative = 0
         classification = None
         if total > 0:
@@ -373,14 +414,16 @@ class InventoryAgent(Candidate):
             alerts.append(
                 Finding(
                     code="reorder_review",
-                    message="On-hand stock is at or below the calculated reorder point.",
+                    message=f"Stock is {reorder - on_hand} units below the reorder point."
+                    if on_hand < reorder
+                    else "Stock is at the reorder point.",
                     sources=["stock", "sales", lead_source],
                 )
             )
             recommendations.append(
                 Finding(
                     code="review_replenishment",
-                    message="Review stock and supplier availability before approving a replenishment decision.",
+                    message="Review inbound stock, reservations, supplier capacity, minimum orders, pack sizes and service targets before choosing a purchase quantity.",
                     sources=["stock", "sales", lead_source],
                 )
             )
@@ -402,6 +445,9 @@ class InventoryAgent(Candidate):
             )
         summary = "Computed inventory evidence and review recommendations; no changes executed."
         refs = ["stock", "sales"]
+        if on_hand < reorder:
+            summary = f"Stock is {reorder - on_hand} units below the reorder point. The order quantity is unknown without confirmed inbound stock and purchasing constraints."
+            refs.append(lead_source)
         if scenario:
             refs.append("assumption")
             metric(

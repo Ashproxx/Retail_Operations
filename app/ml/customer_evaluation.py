@@ -64,11 +64,25 @@ def evaluate(train: CohortInput, validation: CohortInput, test: CohortInput):
     selected = max(choices, key=lambda row: (row['f1'], -abs(row['threshold']-.5), -row['threshold']))['threshold']
     test_p = model.predict_proba(values[2])[:,1].tolist()
     baseline = [float(r['baseline_at_risk']) for r in splits[2]['rows']]
+    # Freeze the probability baseline before opening the later labels.
+    prior = sum(labels[0]) / len(labels[0])
+    base_rate = classification_metrics(labels[2], [prior] * len(test_p))
+    model_score = classification_metrics(labels[2], test_p)
+    segments = {}
+    for flagged in (False, True):
+        group = [i for i, risk in enumerate(baseline) if bool(risk) == flagged]
+        if group:
+            segments['rule_flagged' if flagged else 'rule_clear'] = classification_metrics(
+                [labels[2][i] for i in group], [test_p[i] for i in group])
     scale, logistic = model.steps[0][1], model.steps[1][1]
     return {'version': 'shopper-logistic-evaluation-1', 'status': 'evaluated_local_proxy_labels',
             'provenance': provenance, 'splits': metadata, 'features': FEATURES, 'selected_threshold': selected,
+            'threshold_policy': 'validation-f1-025-050-075-v1',
             'validation_threshold_tradeoffs': choices,
-            'test': {'logistic': classification_metrics(labels[2], test_p),
+            'test': {'logistic': model_score, 'training_base_rate': prior,
+                     'base_rate': base_rate, 'segment_calibration': segments,
+                     'brier_gain': base_rate['brier'] - model_score['brier'],
+                     'positive_rate_shift': model_score['positive_rate'] - prior,
                      'selected_threshold': threshold_metrics(labels[2], test_p, selected),
                      'inactivity_rule': classification_metrics(labels[2], baseline),
                      'inactivity_rule_threshold': threshold_metrics(labels[2], baseline, .5)},
@@ -76,6 +90,8 @@ def evaluate(train: CohortInput, validation: CohortInput, test: CohortInput):
                          'standardization_scale':scale.scale_.tolist(), 'standardized_log_odds':dict(zip(FEATURES,logistic.coef_[0].tolist())),
                          'intercept':float(logistic.intercept_[0])},
             'limitations': ['Fixed logistic model; only the decision threshold is selected on validation. Final labels do not tune parameters.',
+                            'The training base rate is frozen before testing. A positive Brier gain on this cohort may reflect sampling variation.',
+                            'Review fallback or rollback if a later complete cohort no longer beats the frozen base rate. No outreach budget or intervention costs are assumed.',
                             'The inactivity rule returns flags, not calibrated probabilities; its probability metrics describe those uncalibrated 0/1 scores.',
                             'Calibration bins and Brier score describe this test cohort, not calibration on independent customers.',
                             'Returning shoppers can appear in several temporal cohorts; this is not an independent-customer benchmark.',

@@ -26,6 +26,8 @@ def data():
     for day in ['2026-06-01','2026-08-01','2026-10-01','2026-11-20']:
         for e in example(day).history.model_dump(mode='json')['events']:
             if e['occurred_on']>'2026-11-20':continue
+            # Keep the November batch's purchases outside the October test label window.
+            if e['occurred_on']=='2026-10-31':e.update(occurred_on='2026-11-01', known_on='2026-11-01')
             e['event_id']=day+'-'+e['event_id'];e['order_id']=day+'-'+e['order_id'];result['events'].append(e)
     return result
 
@@ -95,6 +97,30 @@ def test_test_label_reuse_is_blocked_and_missing_coverage_cannot_approve(demo,re
     assert first['artifact']['evaluation']['training']['seed']==42
 
 
+@pytest.mark.parametrize('single_class',[True,False])
+def test_later_holdout_must_beat_training_base_rate(demo,registry,single_class):
+    evaluate(demo,registry)
+    newer=data() | {'cutoff':'2026-12-21'}
+    if not single_class:
+        # Reverse the later outcomes only. The old training and threshold windows are fixed.
+        for i in range(0,12,2):
+            newer['events'].append(dict(event_id='inverse-'+str(i), order_id='inverse-'+str(i),
+                customer_id='synthetic-'+str(i), amount_minor=100,kind='sale',
+                occurred_on='2026-12-05',known_on='2026-12-05'))
+    saved=ingest(demo,newer,1,NOW+timedelta(days=40))
+    captured=change(demo,'capture',scope_id=saved['scope_id'],expected_scope_revision=saved['revision'],
+                    protocol=PROTOCOL | {'test_cutoff':'2026-11-20'})['model']
+    model=change(demo,'evaluate',captured)['model']
+    scores=model['artifact']['evaluation']['test']
+    assert scores['logistic']['brier'] > scores['base_rate']['brier'] == .25
+    assert model['gate']['checks']['finite_brier']
+    assert model['gate']['checks']['both_test_classes'] == (not single_class)
+    assert not model['gate']['checks']['beats_training_base_rate']
+    with pytest.raises(HTTPException) as error:
+        change(demo,'approve',model)
+    assert error.value.status_code == 422
+
+
 def test_atomic_switch_rollback_idempotence_and_fallback(demo,registry,monkeypatch):
     first=evaluate(demo,registry)
     activate=m.Release(command='activate',id=first['id'],expected_revision=3,deployment_revision=0,reason='Fixture activation',operation_id='concurrent-activate')
@@ -102,6 +128,9 @@ def test_atomic_switch_rollback_idempotence_and_fallback(demo,registry,monkeypat
         switched=list(pool.map(lambda _:m.release(demo,ADMIN,activate,NOW),range(2)))
     assert switched[0]==switched[1]
     newer=data() | {'cutoff':'2026-12-21'}
+    # Include both outcomes in the later unopened holdout used for the second release.
+    for i in range(1,12,2):
+        newer['events'].append(dict(event_id='later-'+str(i),order_id='later-'+str(i),customer_id='synthetic-'+str(i),amount_minor=100,kind='sale',occurred_on='2026-12-05',known_on='2026-12-05'))
     imported=ingest(demo,newer,1,NOW+timedelta(days=40))
     second=evaluate(demo,imported,PROTOCOL | {'test_cutoff':'2026-11-20'})
     old_receipt=h.save_receipt
@@ -136,6 +165,8 @@ def test_late_evidence_never_rewrites_predictions_and_proxy_observations(demo,re
     assert observe(2,later)['status']=='observed_proxy_labels'
     observation=m.read(demo,ADMIN,'observation',identity)
     assert observation['metrics']['n']==12 and observation['metrics']['pr_auc_average_precision'] is not None
+    assert observation['metrics']['base_rate_brier']==.25
+    assert observation['metrics']['review_rollback']==(observation['metrics']['brier']>=.25)
     assert sum(r['inactive_at_horizon'] for r in observation['rows'])==6
     earlier=m.read(demo,ADMIN,'observation-history',identity,2,1)
     assert earlier['total']==3 and earlier['rows'][0]['observed_labels']==0

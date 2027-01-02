@@ -171,6 +171,7 @@ def catch_up(data: Path, private: Path = PRIVATE) -> dict:
             operations_evidence=True,
             sales_anchor=anchor,
             operations_anchor=previous_config.operations_anchor or previous,
+            finalized_anchor=previous_config.finalized_origin,
         )
         revisions = data / "revisions"
         revisions.mkdir(exist_ok=True)

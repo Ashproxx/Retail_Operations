@@ -17,6 +17,7 @@ class Context(BaseModel):
     intent: str | None = None
     location: str | None = None
     store_id: str | None = None
+    store_subset: list[str] = Field(default_factory=list)
     country: str = 'IN'
     timezone: str = 'Asia/Kolkata'
     period: dict | None = None

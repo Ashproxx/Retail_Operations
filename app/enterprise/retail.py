@@ -6,6 +6,8 @@ from sqlalchemy import select,func,case
 from app.api.schemas import Role,AuditEvent
 from app.security.policy import authorize,AccessDenied
 from app.integration.repository import StoreRow
+from app.integration.parameters import Clarification, forecast_horizon
+from app.conversation.locations import resolve_locations
 from app.enterprise.data import Sale,CompetitorSale,Product,ImportBatch
 from app.conversation import dates
 from app.conversation.taxonomy import key,mentioned_categories
@@ -28,6 +30,7 @@ def filters(ctx,state,model=Sale,period=True):
     permits(ctx);clauses=[]
     if ctx.role!=Role.ADMIN:clauses.append(model.store_id.in_(ctx.store_ids))
     if state.get('store_id'):clauses.append(model.store_id==state['store_id'])
+    if state.get('store_subset'):clauses.append(model.store_id.in_(state['store_subset']))
     if state.get('categories'):clauses.append(model.category.in_(state['categories']))
     if period and state.get('period'):
         start,end=state['period']['start'],state['period']['end']
@@ -69,10 +72,11 @@ class RetailService:
         state=self.runtime.repository.memory(owner) or {'intent':'sales','group':'category','filters':{}}
         if turn.action=='reset':state={'intent':'sales','group':'category','filters':{}}
         text=key(turn.message);stores={p['value']:p['label'] for p in opts['locations']}
-        if state.get('store_id') and state['store_id'] not in stores:state.pop('store_id',None);state.pop('location',None)
+        if state.get('store_id') and state['store_id'] not in stores or not set(state.get('store_subset',[]))<=stores.keys():
+            state.pop('store_id',None);state.pop('location',None);state.pop('store_subset',None)
         def finish(result):
             self.runtime.repository.remember(owner,state)
-            return {**result,'context':{k:v for k,v in state.items() if k not in ['store_id','sku_id','pending','last_products']},'synthetic':True,'source':opts['source'],'request_id':str(ctx.request_id),'operational_write_performed':False}
+            return {**result,'context':{k:v for k,v in state.items() if k not in ['store_id','store_subset','sku_id','pending','last_products']},'synthetic':True,'source':opts['source'],'request_id':str(ctx.request_id),'operational_write_performed':False}
         def ask(field,question,choices):
             state['pending']=field
             return finish({'status':'needs_clarification','summary':question,'choices':choices})
@@ -85,17 +89,32 @@ class RetailService:
         elif re.search(r'compet|price position|expensive',text) or any(key(n) in text for n in opts['competitors']):state['intent']='competition'
         elif re.search(r'delivery|shipment|shipping|delays',text):state['intent']='delivery'
         elif re.search(r'\b(sales?|revenue|sold|perform|selling|doing|lowest|highest|least|most|best|worst|top|bottom|products?|units?)\b',text):state['intent']='sales'
+        if state['intent']=='forecast':
+            try:
+                horizon=forecast_horizon(text)
+            except Clarification as exc:
+                return finish({'status':'needs_clarification','summary':str(exc)})
+            if horizon is not None:state['horizon']=horizon
+        matches=resolve_locations(turn.message or '',stores)
+        if turn.action=='location' or matches is None:
+            for field in ('location','store_id','store_subset'):state.pop(field,None)
+            return ask('location','Which authorized location should I use?',opts['locations']+[{'label':'All authorized locations','value':'*'}])
+        if matches:
+            state.pop('store_subset',None)
+            if len(matches)==1:state.update(store_id=matches[0],location=stores[matches[0]])
+            else:state.update(store_id=None,store_subset=matches,location=', '.join(stores[s] for s in matches),group='location')
+        elif re.search(r'all (?:locations|stores)|which (?:location|store)|compare (?:locations|stores)',text):
+            state.pop('store_subset',None)
+            state.update(store_id=None,location='All authorized locations',group='location')
+        if turn.action=='select' and state.get('pending')=='location' and (turn.value in stores or turn.value=='*'):
+            state.pop('store_subset',None)
+            state.update(store_id=None if turn.value=='*' else turn.value,location='All authorized locations' if turn.value=='*' else stores[turn.value])
         if state['intent']=='inventory':
             if hasattr(self,'live_demo_path'):
                 from app.live_demo.routes import inventory
                 return finish(inventory(self.live_demo_path,ctx,state))
             return finish({'status':'unavailable','summary':'Current stock data is unavailable. This sales workbook contains no measured on-hand, opening or closing inventory. Sales are not stock balances.','actions':[{'label':'Sales analysis','action':'sales'}]})
-        if turn.action=='location':state.pop('location',None);state.pop('store_id',None)
         if turn.action=='period':state.pop('period',None)
-        matches=[p for p in opts['locations'] if re.search(r'(?<!\w)'+re.escape(key(p['label']))+r'(?!\w)',text)]
-        if len(matches)==1:state.update(store_id=matches[0]['value'],location=matches[0]['label'])
-        if len(matches)>1 or re.search(r'all (?:locations|stores)|which (?:location|store)|compare (?:locations|stores)',text):
-            state.update(store_id=None,location='All authorized locations',group='location')
         categories=mentioned_categories(text)
         if categories:
             categories=[c for c in categories if c in opts['dimensions']['category']]
@@ -152,6 +171,7 @@ class RetailService:
         if not state.get('period'):return ask('period','Which period? The available sales dates are '+ ' to '.join(opts['date_range'])+'.',[{'label':'Latest available day','value':'latest'}]+[{'label':x,'value':x} for x in ['Today','Last 7 days','Last month','Available data']])
         explain=bool(state.get('rank') and re.search(r'\b(why|reason|explain)\b',text))
         recognized=turn.action or period or matches or categories or low or high or focus or explain or entity or any(re.search(r'(?<!\w)'+re.escape(key(v))+r'(?!\w)',text) for values in opts['dimensions'].values() for v in values) or re.search(r'\b(sales?|revenue|sold|selling|perform|doing|units?|quantity|orders?|forecast|predict|compet\w*|delivery|shipment|shipping|delays|latest|chart|graph|bar|line|area|pie|doughnut|donut|heatmap|daily|compare|clear filters|summary|overall)\b',text)
+        if re.search(r'\btable\b',text):recognized=True;state.pop('chart',None)
         if text and not recognized:return finish({'status':'needs_clarification','summary':'I could not map that question to a retail analysis. You can ask for a highest/lowest product, compare stores, change the period, or request a chart. Your location and period are still selected.','actions':[{'label':'Sales summary','action':'sales'},{'label':'Change period','action':'period'}]})
         with self.db.session() as s:
             count=s.scalar(select(func.count()).select_from(Sale).where(*filters(ctx,state)))
@@ -168,19 +188,24 @@ class RetailService:
         if wants and result.get('chart_data'):
             series=result['chart_data'];allowed=['grouped_bar','stacked_bar','multi_line','heatmap'] if series.get('comparison') else ['line','area','bar'] if series.get('time') else ['bar','horizontal_bar','pie','doughnut']
             if state.get('chart') not in allowed:return ask('chart','Which compatible chart would you like?',[{'label':x.replace('_',' ').title(),'value':x} for x in allowed])
-            result['visualization']={'type':state['chart'],'title':series['title'],'labels':series['labels'],'datasets':series['datasets'],'interpretation':series['interpretation']}
+            result['visualization']={'type':state['chart'],'title':series['title'],'labels':series['labels'],'datasets':series['datasets'],'interpretation':series.get('interpretation') or result['interpretation']}
         result.setdefault('actions',[{'label':label,'action':action} for label,action in [('View graph','chart'),('Change period','period'),('Change location','location'),('Forecast','forecast'),('Competition','competition'),('Delivery','delivery'),('Sales','sales')]])
         result['evidence']={'source':'Sales_Transactions / Competitor_Sales','period':state['period'],'inventory':'Not available','revenue_basis':'Sum of source net_amount_inr, after source discounts; source amounts rounded to whole INR.'}
         return finish(result)
 
     def sales(self,ctx,state,explain=False):
         clauses=filters(ctx,state);dim=DIMENSIONS[state.get('group','category')]
+        projected=hasattr(self,'live_demo_path')
+        if projected and (state.get('metric')=='orders' or state.get('group')=='time_slot'):
+            return {'status':'unavailable','summary':'This ledger supports sales quantities and revenue. Verified customer baskets and intraday purchase times are unavailable.'}
         with self.db.session() as s:
             total,units,orders=s.execute(select(func.sum(Sale.net_paise),func.sum(Sale.quantity),func.count(func.distinct(Sale.order_id))).where(*clauses)).one()
             grouped=s.execute(select(dim,func.sum(Sale.net_paise),func.sum(Sale.quantity),func.count(func.distinct(Sale.order_id))).select_from(Sale).join(StoreRow,StoreRow.id==Sale.store_id).where(*clauses).group_by(dim).order_by(dim if state.get('group')=='date' else func.sum(Sale.net_paise).desc())).all()
             products={p.sku_id:p.payload for p in s.scalars(select(Product).where(Product.sku_id.in_([r[0] for r in grouped])))} if state['group']=='product' else {}
         labels={sku:' · '.join(str(p[k]) for k in ['style_name','gender','color','size'] if p.get(k)) or sku for sku,p in products.items()}
         rows=[{'group':labels.get(name,name) or 'Not recorded','net_revenue_inr':str(Decimal(money)/100),'units':n,'orders':count} for name,money,n,count in grouped]
+        if projected:
+            for row in rows:row.pop('orders')
         metric=state.get('metric','net_revenue_inr');metric_label={'net_revenue_inr':'net revenue (INR)','units':'units sold','orders':'orders'}[metric]
         rank=state.get('rank');population=len(rows)
         if rank:
@@ -197,6 +222,10 @@ class RetailService:
             'chart_data':{'time':state.get('group')=='date','title':'Net sales by '+state.get('group','category').replace('_',' '),'labels':[r['group'] for r in rows],
                 'datasets':[{'label':metric_label,'values':[float(r[metric]) for r in rows]}],'interpretation':explanation}}
         result['chart_data']['title']=metric_label.capitalize()+' by '+state['group'].replace('_',' ')
+        if projected:
+            result['metrics'].pop('Orders')
+            result['summary']=f"{state['location']} · {state['period']['label']}: INR {Decimal(total)/100:,.2f} net sales, {units:,} units."
+            result['findings'].append('Ledger rows can represent daily item totals. Customer baskets are unavailable.')
         if state.get('sku_id') and len(rows)==1:result['summary']=rows[0]['group']+'. '+result['summary']
         if rank:
             top=rows[0];value=Decimal(top[metric]);shown=f'INR {value:,.2f}' if metric=='net_revenue_inr' else f'{value:,} {metric_label}'
@@ -217,14 +246,19 @@ class RetailService:
         return result
 
     def delivery(self,ctx,state):
+        with self.db.session() as s:
+            coverage=s.execute(select(Sale.payload['fulfillment_type'].as_string(),func.count()).where(*filters(ctx,state)).group_by(Sale.payload['fulfillment_type'].as_string())).all()
+        if not coverage or any(value not in {'Home Delivery','Store Pickup'} for value,_ in coverage):
+            return {'status':'unavailable','summary':'The home-delivery count is unknown because fulfillment records are incomplete.','metrics':{},'table':[],'findings':[]}
         clauses=filters(ctx,state)+[Sale.payload['fulfillment_type'].as_string()=='Home Delivery']
         with self.db.session() as s:
             orders=select(Sale.order_id,Sale.store_id,func.max(Sale.payload['delay_days_vs_promise'].as_float()).label('delay')).where(*clauses).group_by(Sale.order_id,Sale.store_id).subquery()
-            rows=s.execute(select(StoreRow.name,func.count(),func.sum(case((orders.c.delay>0,1),else_=0)),func.avg(orders.c.delay)).select_from(orders).join(StoreRow,StoreRow.id==orders.c.store_id).group_by(StoreRow.name).order_by(func.sum(case((orders.c.delay>0,1),else_=0)).desc())).all()
+            late_count=case((func.count(orders.c.delay)==func.count(),func.sum(case((orders.c.delay>0,1),else_=0))))
+            rows=s.execute(select(StoreRow.name,func.count(),late_count,func.avg(orders.c.delay)).select_from(orders).join(StoreRow,StoreRow.id==orders.c.store_id).group_by(StoreRow.id,StoreRow.name).order_by(late_count.desc().nulls_last(),StoreRow.name)).all()
             statuses=s.execute(select(Sale.payload['delivery_status'].as_string(),func.count(func.distinct(Sale.order_id))).where(*clauses).group_by(Sale.payload['delivery_status'].as_string())).all()
         table=[{'location':name,'home_delivery_orders':n,'delayed_or_overdue_orders':late,'mean_recorded_delay_days':round(avg,2) if avg is not None else None} for name,n,late,avg in rows]
         return {'status':'success','summary':f"{sum(r['home_delivery_orders'] for r in table)} home-delivery orders in this selection. Store pickups are excluded; orders are counted once, not once per line.",'table':table,
-            'metrics':{name:n for name,n in statuses},'findings':['Delivery status is the workbook snapshot. Positive recorded delay includes delivered lateness or in-process overdue days; missing delays are not zero.'],
+            'metrics':{name or 'Status unavailable':n for name,n in statuses},'findings':['Delivery status is the workbook snapshot. Delay counts are unavailable where any delivery lacks delay evidence. Averages cover recorded delays only.'],
             'chart_data':{'title':'Delayed or overdue home-delivery orders','labels':[r['location'] for r in table],'datasets':[{'label':'Orders','values':[r['delayed_or_overdue_orders'] for r in table]}],'interpretation':'Observed order-level delivery indicators at the source snapshot, not live courier status.'}}
 
     def competition(self,ctx,state,text):
@@ -250,7 +284,7 @@ class RetailService:
             'chart_data':{'title':'Estimated competitor units','labels':[r['competitor'] for r in rows],'datasets':[{'label':'Estimated units','values':[r['estimated_units'] for r in rows]}],'interpretation':finding}}
 
     def forecast(self,ctx,state,text):
-        match=re.search(r'(?:next|forecast)\s+(\d+)\s+days?',text);horizon=int(match.group(1)) if match else 7
+        horizon=forecast_horizon(text) or state.get('horizon',7)
         if not 1<=horizon<=90:raise ValueError('Forecast horizon must be 1-90 days')
         clauses=filters(ctx,state,period=False)+[Sale.day<=state['period']['end']]
         with self.db.session() as s:observed=s.execute(select(Sale.day,func.sum(Sale.quantity)).where(*clauses).group_by(Sale.day).order_by(Sale.day)).all()

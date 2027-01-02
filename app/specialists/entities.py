@@ -52,6 +52,22 @@ def authorized_clients(registry: "Registry", context: RequestContext) -> dict[st
     return allowed
 
 
+def has_project_pair(registry: "Registry", context: RequestContext, client: str | None) -> bool:
+    """Only 'both' and 'all' are interchangeable when exactly two scoped projects exist."""
+    from app.data_gen.models import WorldRecord
+
+    if not client or "clients" not in authorized_clients(registry, context).get(client, []):
+        return False
+    owner = registry._owners["clients"]
+    owner._verify_file()
+    table = WorldRecord.__table__
+    with owner.engine.connect() as db:
+        ids = db.execute(
+            select(table.c.id).where(table.c.client_id == client, table.c.kind == "project").limit(3)
+        ).all()
+    return len(ids) == 2
+
+
 def resolve(
     registry: "Registry",
     context: RequestContext,

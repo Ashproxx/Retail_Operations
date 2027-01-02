@@ -23,8 +23,11 @@ class Config:
     operations_evidence: bool = False
     sales_anchor: date | None = None
     operations_anchor: date | None = None
+    finalized_anchor: date | None = None
 
     def __post_init__(self):
+        if self.finalized_anchor is not None and not date(2020, 1, 1) <= self.finalized_anchor <= self.as_of:
+            raise ValueError("Finalized records cannot start after the observation date.")
         if (
             self.operations_anchor is not None
             and not date(2020, 1, 1) <= self.operations_anchor <= self.as_of
@@ -36,6 +39,11 @@ class Config:
             raise ValueError("Use an as-of date between 2020 and 2100.")
         if self.sales_anchor is not None and not date(2020, 1, 1) <= self.sales_anchor <= self.as_of:
             raise ValueError("Sales anchor must be on or before the observation date.")
+
+    @property
+    def finalized_origin(self) -> date:
+        """Older publications pinned ticket dates before they pinned staff and delivery records."""
+        return self.finalized_anchor or self.operations_anchor or self.as_of
 
     @property
     def start(self) -> date:
@@ -57,6 +65,11 @@ class Config:
             **({"operations_evidence": True, "client_documents": 1} if self.operations_evidence else {}),
             **({"sales_anchor": self.sales_anchor.isoformat()} if self.sales_anchor else {}),
             **({"operations_anchor": self.operations_anchor.isoformat()} if self.operations_anchor else {}),
+            **(
+                {"finalized_anchor": self.finalized_origin.isoformat()}
+                if self.finalized_anchor or self.operations_anchor
+                else {}
+            ),
             "locations": "One shared synthetic warehouse and two multibrand stores",
             "limitations": [
                 "No real people, clients or retail source files",
@@ -135,7 +148,7 @@ class World:
             )
             for n in range(24):
                 delay = 12 if i == 1 and n >= 20 else rng.choice([-1, 0, 0, 1, i])
-                placed = cfg.as_of - timedelta(days=(24 - n) * 20 + 30)
+                placed = cfg.finalized_origin - timedelta(days=(24 - n) * 20 + 30)
                 lead = 5 + i + delay
                 key = f"delivery-{i}-{n:02}"
                 self.add(
@@ -209,8 +222,11 @@ class World:
                 self.link(key, f"employee-{i:03}", "employee")
             for n in range(30):
                 day = cfg.as_of - timedelta(days=30 - n)
+                # Preserve the initial IDs while advancing the key with the business date.
+                position = (day - cfg.finalized_origin).days + 30
+                attendance_id = f"attendance-{i:03}-{position:02}"
                 self.add(
-                    f"attendance-{i:03}-{n:02}",
+                    attendance_id,
                     "attendance",
                     {
                         "employee_id": f"employee-{i:03}",
@@ -218,7 +234,7 @@ class World:
                         "hours": 0 if day.weekday() >= 5 else 8,
                     },
                 )
-                self.link(f"attendance-{i:03}-{n:02}", f"employee-{i:03}", "employee")
+                self.link(attendance_id, f"employee-{i:03}", "employee")
         for i in (5, 6):
             key = f"leave-scenario-{i}"
             self.add(

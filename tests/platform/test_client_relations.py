@@ -24,7 +24,7 @@ from app.security.policy import AccessDenied, Grant, TokenAuthenticator
 from app.specialists.clients import Clients
 from app.specialists.contracts import ClientQuery
 from app.specialists.inbox import Inbox, initialize
-from app.specialists.inbox_contracts import CreateDraft, DispatchDraft, EditDraft, ReviewDraft
+from app.specialists.inbox_contracts import CreateDraft, DispatchDraft, EditDraft, ReconcileDraft, ReviewDraft
 from app.specialists.knowledge import Knowledge
 from app.specialists.operations import Operations
 from app.specialists.registry import Registry, audited
@@ -85,6 +85,17 @@ def test_ticket_counts_pages_due_dates_tones_and_weekly_project_sources(clients,
         assert "No resolution date is confirmed" in draft.fields["body"]
     weekly = clients.run(ctx(), query(mode="weekly_report", project_id="project-1"))
     assert weekly.metrics["project_velocity"].value == 28.75
+    assert "17 tickets opened from 2026-11-23 through 2026-11-29" in next(
+        r.fields["body"] for r in weekly.rows if r.kind == "draft"
+    )
+    closed = next(
+        row.fields["id"]
+        for row in clients.run(ctx(), query(offset=30)).rows
+        if row.kind == "ticket" and row.fields["status"] == "resolved"
+    )
+    reply = clients.run(ctx(), query(mode="ticket", ticket_id=closed))
+    body = next(r.fields["body"] for r in reply.rows if r.kind == "draft")
+    assert reply.metrics["resolution_date"].value in body and "No resolution date" not in body
     assert weekly.metrics["project_rag"].value == "amber"
     assert weekly.metrics["project_next_7_day_assigned_capacity"].value == 96
     assert all(ref in weekly.sources for ref in weekly.metrics["project_rag"].sources)
@@ -334,7 +345,10 @@ def test_draft_edit_distinguishes_preserved_and_cleared_recipient(inbox):
     assert conflict.value.status_code == 409
 
 
-def test_uncertain_smtp_result_cannot_be_sent_twice(inbox, monkeypatch):
+@pytest.mark.parametrize(
+    "outcome,final", [("server_accepted", "sent"), ("confirmed_failed", "confirmed_failed")]
+)
+def test_uncertain_smtp_result_cannot_be_sent_twice(inbox, monkeypatch, outcome, final):
     from unittest.mock import Mock
 
     from app.specialists.outbox import Delivery
@@ -352,6 +366,33 @@ def test_uncertain_smtp_result_cannot_be_sent_twice(inbox, monkeypatch):
     result = inbox.dispatch(reviewer, identity, command)
     assert "private response" not in str(result) and result["data"]["delivery_status"] == "uncertain"
     assert inbox.dispatch(reviewer, identity, command) == result
+    assert (
+        result["data"]["message_id"]
+        == send.call_args.args[0]["Message-ID"]
+        == f"<{identity}.v2@retailops.invalid>"
+    )
+    proof = ReconcileDraft(
+        operation_id=uuid4(),
+        expected_version=result["version"],
+        outcome=outcome,
+        evidence_reference="provider-ref-123",
+    )
+    for denied in (ctx(), ctx(principal="other"), ctx(Role.SUPPORT_AGENT, "reviewer")):
+        with pytest.raises(AccessDenied):
+            inbox.reconcile(denied, identity, proof)
+    final_item = inbox.reconcile(reviewer, identity, proof)
+    assert final_item == inbox.reconcile(reviewer, identity, proof)
+    assert final_item["data"]["delivery_status"] == final
+    assert final_item["data"]["reconciliation"]["reviewer"] == "reviewer"
+    assert inbox.dispatch(reviewer, identity, command) == final_item
+    with pytest.raises(HTTPException):
+        inbox.dispatch(
+            reviewer,
+            identity,
+            command.model_copy(update={"operation_id": uuid4(), "expected_version": final_item["version"]}),
+        )
+    assert inbox.history(reviewer, identity)["total"] == final_item["version"]
+    inbox.verify()
     send.assert_called_once()
 
 

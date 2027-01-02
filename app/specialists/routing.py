@@ -119,11 +119,19 @@ def local_intent(message: str) -> Intent:
     )
     text = DELIVERY_RISK.sub("project", text)
     targets = [name for name, pattern in terms.items() if re.search(pattern, text, re.I)]
+    if re.search(
+        r"\b(?:support issues?|customer cases?|cases? (?:did )?customers?|customer complaints?)\b", text, re.I
+    ):
+        targets.append("clients")
+    if re.search(r"\b(?:late|overdue|blocked) (?:project )?tasks?\b", text, re.I):
+        targets.append("projects")
     mode = "overview"
-    if re.search(r"\b(weekly|status)\s+report\b", text, re.I):
+    if re.search(r"\b(?:(?:weekly|status)\s+report|weekly (?:client |customer )?update)\b", text, re.I):
         mode = "weekly_report"
         if "clients" not in targets:
             targets.append("clients")
+    elif re.search(r"\b(?:reply|respond) to (?:this |the |a )?ticket\b", text, re.I):
+        mode = "ticket"
     elif re.search(r"\b(policy|contract|agreement|sop|faq)\b", text, re.I):
         mode = "faq"
     elif re.search(r"\bticket[- ]?\d{3}\b", message, re.I):
@@ -204,6 +212,7 @@ def arguments(
     store_required: bool = False,
     item_required: bool = False,
     stores_only: bool = False,
+    request: str | None = None,
 ) -> tuple[dict, str | None]:
     needed = {"client_id"}
     if message == Topic.SUPPLIER_LEAD:
@@ -248,5 +257,7 @@ def arguments(
                     query["ticket_id"] = selected["ticket_id"]
                 if intent.client_mode == "faq":
                     query["question"] = message
+                elif request and intent.client_mode in {"meetings", "overview"}:
+                    query["request"] = request
         queries[name] = query
     return queries, None

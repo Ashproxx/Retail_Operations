@@ -223,6 +223,17 @@ def install(api,path):
                 worker=status,scenario=cfg.scenario,now=now.isoformat(),
                 freshness='unavailable' if not last else 'fresh' if (now-datetime.fromisoformat(last)).total_seconds()<7200 else 'stale',
                 can_review_runs=ctx.role==Role.ADMIN,can_correct=ctx.role==Role.ADMIN)
+            if cfg.version == APPAREL_LEDGER:
+                # Projection keys identify daily item rows. Assigned times cannot
+                # establish elapsed intraday totals or customer basket counts.
+                result['orders']=None
+                for partial in (current,yesterday):
+                    partial.update(records=None,units=None,net_paise=None,orders=None,returned_units=None)
+                answer.update(
+                    grain='store_sku_day',
+                    comparison='Only completed days are available. Intraday comparisons are unavailable.',
+                    revenue_definition='Signed sales and returns in integer paise. Daily item totals have no customer basket or order evidence.',
+                )
             if closed_through:
                 answer.update(
                     worker='completed-days-only',
@@ -296,6 +307,9 @@ import sqlite3
 
 def inventory(path,ctx,selection):
     where,args=clauses(ctx,selection.get('store_id') or '')
+    if stores := selection.get('store_subset'):
+        where+=' AND e.store_id IN ('+','.join('?' for _ in stores)+')'
+        args.extend(stores)
     if selection.get('sku_id'): where+=' AND e.sku_id=?';args.append(selection['sku_id'])
     with connect(path) as db:
         rows=[dict(r) for r in db.execute("SELECT store_id,sku_id,CASE WHEN SUM(CASE WHEN kind='opening' THEN 1 ELSE 0 END)>0 THEN SUM(stock_delta) ELSE NULL END available_units FROM demo_events e WHERE "+where+

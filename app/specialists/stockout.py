@@ -11,6 +11,7 @@ from sqlalchemy import select
 from app.api.schemas import RequestContext
 from app.data_gen.models import WorldSale
 from app.specialists.contracts import EvidenceRow, InventoryQuery, Metric, Source, SpecialistResult
+from app.specialists.forecast import contiguous_sales
 
 if TYPE_CHECKING:
     from app.specialists.inventory import Inventory
@@ -61,14 +62,14 @@ def simulate(
         .where(
             sales.sku_id.in_([sku for sku, _ in pairs]),
             sales.location_id.in_(allowed),
-            sales.day >= owner.as_of - timedelta(days=42),
+            sales.day >= owner.as_of - timedelta(days=28),
             sales.day < owner.as_of,
         )
         .order_by(sales.day)
     )
     history = defaultdict(list)
     with owner.engine.connect() as connection:
-        for sale in connection.execute(statement):
+        for sale in connection.execute(statement).mappings():
             history[sale.sku_id, sale.location_id].append(sale)
 
     sources = {
@@ -93,12 +94,17 @@ def simulate(
             "location_id": location,
             "on_hand": stock["data"]["on_hand"] if stock else None,
         }
-        # The primary key permits at most one observation per date in this 42-day window.
-        if stock is None or len(series) != 42:
+        recent = contiguous_sales(series, owner.as_of)
+        if stock is None or len(recent) != 28:
             unknown += 1
-            fields["unavailable"] = "Missing or invalid stock" if not stock else "Incomplete 42-day history"
+            missing = owner.as_of - timedelta(days=len(recent) + 1)
+            fields["unavailable"] = (
+                "Missing or invalid stock"
+                if not stock
+                else f"Missing or invalid sales on {missing} in the 28-day window"
+            )
         else:
-            sold = sum(sale.quantity for sale in series[-28:])
+            sold = sum(sale.quantity for sale in recent)
             fields["baseline_units"] = sold / 2
             fields.update(projection(sold, fields["on_hand"], change))
         rows.append(EvidenceRow(kind="stockout_scenario", fields=fields, sources=[sku, "assumption"]))

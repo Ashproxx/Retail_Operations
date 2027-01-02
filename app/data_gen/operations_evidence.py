@@ -7,6 +7,7 @@ from datetime import date, timedelta
 def add_operations_evidence(world) -> None:
     """Add linked records without consuming any of the retail generator's random stream."""
     today = world.config.as_of
+    anchor = world.config.finalized_origin
     year_start = today.replace(month=1, day=1)
     start = min(year_start, today - timedelta(days=30))
     end = today + timedelta(days=6)
@@ -63,10 +64,12 @@ def add_operations_evidence(world) -> None:
         employee = data["employee_id"]
         for index in range(4):
             first = today - timedelta(days=28 - index * 7)
+            # A rolling seven-day span keeps its own identity on every later publication.
+            week, weekday = divmod((first - anchor).days + 28, 7)
             recorded = sum(hours[employee, (first + timedelta(days=i)).isoformat()] for i in range(7))
             # A historical planning overload need not imply extra hours actually worked.
-            planned = 44 if employee == "employee-007" and index < 3 else data["hours_week"]
-            key = f"week-{row['id']}-{index}"
+            planned = 44 if employee == "employee-007" and week % 4 < 3 else data["hours_week"]
+            key = f"week-{row['id']}-{week}" + (f"-day{weekday}" if weekday else "")
             world.add(
                 key,
                 "work_week",
@@ -77,7 +80,7 @@ def add_operations_evidence(world) -> None:
                     "start": first.isoformat(),
                     "end": (first + timedelta(days=6)).isoformat(),
                     "allocated_hours": planned,
-                    "billable_hours": max(0, min(planned, recorded) - 2 - index % 2),
+                    "billable_hours": max(0, min(planned, recorded) - 2 - week % 2),
                     "approved": True,
                 },
                 row["client_id"],
@@ -121,6 +124,7 @@ def add_operations_evidence(world) -> None:
                 "approved": True,
                 "currency": "INR",
                 "task_ids": [task["id"] for task in tasks],
+                "task_points": {task["id"]: task["data"]["points"] for task in tasks},
                 "booked_services_cents": (1200000 + index * 35000) * 100,
                 "booked_platform_cents": 50000 * 100,
                 "delivered_loc": 4000 + index * 500,

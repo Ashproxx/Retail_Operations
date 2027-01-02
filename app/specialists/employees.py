@@ -22,7 +22,15 @@ from app.specialists.contracts import (
 )
 from app.specialists.errors import CandidateChanged, PrivateFieldsUnavailable
 from app.specialists.staffing import StaffingSnapshot
-from app.specialists.workforce import allocation_history, hours, matches_ids, valid_day
+from app.specialists.workforce import (
+    allocation_history,
+    attendance_hours,
+    capacity_period,
+    hours,
+    matches_ids,
+    skill_coverage,
+    valid_day,
+)
 
 
 class EmployeeAgent(StaffingSnapshot):
@@ -208,6 +216,7 @@ class EmployeeAgent(StaffingSnapshot):
                 "A calendar or approved leave record is incomplete; leave-adjusted capacity is unknown."
             )
         capacity = sum(r["data"]["capacity_hours_week"] for r in staff)
+        capacity_period(self.as_of, metric)
         metric("nominal_weekly_capacity", capacity, "hours/week", "staff")
         metric("scoped_weekly_allocation", sum(planned.values()), "hours/week", "assignments")
         metric(
@@ -272,6 +281,14 @@ class EmployeeAgent(StaffingSnapshot):
             "staff",
         )
         history = allocation_history(self.as_of, assignments, records)
+        if self.operations_evidence and len(history) != 4:
+            alerts.append(
+                Finding(
+                    code="incomplete_allocation_history",
+                    message="Some weeks were excluded. Check approval, coverage and billed hours against each allocation before using the total.",
+                    sources=["records", "assignments"],
+                )
+            )
         rows.extend(history)
         allocated = sum(r.fields["allocated_hours"] for r in history)
         billable = sum(r.fields["billable_hours"] for r in history)
@@ -322,7 +339,7 @@ class EmployeeAgent(StaffingSnapshot):
             "attendance_hours_yesterday",
             sum(r["data"]["hours"] for r in previous)
             if matches_ids([r["data"].get("employee_id") for r in previous], staff)
-            and all(hours(r["data"].get("hours")) and r["data"]["hours"] <= 24 for r in previous)
+            and all(attendance_hours(r["data"]) for r in previous)
             else None,
             f"hours of recorded attendance on {yesterday}",
             "staff",
@@ -341,11 +358,19 @@ class EmployeeAgent(StaffingSnapshot):
             sum(r["data"]["hours"] for r in attendance)
             if observed == expected
             and len(attendance) == len(expected)
-            and all(hours(r["data"].get("hours")) for r in attendance)
+            and all(attendance_hours(r["data"]) for r in attendance)
             else None,
             "hours of recorded attendance over the previous 30 days",
             "calendar",
         )
+        if metrics["recorded_attendance_hours"].value is None:
+            alerts.append(
+                Finding(
+                    code="invalid_attendance",
+                    message="Attendance is incomplete. Each person needs one entry of 0 to 24 hours per day.",
+                    sources=["calendar", "staff"],
+                )
+            )
         overloaded = [r for r in staff if planned[r["id"]] > r["data"]["capacity_hours_week"]]
         metric(
             "overallocated_current",
@@ -373,8 +398,17 @@ class EmployeeAgent(StaffingSnapshot):
         )
         if not company and query.project_id:
             project = next(r for r in records if r["id"] == query.project_id)
-            required = set(project["data"]["required_skills"])
-            matched = sum(required <= set(r["data"]["skills"]) for r in staff)
+            duties = skill_coverage(project["data"], staff)
+            rows.extend(duties or [])
+            required = project["data"].get("required_skills")
+            matched = (
+                sum(set(required) <= set(r["data"]["skills"]) for r in staff)
+                if duties
+                and isinstance(required, list)
+                and required
+                and all(isinstance(s, str) for s in required)
+                else None
+            )
             metric(
                 "all_required_skills_match_count",
                 matched,
@@ -382,11 +416,24 @@ class EmployeeAgent(StaffingSnapshot):
                 "staff",
                 "records",
             )
-            if matched == 0:
+            gaps = [row.fields["duty"] for row in duties or [] if row.fields["gap"]]
+            metric(
+                "uncovered_duties",
+                len(gaps) if duties else None,
+                "required duties missing from the team roster",
+                "staff",
+                "records",
+            )
+            limits.append(
+                "Skill coverage uses recorded roster skills. Proficiency and simultaneous availability are unverified."
+            )
+            if gaps:
                 recommendations.append(
                     Finding(
                         code="review_skill_coverage",
-                        message="No single scoped consultant lists every required skill. Review team coverage; no person is selected automatically.",
+                        message="Review team coverage for "
+                        + ", ".join(gaps)
+                        + ". Verify proficiency and availability before assignment.",
                         sources=["staff", "records"],
                     )
                 )

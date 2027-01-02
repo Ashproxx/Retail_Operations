@@ -1,5 +1,7 @@
 # Integrated knowledge graph
 
+The `improvements` delta adds question checks before routing and after evidence validation, ticket cohort selection, ledger count review, delivery reconciliation, separate forecast coverage requirements and offline evaluation. [Review scope and tests](../multi-agent/IMPROVEMENTS.md) distinguish these backend changes from pending interface work. Historical graph counts exclude this delta.
+
 The approved `c1f62cb` merge supplies the shared sign-in design and the synthetic workspace. The authenticated options response chooses either real store operations or the synthetic briefing, assistant, inbox and reports. The report API checks each requested scope and revision before exporting.
 
 The `phase-7` delta adds the real supervisor and ledger. Both the signed POS route and the authenticated store page use one transactional writer. The synthetic client inbox connects to an explicit reviewer command and the shared STARTTLS transport. No assistant tool can dispatch messages. Historical graph counts below exclude this delta.

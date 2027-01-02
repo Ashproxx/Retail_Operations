@@ -1,5 +1,12 @@
 # Development delivery
 
+## Improvements
+
+- Scope and measurement checks, separate ticket cohorts, policy conflict handling and audited manual delivery reconciliation.
+- Stable synthetic observations, scoped physical counts and receipt checks, independent stock formula windows, workforce validation and reconciled project health.
+- Operational forecast fixes, offline promotion comparisons, shopper release checks and classic assistant regression coverage.
+- [Per-finding verification and outstanding work](docs/multi-agent/IMPROVEMENTS.md). No UI files, private dashboard or live data are part of this change.
+
 ## Phase 7
 
 - Shared black-and-silver entry for sign-in, verification and token access, plus the briefing, assistant, draft review and linked workflows.

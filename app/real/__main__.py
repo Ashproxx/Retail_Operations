@@ -18,6 +18,11 @@ def main():
     serve = commands.add_parser("serve")
     serve.add_argument("--grants", type=Path, required=True)
     serve.add_argument("--weather", type=float, nargs=2, metavar=("LAT", "LON"))
+    serve.add_argument(
+        "--store-weather",
+        type=Path,
+        help="Opt in to store forecasts with a JSON map of store IDs to [latitude, longitude].",
+    )
     serve.add_argument("--port", type=int, default=8017)
     for command in (init, serve):
         command.add_argument("--db", type=Path, required=True)
@@ -27,7 +32,12 @@ def main():
         return
     try:
         grants = TypeAdapter(list[RealGrant]).validate_json(args.grants.read_bytes())
-        api = create_app(args.db, grants, coordinates=args.weather)
+        mapping = (
+            TypeAdapter(dict[str, tuple[float, float]]).validate_json(args.store_weather.read_bytes())
+            if args.store_weather
+            else {}
+        )
+        api = create_app(args.db, grants, coordinates=args.weather, store_coordinates=mapping)
     except ValidationError:
         parser.error("Invalid grant file or service configuration.")
     uvicorn.run(api, host="127.0.0.1", port=args.port, access_log=False)

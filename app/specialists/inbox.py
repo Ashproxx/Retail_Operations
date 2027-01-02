@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+from datetime import datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from uuid import uuid4
@@ -15,7 +16,7 @@ from app.security.integrity import canonical
 from app.security.policy import AccessDenied
 from app.specialists.clients import APPROVAL_ROLES, CLIENT_ROLES, DRAFT_ROLES, Clients
 from app.specialists.drafts import email_body, verified_draft
-from app.specialists.inbox_contracts import CreateDraft, DispatchDraft, EditDraft, ReviewDraft
+from app.specialists.inbox_contracts import CreateDraft, DispatchDraft, EditDraft, ReconcileDraft, ReviewDraft
 from app.specialists.outbox import Delivery
 
 PURPOSE = "synthetic-client-inbox-v1"
@@ -293,6 +294,8 @@ class Inbox:
                 )
             delivery = Delivery.local()
             message = delivery.prepare(data)
+            data["message_id"] = f"<{item['id']}.v{item['version']}@retailops.invalid>"
+            message["Message-ID"] = data["message_id"]
             # Commit a unique reservation before SMTP. A crash or lost reply must never auto-retry.
             data["delivery_status"] = "sending"
             self._revise(db, ctx, item, "Reserve approved Gmail delivery", body.operation_id, digest)
@@ -308,6 +311,46 @@ class Inbox:
                 raise HTTPException(409, "Delivery needs manual reconciliation.")
             current["data"]["delivery_status"] = outcome
             return self._revise(db, ctx, current, "Gmail delivery " + outcome, uuid4(), digest)
+
+    def reconcile(self, ctx, identity: str, body: ReconcileDraft):
+        """Record independently verified transport evidence. Both outcomes remain locked against replay."""
+        digest = hashlib.sha256(canonical(["reconcile", identity, body.model_dump(mode="json")])).hexdigest()
+        with connect(self.path, write=True) as db:
+            item = self._get(db, ctx, identity)
+            data = item["data"]
+            self._scope(ctx, item["store_id"], APPROVAL_ROLES)
+            if data["created_by"] == ctx.principal_id:
+                raise AccessDenied("A separate authorized reviewer must confirm delivery evidence.")
+            if self._receipt(db, ctx, body.operation_id, digest):
+                return item
+            if (
+                item["version"] != body.expected_version
+                or data["status"] != "approved"
+                or data["delivery_status"] not in {"uncertain", "sending"}
+            ):
+                raise HTTPException(409, "Select the current version of an unresolved delivery.")
+            if data["delivery_status"] == "sending" and (
+                datetime.fromisoformat(now()) - datetime.fromisoformat(item["updated_at"])
+                < timedelta(minutes=15)
+            ):
+                raise HTTPException(
+                    409, "Delivery may still be in progress. Check the provider before reconciling."
+                )
+            latest = db.execute(
+                "SELECT snapshot FROM business_history WHERE id=? ORDER BY version DESC LIMIT 1", (identity,)
+            ).fetchone()
+            if not latest or json.loads(latest[0])["record"] != item:
+                raise HTTPException(409, "Saved draft differs from its approved history.")
+            data["delivery_status"] = "sent" if body.outcome == "server_accepted" else "confirmed_failed"
+            data["reconciliation"] = {
+                "outcome": body.outcome,
+                "reference": body.evidence_reference,
+                "reviewer": ctx.principal_id,
+                "at": now(),
+            }
+            return self._revise(
+                db, ctx, item, "Delivery evidence reviewed — " + body.outcome, body.operation_id, digest
+            )
 
     def verify(self) -> dict:
         count = 0

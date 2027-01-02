@@ -10,6 +10,7 @@ class ChatQuery(QueryRequest):
     draft_with_llm: bool = False
 
 class DirectQuery(Contract):
+    message: str = Field(default="",max_length=4000)
     session_id: str = Field(min_length=1, max_length=128)
     agent: str
     parameters: dict[str, Any] = Field(default_factory=dict)

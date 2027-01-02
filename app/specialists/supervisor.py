@@ -40,6 +40,7 @@ from app.specialists.interpretation import (
 from app.specialists.merge import merge, previous_attendance
 from app.specialists.notices import VERIFICATION_FAILURE, Clarification, Refusal
 from app.specialists.registry import Registry, audited
+from app.specialists.requirements import compatible, missing_evidence, requirements
 from app.specialists.routing import (
     DELIVERY_RISK,
     ROUTING_PROMPT,
@@ -52,7 +53,12 @@ from app.specialists.routing import (
     selection,
 )
 from app.specialists.supervisor_contracts import Agent, Answer, Intent, Question, Step
-from app.specialists.ticket_periods import ticket_period, ticket_period_follow_up
+from app.specialists.ticket_periods import (
+    ticket_filter_needed,
+    ticket_metric_names,
+    ticket_period,
+    ticket_period_follow_up,
+)
 
 if TYPE_CHECKING:
     from app.specialists.conversation import SessionMemory
@@ -80,6 +86,8 @@ class State(TypedDict, total=False):
     follow_up_used: bool
     remember_selection: bool
     ticket_metric: str | None
+    pending_change: float | None
+    staffing: bool
 
 
 class Supervisor:
@@ -138,14 +146,58 @@ class Supervisor:
         question = state["question"]
         chosen, problem = selection(question)
         refusal = boundary(question.message)
+        requested = requirements(question.message)
+        if isinstance(requested.issue, Refusal):
+            refusal = refusal or requested.issue
+        else:
+            problem = problem or requested.issue
         prior = None
         if not problem and not refusal and self.conversation:
             prior = self.conversation.read(state["context"])
-        ticket_metric, period_problem = ticket_period(question.message)
+        text = question.message.casefold().strip(" .?!")
+        ticket_text = question.message
+        continuing_tickets = (
+            prior and prior["intent"].agents == ["clients"] and prior["intent"].client_mode == "overview"
+        )
         period_reply = False
+        both = False
+        if continuing_tickets and re.match(
+            r"^(?:and )?(?:how many|how much|which) (?:of them |of those )?(?:were |did we )?(?:open|creat|rais|resolv|clos)",
+            text,
+        ):
+            ticket_text = "tickets " + question.message
+            period_reply = True
+        ticket_metric, period_problem = ticket_period(ticket_text)
+        events = ticket_metric_names(ticket_text)
+        if events and not ticket_metric:
+            ticket_metric = events[0]
         if not ticket_metric and not period_problem and prior and prior["topic"] == Topic.TICKET_OPENINGS:
             ticket_metric, period_problem = ticket_period_follow_up(question.message)
             period_reply = bool(ticket_metric)
+            if (
+                prior.get("opening")
+                and re.fullmatch(
+                    r"(?:same (?:for )?)?(?:project[- ]?\d+|both(?: projects)?|all projects)", text
+                )
+                and not text.startswith("project")
+            ):
+                ticket_metric, period_reply = prior["opening"], True
+                both = "both" in text or "all projects" in text
+                if both:
+                    from app.specialists.entities import has_project_pair
+
+                    prior_client = prior["selection"].get("client_id")
+                    if (
+                        "project_id" in chosen
+                        or chosen.get("client_id", prior_client) != prior_client
+                        or (
+                            "both" in text
+                            and not has_project_pair(self.registry, state["context"], prior_client)
+                        )
+                    ):
+                        problem = Clarification.PROJECT_PAIR
+        if period_reply and prior and prior.get("filtered"):
+            problem = Clarification.TICKET_FILTER
         problem = problem or period_problem
         dated_attendance = previous_attendance(question.message)
         if (
@@ -170,7 +222,11 @@ class Supervisor:
         }
         continuing_scenario = prior is not None and prior["topic"] == Topic.DEMAND
         continuing_report = prior is not None and prior["intent"].client_mode == "weekly_report"
-        continuing_project = prior is not None and prior["intent"].agents == ["projects"]
+        continuing_project = prior is not None and (
+            prior["intent"].agents == ["projects"]
+            or prior["topic"] == Topic.PROJECT_CAPACITY
+            and "projects" in prior["intent"].agents
+        )
         change, message = None, question.message
         if not problem and not refusal:
             try:
@@ -269,7 +325,24 @@ class Supervisor:
                 )
             except ValueError as exc:
                 lead, problem = None, str(exc)
-            if ticket_metric:
+            if requested.staffing and (
+                "project_id" in chosen or (same_client and prior["selection"].get("project_id"))
+            ):
+                intent = Intent(
+                    agents=["projects", "employees"] if continuing_project else ["employees", "projects"]
+                )
+                topic = Topic.PROJECT_CAPACITY
+                follow_up = bool(same_client and "project_id" not in chosen)
+            elif requested.staffing:
+                problem = Clarification.PROJECT_SELECTION
+            elif requested.combined_support and not ticket_metric and "inventory" not in intent.agents:
+                intent = Intent(agents=["projects", "clients"])
+                topic = Topic.PROJECT_STATUS
+            elif requested.rank_projects:
+                intent = Intent(agents=["projects"])
+                topic = Topic.PROJECT_STATUS
+                all_projects = True
+            elif ticket_metric:
                 if (
                     "ticket_id" in chosen
                     or intent.client_mode != "overview"
@@ -279,8 +352,19 @@ class Supervisor:
                 else:
                     topic = Topic.TICKET_OPENINGS
                     intent = Intent(agents=["clients"])
-                    if same_client and continuing_report:
+                    if same_client and (continuing_report or period_reply):
                         follow_up = True
+            elif (
+                continuing_scenario
+                and same_client
+                and prior.get("pending_change") is not None
+                and "location_id" in chosen
+                and continuation_only(intent_text)
+            ):
+                topic = Topic.DEMAND
+                intent = Intent(agents=["inventory"])
+                change = prior["pending_change"]
+                all_skus = one_store = follow_up = True
             elif lead == Topic.LEAD_CHOICE:
                 topic, intent = lead, Intent(agents=[])
                 problem = Clarification.LEAD_CHOICE
@@ -300,7 +384,10 @@ class Supervisor:
                     problem = Clarification.DEMAND_SKU
                 intent = Intent(agents=["inventory"])
             else:
-                topic = report_topic(intent_text, continuing=continuing_report)
+                topic = report_topic(
+                    re.sub(r"\b(?:polite|friendly|formal|professional) ", "", intent_text),
+                    continuing=continuing_report,
+                )
                 if topic:
                     intent = Intent(agents=["clients"], client_mode="weekly_report")
                     if continuing_report:
@@ -356,7 +443,7 @@ class Supervisor:
                 if (
                     ("client_id" not in chosen or inheriting_project)
                     and not all_projects
-                    and not topic
+                    and (not topic or requested.combined_support)
                     and not scoped_continuation(intent_text)
                 ):
                     problem = Clarification.FOLLOW_UP_CLIENT
@@ -369,7 +456,7 @@ class Supervisor:
                     previous = {k: v for k, v in previous.items() if k != "ticket_id"}
                 if ticket_metric:
                     previous.pop("ticket_id", None)
-                if all_projects:
+                if all_projects or both:
                     previous.pop("project_id", None)
                     previous.pop("ticket_id", None)
                 if multi_store:
@@ -431,13 +518,19 @@ class Supervisor:
                     ),
                     self.model_timeout,
                 )
-                intent = Intent.model_validate(reply.value.model_dump())
+                proposal = Intent.model_validate(reply.value.model_dump())
+                if not compatible(intent, proposal):
+                    raise ValueError("Conflicting model route")
+                intent = proposal
                 routing = "local_model"
                 tokens = {
                     "input_tokens": reply.input_tokens,
                     "output_tokens": reply.output_tokens,
                     "routing_model": reply.model_name,
                 }
+            except TimeoutError:
+                routing = "local_rules_fallback"
+                warnings.append("Local model timed out. Used the labelled rules fallback.")
             except Exception:
                 routing = "local_rules_fallback"
                 warnings.append(
@@ -459,6 +552,7 @@ class Supervisor:
             # The synthetic catalogue reserves location-1 for the shared warehouse.
             problem = Clarification.STORE
         queries = {}
+        pending_change = None
         remember_selection = topic == Topic.LEAD_CHOICE
         if not problem and not refusal:
             if not intent.agents:
@@ -473,8 +567,21 @@ class Supervisor:
                     store_required=one_store,
                     item_required=one_item,
                     stores_only=multi_store and bool(re.search(r"\bstores?\b", intent_text, re.I)),
+                    request=ticket_text
+                    if intent.client_mode == "meetings" or ticket_filter_needed(ticket_text)
+                    else None,
                 )
                 remember_selection = not (problem and change is not None)
+                if (
+                    problem
+                    and change is not None
+                    and one_store
+                    and all_skus
+                    and "client_id" in chosen
+                    and "location_id" not in chosen
+                ):
+                    pending_change = change
+                    remember_selection = True
                 if problem and "client_id" in chosen:
                     # No tool is executed during clarification, so its normal authorization
                     # would come too late. Never solicit more IDs for an inaccessible reader.
@@ -500,6 +607,8 @@ class Supervisor:
             "follow_up_used": follow_up_used,
             "remember_selection": remember_selection,
             "ticket_metric": ticket_metric,
+            "pending_change": pending_change,
+            "staffing": requested.staffing,
             **tokens,
         }
 
@@ -623,7 +732,8 @@ class Supervisor:
         results = {name: result.model_copy(deep=True) for name, result in authorized.items()}
         view = report_view(state["topic"], state["intent"].client_mode, state["question"].message)
         if state.get("ticket_metric"):
-            view.extra_metrics = ["clients." + state["ticket_metric"]]
+            keys = ticket_metric_names(state["question"].message) or [state["ticket_metric"]]
+            view.extra_metrics = ["clients." + key for key in keys]
         warnings.extend(
             [
                 "Model output selects intents only. Answers are composed from validated tool evidence; no free-form model claim is treated as fact.",
@@ -662,6 +772,16 @@ class Supervisor:
                     status = "insufficient_data"
                 elif not results:
                     status = "denied" if steps and all(s.status == "denied" for s in steps) else "unavailable"
+                required = list(view.extra_metrics) if state.get("ticket_metric") else []
+                if state.get("staffing") and state["selected"].get("project_id"):
+                    required.append("cross.capacity_gap")
+                if status == "success" and missing_evidence(
+                    state["arguments"], state["selected"], results, claims, required
+                ):
+                    status = "insufficient_data"
+                    warnings.append(
+                        "The requested measure could not be verified for the selected records and dates."
+                    )
                 answer = render(results, state["selected"], claims, steps, view)
             fields.update(
                 status=status,
@@ -719,7 +839,17 @@ class Supervisor:
             and (state["intent"].agents or state["topic"] == Topic.LEAD_CHOICE)
             and (results or status == "clarification")
         ):
-            self.conversation.remember(context, state["intent"], state["selected"], state["topic"])
+            metric = state.get("ticket_metric") or ""
+            self.conversation.remember(
+                context,
+                state["intent"],
+                state["selected"],
+                state["topic"],
+                opening=metric if metric.startswith("opened_") else None,
+                filtered=bool(state["arguments"].get("clients", {}).get("request"))
+                and state["intent"].client_mode == "overview",
+                pending_change=state.get("pending_change"),
+            )
         return {"response": response}
 
     async def run(self, question: Question, context: RequestContext) -> Answer:

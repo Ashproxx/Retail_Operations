@@ -23,6 +23,8 @@ def project_row(result: SpecialistResult, *, portfolio: bool) -> EvidenceRow:
         "highest_open_risk_score",
         "task_count",
         "blocked_count",
+        "overdue_open_tasks",
+        "oldest_overdue_due_date",
         "velocity",
         "next_7_day_assigned_capacity",
         "required_weekly_hours",
@@ -67,6 +69,29 @@ def project_details(result: SpecialistResult, topic: Topic | None) -> list[Claim
     if "rag" in result.metrics:
         rows = [project_row(result, portfolio=False)]
     claims = []
+    if topic == Topic.PROJECT_STATUS and len(rows) > 1:
+        if all(type(r.fields.get("overdue_open_tasks")) is int for r in rows):
+            rows = sorted(rows, key=lambda r: (-r.fields["overdue_open_tasks"], r.fields["project_id"]))
+            most = rows[0].fields["overdue_open_tasks"]
+            leaders = [r for r in rows if r.fields["overdue_open_tasks"] == most]
+            names = ", ".join(r.fields["project_id"] for r in leaders)
+            claims.append(
+                Claim(
+                    id="projects.overdue_rank",
+                    kind="summary",
+                    text=f"Highest overdue task count is {most} for {names}.",
+                    sources=sorted({f"projects/{s}" for row in rows for s in row.sources}),
+                )
+            )
+        else:
+            claims.append(
+                Claim(
+                    id="projects.overdue_rank",
+                    kind="summary",
+                    text="An overdue task ranking is unavailable until all project scopes are reconciled.",
+                    sources=sorted({f"projects/{s}" for row in rows for s in row.sources}),
+                )
+            )
     for row in rows:
         fields = row.fields
         pid = fields["project_id"]

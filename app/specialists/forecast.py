@@ -9,6 +9,20 @@ from app.data_gen.generate import promotion_day
 from app.specialists.contracts import EvidenceRow
 
 
+def contiguous_sales(rows, as_of):
+    """Select a unique, complete suffix of ascending daily observations, ending yesterday."""
+    for offset, row in enumerate(reversed(rows), 1):
+        day = as_of - timedelta(days=offset)
+        if (
+            row["day"] != day
+            or (offset < len(rows) and rows[-offset - 1]["day"] == day)
+            or type(row["quantity"]) is not int
+            or row["quantity"] < 0
+        ):
+            return rows[len(rows) - offset + 1 :]
+    return rows
+
+
 def promotion_forecast(history, start):
     # Remove the simulator's scheduled uplift before applying future dates.
     normal = mean(r["quantity"] / (1.8 if r["promotion"] else 1) for r in history[-28:])
@@ -16,6 +30,9 @@ def promotion_forecast(history, start):
 
 
 def sales_comparison(history, today, metric):
+    compare_periods(history, metric)
+    if len(history) < 28:
+        return None
     forecast = promotion_forecast(history, today)
     metric(
         "promotion_forecast_14_days",
@@ -29,15 +46,22 @@ def sales_comparison(history, today, metric):
         "scheduled days",
         "sales",
     )
-    projected = promotion_forecast(history[:-14], today - timedelta(days=14))
-    actual = [r["quantity"] for r in history[-14:]]
-    error = sum(abs(p - a) for p, a in zip(projected, actual, strict=True))
+    wape = None
+    if len(history) >= 42:
+        projected = promotion_forecast(history[:-14], today - timedelta(days=14))
+        actual = [r["quantity"] for r in history[-14:]]
+        error = sum(abs(p - a) for p, a in zip(projected, actual, strict=True))
+        wape = error / sum(actual) if sum(actual) else None
     metric(
         "promotion_holdout_wape",
-        error / sum(actual) if sum(actual) else None,
+        wape,
         "fraction; preceding 28 days vs last 14",
         "sales",
     )
+    return forecast
+
+
+def compare_periods(history, metric):
     for window in (7, 28, 56):
         if len(history) < 2 * window:
             continue
@@ -55,8 +79,6 @@ def sales_comparison(history, today, metric):
             )
             if window == 7:
                 metric(f"{key}_last_7d", total, f"{unit} in last seven complete days", "sales")
-
-    return forecast
 
 
 def inventory_days(today, history, stock, promotion, change, metric):
@@ -83,6 +105,13 @@ def inventory_days(today, history, stock, promotion, change, metric):
         for r in recent
     ]
     sold = sum(r["quantity"] for r in recent)
+    metric("sold_units_28", sold, "fulfilled units before returns", "sales")
+    metric(
+        "demand_sensitivity_14_days",
+        (sold + sum(r["unmet"] for r in recent)) / 2,
+        "units if fulfilled sales and documented synthetic unmet demand both repeat at their 28-day rates",
+        "sales",
+    )
     promotion_total = 0
     for i, expected in enumerate(promotion, 1):
         day = today + timedelta(days=i - 1)

@@ -7,6 +7,8 @@ from datetime import datetime
 from app.api.schemas import AuditEvent
 from app.conversation.contracts import Context
 from app.conversation.catalog import Catalog
+from app.conversation.locations import resolve_locations
+from app.integration.parameters import Clarification, discount_percentage, forecast_horizon
 from app.conversation.taxonomy import key, mentioned_category, mentioned_categories
 from app.conversation import dates, analytics, charts
 from app.conversation.forecast import forecast
@@ -40,7 +42,7 @@ def options(values):return [{'label':str(v),'value':str(v)} for v in values]
 
 
 def public_context(ctx):
-    return ctx.model_dump(exclude={'store_id','sku_id','pending','previous_intent','order_id','original_question','business_details'})
+    return ctx.model_dump(exclude={'store_id','store_subset','sku_id','pending','previous_intent','order_id','original_question','business_details'})
 
 
 class ConversationService:
@@ -108,7 +110,8 @@ class ConversationService:
             return self.save(ctx,state_owner,{'status':'no_data','summary':'No authorized retail observations are loaded for this operation. Import your dataset or start the explicitly synthetic showcase.','actions':[]})
         stores={r['store_id']:r['store_location'] for r in rows}
         # Reauthorization also invalidates selections from a formerly permitted scope.
-        if ctx.store_id and ctx.store_id not in stores:
+        if (ctx.store_id and ctx.store_id not in stores) or not set(ctx.store_subset)<=stores.keys():
+            ctx.store_subset=[]
             ctx.store_id=ctx.location=ctx.sku_id=ctx.product=None
         available=(min(r['date'] for r in rows),max(r['date'] for r in rows))
         period=dates.resolve(message,now=self.clock() if self.clock else None,timezone=ctx.timezone,available=available) if message else None
@@ -117,19 +120,30 @@ class ConversationService:
             else:ctx.period=period;ctx.comparison_period=None
         if re.search(r'\bunits\b',text):ctx.metric='units'
         elif re.search(r'\brevenue|price|sales\b',text):ctx.metric='revenue'
-        horizon=re.search(r'(?:next|forecast)\s+(\d+)\s+days?',text)
-        if horizon:
-            number=int(horizon.group(1))
-            if not 1<=number<=90:return self.clarify(ctx,state_owner,'Choose a forecast horizon from 1 to 90 days.','horizon',options(['7','14','30']))
-            ctx.horizon=number
+        try:
+            horizon=forecast_horizon(text)
+        except Clarification as exc:
+            return self.clarify(ctx,state_owner,str(exc),'horizon',options(['7','14','30']))
+        if horizon:ctx.horizon=horizon
+        if turn.action in ('locations','compare'):ctx.store_subset=[]
         if turn.action=='locations':ctx.store_id=ctx.location=None;ctx.pending='location'
         if turn.action=='period':ctx.period=None;ctx.pending='period'
         if turn.action=='products':ctx.sku_id=ctx.product=None;ctx.pending='product'
         if turn.action=='compare':ctx.store_id=None;ctx.location='All authorized locations';ctx.group_by='store_category'
-        matches=[(sid,name) for sid,name in stores.items() if re.search(r'(?<!\w)'+re.escape(key(name))+r'(?!\w)',text)]
-        if len(matches)==1:ctx.store_id,ctx.location=matches[0]
-        elif len(matches)>1 or re.search(r'compare (?:stores|locations)|all (?:stores|locations)',text):
+        matches=resolve_locations(message,stores)
+        if re.search(r'\ball (?:authorized )?(?:stores|locations)\b',text):
+            ctx.store_subset=[];ctx.store_id=None;ctx.location='All authorized locations';ctx.group_by='store_category'
+        elif matches is None:
+            ctx.store_subset=[];ctx.store_id=ctx.location=None
+        elif len(matches)==1:
+            ctx.store_subset=[];ctx.store_id=matches[0];ctx.location=stores[ctx.store_id]
+        elif matches:
+            ctx.store_id=None;ctx.store_subset=matches
+            ctx.location=', '.join(stores[s] for s in matches);ctx.group_by='store_category'
+        elif re.search(r'compare (?:stores|locations)|all (?:stores|locations)',text):
+            ctx.store_subset=[]
             ctx.store_id=None;ctx.location='All authorized locations';ctx.group_by='store_category'
+        if ctx.store_subset:rows=[r for r in rows if r['store_id'] in ctx.store_subset]
         local=[r for r in rows if not ctx.store_id or r['store_id']==ctx.store_id]
         products=catalog.products(local)
         cats=catalog.discover('normalized_category',local)
@@ -271,10 +285,13 @@ class ConversationService:
         stores={r['store_id']:known.get(r['store_id'],'Location '+str(i+1)) for i,r in enumerate(records)}
         if not stores:
             return self.save(ctx,owner,{'status':'no_data','summary':'No authorized '+ctx.intent+' records are loaded. No business facts were inferred.','actions':[],'agents':['router']})
-        matches=[(s,n) for s,n in stores.items() if re.search(r'(?<!\w)'+re.escape(key(n))+r'(?!\w)',key(turn.message))]
-        if len(matches)==1:
-            if ctx.store_id!=matches[0][0]:ctx.order_id=ctx.sku_id=None;ctx.business_details={}
-            ctx.store_id,ctx.location=matches[0]
+        matches=resolve_locations(turn.message,stores)
+        ctx.store_subset=[]
+        if matches is None or len(matches)>1 or turn.action=='locations':
+            ctx.store_id=ctx.location=ctx.order_id=ctx.sku_id=None;ctx.business_details={}
+        elif matches:
+            if ctx.store_id!=matches[0]:ctx.order_id=ctx.sku_id=None;ctx.business_details={}
+            ctx.store_id=matches[0];ctx.location=stores[ctx.store_id]
         if ctx.store_id not in stores:ctx.store_id=ctx.location=None
         if turn.action=='select' and ctx.pending=='location' and turn.value in stores:
             ctx.store_id=turn.value;ctx.location=stores[turn.value];ctx.pending=None
@@ -293,16 +310,32 @@ class ConversationService:
             choices=[{'value':sku,'label':names.get(sku,'Product '+str(i+1))} for i,sku in enumerate(products)]
             if turn.action=='select' and ctx.pending=='business_product' and turn.value in products:
                 ctx.sku_id=turn.value;ctx.pending=None
-            matches=[p for p in choices if key(p['label']) in key(turn.message)]
-            if len(matches)==1:ctx.sku_id=matches[0]['value']
+            if not (turn.action=='select' and turn.value in products):
+                product_text=turn.message if re.search(r'\bsku\b',turn.message,re.I) else ctx.original_question or turn.message
+                matches=[p for p in choices if any(re.search(r'(?<!\w)'+re.escape(key(p[k]))+r'(?!\w)',key(product_text)) for k in ('label','value'))]
+                if matches or re.search(r'\bsku\b',product_text,re.I):
+                    ctx.sku_id=matches[0]['value'] if len(matches)==1 else None
             if ctx.sku_id not in products:return self.clarify(ctx,owner,'Which product?','business_product',choices)
             params['sku_id']=ctx.sku_id
             params['mode']='recommend' if ctx.intent=='pricing' else 'compare'
+            if ctx.intent=='pricing':
+                try:
+                    discount=discount_percentage(ctx.original_question or turn.message)
+                except Clarification as exc:
+                    return self.save(ctx,owner,{'status':'needs_clarification','summary':str(exc),'actions':[]})
+                if discount is not None:params['discount_pct']=discount
         if ctx.intent in ['orders','returns']:
             orders={r['order_id']:r for r in sorted(records,key=lambda r:r.get('updated_at',r.get('observed_on','')))}
             choices=[{'value':oid,'label':f"Purchase {i+1} · {(r.get('placed_at') or r.get('delivered_on') or r.get('observed_on',''))[:10]} · {r.get('state',r.get('refund_status') or 'return record')}"} for i,(oid,r) in enumerate(orders.items())]
             if turn.action=='select' and ctx.pending=='order' and turn.value in orders:
                 ctx.order_id=turn.value;ctx.pending=None;ctx.business_details={}
+            if turn.message:
+                requested=[oid for oid in orders if re.search(r'(?<!\w)'+re.escape(oid)+r'(?!\w)',turn.message,re.I)]
+                followup=re.fullmatch(r'\s*(?:(?:what|how) about |and )?(?!(?:it|that|status|delivery|tracking|history|details|order|refund)\b)[\w-]+[?.!]?\s*',turn.message,re.I)
+                named=re.search(r'\b(?:order|purchase)\s*(?:id\b|number\b|[#:=]|\w*[-\d]|\s+(?!(?:status|in|at|for|delivery|details|history|tracking)\b)\w+)',turn.message,re.I)
+                if requested or named or (followup and not matches):
+                    ctx.order_id=requested[0] if len(requested)==1 else None
+                    ctx.business_details={}
             if ctx.order_id not in orders:return self.clarify(ctx,owner,'Which purchase would you like to check?','order',choices)
             params['order_id']=ctx.order_id
             if ctx.intent=='orders':params.update(as_of=datetime.now().astimezone().isoformat(),mode='status')
@@ -325,6 +358,7 @@ class ConversationService:
                 params.update(mode='eligibility',**ctx.business_details)
         response=await self.runtime.orchestrator.run(DirectQuery(session_id=principal.session_id,agent=agent,parameters=params),principal)
         return self.save(ctx,owner,{'status':response.data['status'],'summary':response.answer,
+            'requires_human':response.data.get('requires_human',False),
             'sources':[s.model_dump() for s in response.sources],'evidence':response.data['results'],
             'agents':response.agents_used,'legacy_receipt':True,'fixture':any(r.get('fixture') for r in records),
             'actions':[{'label':'Sales analysis','action':'sales'}]})

@@ -28,6 +28,12 @@ def test_name_followups_ambiguity_missing_rating_and_scope(tmp_path,monkeypatch)
     assert '95%' in ask('What is her attendance?')['summary']
     assert '20,000' in ask('What about her salary?')['summary']
     assert 'No performance rating' in ask('What is her performance rating?')['summary']
+    missing=ask('What is Unlisted Person salary?')
+    assert missing['status']=='needs_clarification' and 'profile' not in missing
+    assert 'profile' not in ask('What about her salary?')
+    night=ask('Who is on the night shift?')
+    assert night['status']=='unavailable' and 'choices' not in night
+    ask(action='select',value='E1')
     assert ask('Who should be fired?')['status']=='human_review'
     assert ask('How much sales did she generate?')['status']=='unavailable'
     assert ask('Tell me about Anjali CompletelyUnknown')['status']=='needs_clarification'

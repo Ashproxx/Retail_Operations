@@ -4,7 +4,7 @@ import re
 
 from app.specialists.contracts import Source, SpecialistResult
 from app.specialists.supervisor_contracts import Claim, quotation_claim
-from app.specialists.ticket_periods import ticket_period
+from app.specialists.ticket_periods import ticket_metric_names, ticket_period
 
 
 def project_velocities(projects: SpecialistResult) -> list[Claim]:
@@ -48,7 +48,9 @@ def client_record(kind, fields):
         return f"Meeting on {fields['effective_on']} · {fields['project_id']}: {fields['text']}"
     if kind == "meeting_action":
         status = (
-            "completed"
+            fields["action_status"]
+            if fields.get("action_status") in {"unverified", "conflicting"}
+            else "completed"
             if fields["recorded_done"]
             else "past due"
             if fields["past_due_at_snapshot"]
@@ -131,13 +133,22 @@ def capacity_gap(results: dict[str, SpecialistResult], selected: dict[str, str])
             and isinstance(required.value, (int, float))
             and isinstance(capacity.value, (int, float))
             and capacity.value == checked.value
-            and capacity.value < required.value
+            and all(
+                employees.metrics.get(key)
+                and projects.metrics.get(key)
+                and employees.metrics[key].value is not None
+                and employees.metrics[key].value == projects.metrics[key].value
+                for key in ("capacity_start", "capacity_end")
+            )
+            and required.value > 0
         ):
+            gap = max(0, required.value - capacity.value)
+            period = f"{employees.metrics['capacity_start'].value} through {employees.metrics['capacity_end'].value}"
             claims.append(
                 Claim(
                     id="cross.capacity_gap",
                     kind="cross_agent",
-                    text=f"For {selected['project_id']}, Employee and Project evidence agree on {capacity.value} leave-adjusted assigned hours against {required.value} planned hours. Review coverage; this does not prove why delivery is delayed.",
+                    text=f"For {selected['project_id']} from {period}, the staffing gap is {gap:g} hours ({100 * gap / required.value:.1f}%). Employee and Project evidence agree on {capacity.value} leave-adjusted assigned hours against {required.value} planned hours. Review coverage. This does not prove why delivery is delayed.",
                     sources=[
                         *[f"employees/{k}" for k in capacity.sources],
                         *[f"projects/{k}" for k in required.sources],
@@ -220,6 +231,7 @@ def requested_metrics(message: str) -> set[str]:
     }
     if period:
         requested.add(f"clients.{period}")
+    requested.update(f"clients.{name}" for name in ticket_metric_names(message))
     return requested
 
 

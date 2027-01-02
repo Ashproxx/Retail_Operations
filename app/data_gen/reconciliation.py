@@ -1,6 +1,7 @@
 """Independent synthetic ticket and leave observations, retained by published revision."""
 
 import json
+from collections import Counter
 from datetime import date
 from pathlib import Path
 
@@ -23,6 +24,9 @@ def configuration(path: Path) -> Config:
         raw.get("operations_evidence", False),
         date.fromisoformat(raw["sales_anchor"]) if "sales_anchor" in raw else None,
         date.fromisoformat(raw["operations_anchor"]) if "operations_anchor" in raw else None,
+        # Pre-migration snapshots regenerated these records on their publication day.
+        # Preserve the latest verified generation, independently of older ticket dates.
+        date.fromisoformat(raw.get("finalized_anchor", raw["as_of"])),
     )
 
 
@@ -47,10 +51,42 @@ def observation(path: Path, config: Config) -> dict:
     return {"as_of": config.as_of.isoformat(), "records": actual}
 
 
+def finalized(path: Path) -> dict:
+    """Compare the identities and values of retained, finalized business observations."""
+    fields = {"attendance": ("employee_id", "date"), "work_week": ("assignment_id", "start", "end")}
+    observations = {}
+    with read_only(path) as db:
+        for identity, kind, raw in db.execute(
+            "SELECT id,kind,data FROM world_records WHERE kind IN ('attendance','work_week','delivery')"
+        ):
+            data = json.loads(raw)
+            key = (kind, *(data[name] for name in fields[kind])) if kind in fields else (kind, identity)
+            if key in observations:
+                raise ValueError("Duplicate finalized operations record.")
+            observations[key] = (identity, data)
+    return observations
+
+
+def check_finalized(previous: Path, current: Path) -> None:
+    old, new = finalized(previous), finalized(current)
+    # The fixed synthetic panel always contains 30 attendance days and four
+    # work weeks per assignment. Legacy snapshots can add weekly evidence.
+    retained = Counter(key[:2] for key in old)
+    available = Counter(key[:2] for key in new)
+    if not retained <= available:
+        raise ValueError("Finalized observations are missing from the staged generation.")
+    by_id = {identity: key for key, (identity, _) in old.items()}
+    if any((key in old and old[key] != fact) or by_id.get(fact[0], key) != key for key, fact in new.items()):
+        raise ValueError(
+            "Finalized attendance, work week or delivery changed. Reconcile the prior snapshot before publication."
+        )
+
+
 def project(folder: Path, config: Config, previous: Path | None) -> None:
     prior = b""
     if previous:
         source = previous / "apparel.db"
+        check_finalized(source, folder / "apparel.db")
         last = observation(source, configuration(source))
         history = previous / HISTORY
         prior = history.read_bytes() if history.exists() else canonical(last) + b"\n"

@@ -2,6 +2,8 @@
 
 import hashlib
 import json
+from datetime import date
+from math import isfinite
 from typing import TYPE_CHECKING, Protocol, TypedDict
 
 from app.api.schemas import RequestContext
@@ -22,6 +24,9 @@ class SelectionMemory(TypedDict):
     intent: Intent
     selection: dict[str, str]
     topic: Topic | None
+    opening: str | None
+    filtered: bool
+    pending_change: float | None
 
 
 class Conversation:
@@ -60,10 +65,37 @@ class Conversation:
             selected = {k: v for k, v in selected.items() if k.endswith("_id") and k != "session_id"}
         except (KeyError, ValueError, TypeError):
             return None
-        return {"intent": intent, "selection": selected, "topic": topic}
+        from app.specialists.ticket_periods import ticket_windows
+
+        opening = payload.get("opening")
+        change = payload.get("pending_change")
+        if opening is not None and (
+            not isinstance(opening, str) or opening not in ticket_windows(date.today())
+        ):
+            return None
+        if change is not None and (
+            type(change) not in (int, float) or not isfinite(change) or not -0.5 <= change <= 1
+        ):
+            return None
+        return {
+            "intent": intent,
+            "selection": selected,
+            "topic": topic,
+            "opening": opening,
+            "filtered": bool(payload.get("filtered")),
+            "pending_change": change,
+        }
 
     def remember(
-        self, context: RequestContext, intent: Intent, selection: dict[str, str], topic: Topic | None = None
+        self,
+        context: RequestContext,
+        intent: Intent,
+        selection: dict[str, str],
+        topic: Topic | None = None,
+        *,
+        opening: str | None = None,
+        filtered: bool = False,
+        pending_change: float | None = None,
     ) -> None:
         self.repository.remember(
             self._context(context),
@@ -72,5 +104,8 @@ class Conversation:
                 "intent": intent.model_dump(),
                 "selection": selection,
                 **({"topic": topic.value} if topic else {}),
+                **({"opening": opening} if opening else {}),
+                **({"filtered": True} if filtered else {}),
+                **({"pending_change": pending_change} if pending_change is not None else {}),
             },
         )

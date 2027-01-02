@@ -1,4 +1,17 @@
 {
+  "improvements_delta": {
+    "base": "90f526c6be73caa20ca5170ea69c029e2d1c6d42",
+    "branch": "improvements",
+    "paths": [
+      ["Question", "requirements", "authorized specialists", "missing_evidence"],
+      ["ClientQuery", "ticket_report", "scoped counts and pages"],
+      ["PhysicalCount", "independent approval", "positions"],
+      ["Inbox.dispatch", "uncertain", "Inbox.reconcile", "business_history"],
+      ["inventory", "contiguous sales history", "forecast and diagnostics"],
+      ["project review", "reconciled_scope", "health rating"]
+    ],
+    "checklist": "docs/multi-agent/IMPROVEMENTS.md"
+  },
   "phase_7_delta": {
     "base": "1bc10d0784a7a9dbab808500dbd71b9e837286ec",
     "branch": "phase-7",

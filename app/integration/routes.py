@@ -45,7 +45,7 @@ async def query(body:DirectQuery,request:Request):
 async def forecast(body:ChatQuery,request:Request):
     ctx=context(request,body.session_id)
     return await request.app.state.runtime.orchestrator.run(DirectQuery(session_id=body.session_id,
-        agent='demand-forecasting',parameters=body.parameters),ctx)
+        agent='demand-forecasting',parameters=body.parameters,message=body.message),ctx)
 
 @router.get('/inventory/low-stock',response_model=ChatResponse)
 async def low_stock(request:Request,session_id:str='inventory',store_id:str|None=None,as_of:date|None=None):

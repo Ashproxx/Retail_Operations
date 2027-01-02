@@ -1,4 +1,5 @@
 """Read-only answers from frozen evidence and authorized live observations."""
+import math
 import re
 from fastapi import HTTPException
 from app.api.schemas import Role
@@ -15,13 +16,76 @@ QUESTIONS = (
 
 def question_index(message):
     text = message.lower().replace('’', "'")
+    if (re.search(r'\b(?:forecast(?:ing|s)?|models?)\b', text)
+            and re.search(r'\b(?:wape|accuracy|most accurate|best|benchmark|compar(?:e|ison|ing))\b', text)
+            and re.search(r'\b(?:models?|wape|benchmark)\b', text)):
+        return 0
     patterns = (r'forecast.*model.*most accurate', r'rain.*forecast.*sales',
                 r'last hour.*same hour last week', r'weather.*fresh.*sales event',
                 r'deliveries.*miss.*promised', r'why.*forecast.*higher.*last week')
     return next((i for i, pattern in enumerate(patterns) if re.search(pattern, text)), None)
 
 
-def answer(api, ctx, index):
+def comparison(api, ctx, message, report):
+    from app.conversation.locations import resolve_locations
+
+    decisions = [row for row in report['decisions'] if len(row.get('series', [])) == 2
+                 and row['series'][0] == 'store' and type(row.get('horizon')) is int]
+    accessible = {row['series'][1] for row in decisions}
+    selected = accessible
+    if message:
+        repository = api.state.runtime.repository
+        stores = repository.stores(ctx)
+        names = {sid: stores.get(sid, sid) for sid in accessible}
+        explicit = resolve_locations(message, names)
+        ids = {s.casefold() for s in re.findall(r'\b(?:S\d+|location-\d+)\b', message, re.I)}
+        if explicit is None or not ids.issubset({str(s).casefold() for s in accessible}):
+            selected = set()
+        elif explicit:
+            selected = set(explicit)
+        elif not re.search(r'\ball (?:stores|locations)\b', message, re.I):
+            saved = repository.memory(ctx.model_copy(update={'session_id': 'conversation:' + ctx.session_id}))
+            if saved and saved.get('version') == 2:
+                state = saved['context']
+                prior = state.get('store_subset') or ([state['store_id']] if state.get('store_id') else [])
+                if prior:
+                    selected = set(prior) if set(prior) <= accessible else set()
+    decisions = [row for row in decisions if row['series'][1] in selected]
+    available = sorted({row['horizon'] for row in decisions})
+    numbers = {'one':1, 'two':2, 'three':3, 'four':4, 'seven':7, 'fourteen':14, 'twenty-eight':28, 'thirty':30}
+    durations = re.findall(r'\b(\d{1,4}|twenty-eight|[a-z]+)[ -]+(days?|weeks?)\b', message.casefold())
+    durations += re.findall(r'\b(\d{1,4})(days?|weeks?|d)\b', message.casefold())
+    horizons = {(int(n) if n.isdigit() else numbers[n]) * (7 if unit.startswith('week') else 1)
+                for n, unit in durations if n.isdigit() or n in numbers}
+    if re.search(r'\bweekly\b', message, re.I):
+        horizons.add(7)
+    if (any(not n.isdigit() and n not in numbers for n, _ in durations)
+            or re.search(r'\b(?:months?|monthly|years?|quarterly|yearly)\b', message, re.I)):
+        horizon = None
+    else:
+        horizon = next(iter(horizons)) if len(horizons) == 1 else (None if horizons else 28)
+    rows = [row for row in decisions if row['horizon'] == horizon]
+    origins = sorted({f['origin'] for curve in report['curves'] if curve.get('horizon') == horizon
+                      and any(row['series'] == curve.get('series') for row in rows)
+                      for f in curve.get('folds', []) if f.get('origin')})
+    payload = {'horizon_days': horizon, 'available_horizons': available, 'store_ids': sorted(selected),
+               'store_comparisons': rows, 'forecast_origins': origins, 'code_commit': report['code_commit']}
+    scope = ', '.join(sorted(selected))
+    if not selected:
+        summary = 'Choose an authorized store with a recorded benchmark.'
+    elif horizon is None:
+        summary = f'For {scope}, choose a single forecast horizon in days or weeks.'
+    elif not rows:
+        choices = ', '.join(f'{n}-day' for n in available)
+        summary = f'For {scope}, no {horizon}-day benchmark is available. Recorded horizons include {choices}.'
+    elif len(rows) > 1:
+        summary = f'For {scope}, select one store to compare the {horizon}-day benchmarks.'
+    else:
+        summary = f'For {scope}, the recorded {horizon}-day comparison lacks valid paired WAPE scores.'
+    return rows, payload, summary
+
+
+def answer(api, ctx, index, *, message=''):
     # Permission is checked even for an answer that contains only limitations.
     if ctx.role not in {Role.ADMIN, Role.ANALYST, Role.STORE_MANAGER}:
         raise HTTPException(403, 'This role cannot view retail model results.')
@@ -36,22 +100,19 @@ def answer(api, ctx, index):
     warnings = ['Frozen research results do not establish real-world accuracy.']
     payload = {}
     if index == 0:
-        rows = [row for row in report['decisions'] if row.get('horizon') == 28
-                and row.get('series', [None])[0] == 'store']
-        payload = {'horizon_days': 28, 'store_comparisons': rows}
-        summary = ('Choose an authorized store and horizon in Model review to inspect the frozen comparison. '
-                   'There is no single most accurate model across stores or horizons. '
-                   'Level averages are not this store’s accuracy; test rankings must not be reused for tuning.')
+        rows, payload, summary = comparison(api, ctx, message, report)
         if len(rows) == 1:
             row = rows[0]
             candidate, baseline = row.get('test_wape'), row.get('baseline_test_wape')
-            if isinstance(candidate, (int, float)) and isinstance(baseline, (int, float)):
+            if all(type(v) in (int, float) and math.isfinite(v) and v >= 0 for v in (candidate, baseline)):
                 model = f"{row['candidate']} versus {row['baseline']}"
-                summary = (f"For {row['series'][1]}, frozen 28-day-horizon test WAPE is "
+                summary = (f"For {row['series'][1]}, frozen {row['horizon']}-day-horizon test WAPE is "
                            f"{100*candidate:.4f}% for {row['candidate']} and {100*baseline:.4f}% "
                            f"for {row['baseline']} (candidate minus baseline: {100*(candidate-baseline):+.4f} "
                            'percentage points; lower is better). This is a recorded comparison, '
                            'not a universal winner or model promotion.')
+                if payload['forecast_origins']:
+                    summary += f" Latest forecast origin was {payload['forecast_origins'][-1]}."
     elif index == 1:
         summary = ('A rain-driven sales change cannot be estimated: no validated weather-conditioned '
                    'model or time-appropriate forecast-vintage comparison is available. '
